@@ -98,3 +98,10 @@ jobs:
 
       - name: Test
         run: ctest --preset linux
+
+      # ThreadSanitizer finds threads that use the same data at the same time.
+      - name: Test again with checks for threading mistakes
+        run: |
+          cmake --preset linux-threads
+          cmake --build --preset linux-threads
+          ctest --preset linux-threads

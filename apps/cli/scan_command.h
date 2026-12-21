@@ -5,6 +5,6 @@
 
 #include <span>
 
-// ice scan <folder or file> [--hashes <file>] [--show-errors]
+// ice scan <folder or file> [--hashes <file>] [--threads <number>] [--show-errors]
 // `args` holds everything after the word "scan".
 [[nodiscard]] ExitCode scan_command(std::span<wchar_t*> args);

@@ -11,7 +11,7 @@ A free, open-source antivirus for Windows 11, written in C++. The name comes fro
 .\ice.exe hash C:\Windows\explorer.exe
 ```
 
-Scanning only reads files. It never changes, moves or deletes anything.
+Scanning only reads files. It never changes, moves or deletes anything. It uses every processor core, but lets other programs go first. See [docs/speed.md](docs/speed.md) for how fast it is.
 
 ### See it find something
 
@@ -71,7 +71,7 @@ If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a
 | `platform` | Everything that talks to Windows |
 | `apps/cli` | `ice`, the command-line tool |
 | `tests` | Automated tests |
-| `docs` | [Threat model](docs/threat-model.md) and [test VM guide](docs/test-vm.md) |
+| `docs` | [Threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
 
 GitHub Actions builds and tests every push. Each run keeps the finished `ice.exe` under **Artifacts**.
 

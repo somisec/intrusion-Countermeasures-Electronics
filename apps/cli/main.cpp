@@ -31,6 +31,8 @@ constexpr std::string_view usage =
     "\n"
     "Options for scan:\n"
     "  --hashes <file>     A list of known malware, with one SHA-256 per line\n"
+    "  --threads <number>  How many files to check at once. Normally one per\n"
+    "                      processor core. 1 can be faster on an old hard disk\n"
     "  --show-errors       Show which files couldn't be read, and why";
 
 // Switches the console to UTF-8, so letters like å, ä and ö show up correctly,

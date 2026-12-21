@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "ice/platform/parallel_scan.h"
+
+#include "ice/platform/file_hash.h"
+#include "temp_folder.h"
+
+#include <gtest/gtest.h>
+
+#include <atomic>
+#include <chrono>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace {
+
+using ice::ScanResult;
+using ice::Verdict;
+using ice::platform::FileWalker;
+using ice::platform::FoundFile;
+using ice::platform::scan_files;
+
+class ScanFiles : public TempFolder {
+protected:
+    ScanFiles()
+    {
+        for (int i = 0; i < 300; ++i) {
+            const std::wstring name = std::to_wstring(i % 7) + L"/" + std::to_wstring(i) + L".txt";
+            write(name, i % 100 == 0 ? "bad" : "good");
+        }
+        ice::HashList list("test list");
+        list.add(ice::platform::hash_file(in_folder(L"0/0.txt")));
+        lists_.push_back(list);
+    }
+
+    // How often each file was reported, and with which verdict.
+    struct Report {
+        std::map<std::wstring, int> times_seen;
+        int malicious = 0;
+    };
+
+    [[nodiscard]] Report scan_with(unsigned threads) const
+    {
+        Report report;
+        FileWalker files(folder());
+        scan_files(files, lists_, threads, [&](const FoundFile& file, const ScanResult& result) {
+            ++report.times_seen[file.path.wstring()];
+            report.malicious += result.verdict() == Verdict::malicious ? 1 : 0;
+        });
+        return report;
+    }
+
+    std::vector<ice::HashList> lists_;
+};
+
+TEST_F(ScanFiles, ReportsEveryFileExactlyOnce)
+{
+    for (const unsigned threads : {1U, 2U, 8U}) {
+        const Report report = scan_with(threads);
+
+        EXPECT_EQ(report.times_seen.size(), 300U) << "with " << threads << " threads";
+        EXPECT_EQ(report.malicious, 3) << "with " << threads << " threads";
+        for (const auto& [name, times] : report.times_seen) {
+            EXPECT_EQ(times, 1);
+        }
+    }
+}
+
+TEST_F(ScanFiles, ReportsOneFileAtATime)
+{
+    std::atomic<int> busy = 0;
+    std::atomic<bool> overlapped = false;
+    FileWalker files(folder());
+    scan_files(files, lists_, 8, [&](const FoundFile&, const ScanResult&) {
+        if (++busy > 1) {
+            overlapped = true;
+        }
+        std::this_thread::sleep_for(std::chrono::microseconds(50));
+        --busy;
+    });
+
+    EXPECT_FALSE(overlapped);
+}
+
+// An error in a thread must reach the caller, and the scan must still end.
+TEST_F(ScanFiles, PassesOnAnException)
+{
+    for (const unsigned threads : {1U, 8U}) {
+        FileWalker files(folder());
+        const auto fail = [](const FoundFile&, const ScanResult&) {
+            throw std::runtime_error("disk full");
+        };
+
+        EXPECT_THROW(scan_files(files, lists_, threads, fail), std::runtime_error);
+    }
+}
+
+} // namespace
