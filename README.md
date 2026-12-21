@@ -2,7 +2,43 @@
 
 A free, open-source antivirus for Windows 11, written in C++. The name comes from cyberpunk fiction such as Neuromancer and Cyberpunk 2077, where ICE guards computers against intruders.
 
-**Status: stage 0.** Only the foundation is here. It can calculate the hash of a file, but it doesn't detect malware yet. Keep Microsoft Defender turned on.
+**Status: early stage 1.** ICE can scan a folder and recognise known malware by its hash. It can't scan in real time or quarantine files yet, and it doesn't come with a malware list. Keep Microsoft Defender turned on.
+
+## Use it
+
+```powershell
+.\ice.exe scan C:\Users\me\Downloads
+.\ice.exe hash C:\Windows\explorer.exe
+```
+
+Scanning only reads files. It never changes, moves or deletes anything.
+
+### See it find something
+
+This makes a harmless file, puts its hash on your own list and scans for it:
+
+```powershell
+mkdir C:\ice-test
+Set-Content C:\ice-test\fake-virus.txt "pretend this is a virus"
+.\ice.exe hash C:\ice-test\fake-virus.txt | Set-Content C:\ice-test\my-list.txt
+.\ice.exe scan C:\ice-test --hashes C:\ice-test\my-list.txt
+```
+
+### Lists of known malware
+
+A list is a text file with one SHA-256 per line. Lines that start with `#` are skipped. Without a list, ICE only knows the harmless EICAR test file.
+
+[MalwareBazaar](https://bazaar.abuse.ch/) offers hashes of real malware to people with a free account. Don't add its data to this repository, because its [terms](https://abuse.ch/terms-of-use/) don't allow copies without permission.
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Everything was read, and nothing was found |
+| 1 | Something went wrong, for example the folder doesn't exist |
+| 2 | The command was typed wrong |
+| 3 | Malware was found |
+| 4 | Nothing was found, but some files couldn't be read |
 
 ## Build it
 

@@ -2,6 +2,7 @@
 #include "ice/platform/file_hash.h"
 
 #include "ice/platform/windows_error.h"
+#include "temp_folder.h"
 
 #include <gtest/gtest.h>
 
@@ -9,11 +10,8 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <format>
-#include <fstream>
 #include <string>
 #include <string_view>
-#include <system_error>
 
 namespace {
 
@@ -23,42 +21,12 @@ using ice::platform::WindowsError;
 constexpr std::string_view hash_of_abc =
     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
-// Gives every test its own empty folder and removes it afterwards.
-class HashFile : public testing::Test {
+class HashFile : public TempFolder {
 protected:
-    HashFile()
-        : folder_(std::filesystem::temp_directory_path() /
-                  std::format("ice-test-{}", GetCurrentProcessId()))
-    {
-        std::filesystem::create_directories(folder_);
-    }
-
-    ~HashFile() override
-    {
-        std::error_code ignored;
-        std::filesystem::remove_all(folder_, ignored);
-    }
-
-    [[nodiscard]] std::filesystem::path in_folder(const std::filesystem::path& name) const
-    {
-        return folder_ / name;
-    }
-
-    [[nodiscard]] std::filesystem::path write(const std::filesystem::path& name,
-                                              std::string_view content) const
-    {
-        const std::filesystem::path path = in_folder(name);
-        std::ofstream(path, std::ios::binary) << content;
-        return path;
-    }
-
     [[nodiscard]] std::string hash_of(std::string_view content) const
     {
-        return ice::to_hex(hash_file(write("test.bin", content)));
+        return ice::to_hex(hash_file(write(L"test.bin", content)));
     }
-
-private:
-    std::filesystem::path folder_;
 };
 
 // The examples NIST publishes with the SHA-256 standard, plus the empty file.
@@ -79,14 +47,26 @@ TEST_F(HashFile, ReadsALargeFileInBlocks)
               "2a152c894398719c0570f83fac34ac03a0f6e8e474b995c2403aa5434f7b9dd4");
 }
 
+// The hasher keeps its memory, but nothing of the previous file may be left.
+TEST_F(HashFile, HashesASmallFileAfterALargeOne)
+{
+    const std::filesystem::path large = write(L"large.bin", std::string(3'000'000, 'a'));
+    const std::filesystem::path small_one = write(L"small.bin", "abc");
+
+    ice::platform::FileHasher hasher;
+    static_cast<void>(hasher.hash(large));
+
+    EXPECT_EQ(ice::to_hex(hasher.hash(small_one)), hash_of_abc);
+}
+
 TEST_F(HashFile, OpensAFileWithSwedishLettersInItsName)
 {
-    EXPECT_EQ(ice::to_hex(hash_file(write(u8"räksmörgås.txt", "abc"))), hash_of_abc);
+    EXPECT_EQ(ice::to_hex(hash_file(write(L"r\u00E4ksm\u00F6rg\u00E5s.txt", "abc"))), hash_of_abc);
 }
 
 TEST_F(HashFile, WorksWhileAnotherProgramHasTheFileOpen)
 {
-    const std::filesystem::path path = write("busy.txt", "abc");
+    const std::filesystem::path path = write(L"busy.txt", "abc");
     const HANDLE other_program = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
                                              OPEN_EXISTING, 0, nullptr);
     ASSERT_NE(other_program, INVALID_HANDLE_VALUE);
@@ -98,7 +78,7 @@ TEST_F(HashFile, WorksWhileAnotherProgramHasTheFileOpen)
 TEST_F(HashFile, ExplainsWhyAFileCannotBeOpened)
 {
     try {
-        static_cast<void>(hash_file(in_folder("missing.txt")));
+        static_cast<void>(hash_file(in_folder(L"missing.txt")));
         FAIL() << "hash_file should have thrown a WindowsError";
     } catch (const WindowsError& error) {
         EXPECT_EQ(error.code(), static_cast<std::uint32_t>(ERROR_FILE_NOT_FOUND));

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ice, the command-line scanner.
 
+#include "cli.h"
+#include "scan_command.h"
+
 #include "ice/platform/file_hash.h"
+#include "ice/platform/paths.h"
 #include "ice/platform/text.h"
 #include "ice/sha256.h"
 
 #include <windows.h>
 
 #include <cstddef>
-#include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <format>
@@ -19,15 +22,16 @@
 
 namespace {
 
-// What ice reports back to scripts that call it.
-constexpr int exit_ok = 0;
-constexpr int exit_failed = 1;
-constexpr int exit_wrong_usage = 2;
-
-constexpr std::string_view usage = "Usage:\n"
-                                   "  ice hash <file>   Print the SHA-256 of a file\n"
-                                   "  ice --version     Print the version\n"
-                                   "  ice --help        Show this text";
+constexpr std::string_view usage =
+    "Usage:\n"
+    "  ice scan <folder>   Look for known malware in a folder and everything in it\n"
+    "  ice hash <file>     Print the SHA-256 of a file\n"
+    "  ice --version       Print the version\n"
+    "  ice --help          Show this text\n"
+    "\n"
+    "Options for scan:\n"
+    "  --hashes <file>     A list of known malware, with one SHA-256 per line\n"
+    "  --show-errors       Show which files couldn't be read, and why";
 
 // Switches the console to UTF-8, so letters like å, ä and ö show up correctly,
 // and puts the old setting back at the end.
@@ -49,43 +53,48 @@ private:
     UINT previous_;
 };
 
-void print_line(std::FILE* stream, std::string_view text)
+ExitCode hash_command(std::span<wchar_t*> args)
 {
-    std::fwrite(text.data(), 1, text.size(), stream);
-    std::fputc('\n', stream);
-}
+    if (args.size() != 1) {
+        throw WrongUsage("hash needs one file. Put quotes around a path with spaces");
+    }
 
-int hash(const std::filesystem::path& path)
-{
+    const std::filesystem::path path = ice::platform::to_long_path(args[0]);
     std::error_code ignored; // if this check fails, hash_file reports the real problem
     if (std::filesystem::is_directory(path, ignored)) {
         throw std::runtime_error(
-            std::format("{} is a folder, not a file", ice::platform::to_utf8(path.native())));
+            std::format("{} is a folder, not a file", ice::platform::to_display(path)));
     }
 
     print_line(stdout, ice::to_hex(ice::platform::hash_file(path)));
-    return exit_ok;
+    return ExitCode::ok;
 }
 
-int run(std::span<wchar_t*> args)
+ExitCode run(std::span<wchar_t*> args)
 {
     // args[0] is the name of the program itself.
-    const std::wstring_view command = args.size() > 1 ? args[1] : L"";
-
-    if (command == L"hash" && args.size() == 3) {
-        return hash(args[2]);
+    if (args.size() < 2) {
+        print_line(stderr, usage);
+        return ExitCode::wrong_usage;
     }
-    if (command == L"--version" && args.size() == 2) {
+    const std::wstring_view command = args[1];
+    const std::span<wchar_t*> rest = args.subspan(2);
+
+    if (command == L"scan") {
+        return scan_command(rest);
+    }
+    if (command == L"hash") {
+        return hash_command(rest);
+    }
+    if (command == L"--version") {
         print_line(stdout, "ice " ICE_VERSION);
-        return exit_ok;
+        return ExitCode::ok;
     }
-    if (command == L"--help" && args.size() == 2) {
+    if (command == L"--help") {
         print_line(stdout, usage);
-        return exit_ok;
+        return ExitCode::ok;
     }
-
-    print_line(stderr, usage);
-    return exit_wrong_usage;
+    throw WrongUsage(std::format("there is no command {}", ice::platform::to_utf8(command)));
 }
 
 } // namespace
@@ -95,9 +104,12 @@ int wmain(int argc, wchar_t** argv)
 {
     const Utf8Console console;
     try {
-        return run(std::span(argv, static_cast<std::size_t>(argc)));
+        return static_cast<int>(run(std::span(argv, static_cast<std::size_t>(argc))));
+    } catch (const WrongUsage& error) {
+        print_line(stderr, std::format("ice: {}\n\n{}", error.what(), usage));
+        return static_cast<int>(ExitCode::wrong_usage);
     } catch (const std::exception& error) {
         print_line(stderr, std::format("ice: {}", error.what()));
-        return exit_failed;
+        return static_cast<int>(ExitCode::failed);
     }
 }
