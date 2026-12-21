@@ -7,7 +7,6 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
-#include <chrono>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -77,7 +76,10 @@ TEST_F(ScanFiles, ReportsOneFileAtATime)
         if (++busy > 1) {
             overlapped = true;
         }
-        std::this_thread::sleep_for(std::chrono::microseconds(50));
+        // Stay here for a moment, so a second thread would get the chance to come in.
+        for (int i = 0; i < 100; ++i) {
+            std::this_thread::yield();
+        }
         --busy;
     });
 
