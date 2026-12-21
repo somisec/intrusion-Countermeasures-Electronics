@@ -52,12 +52,23 @@ jobs:
           if ($LASTEXITCODE -ne 3) { throw "Expected exit code 3, but got $LASTEXITCODE" }
           exit 0
 
-      - name: Scan System32 without a crash or a false alarm
+      # The registry files in this folder are always in use.
+      - name: Never call a file clean that can't be read
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
-          ./build/windows/apps/cli/Release/ice.exe scan C:\Windows\System32 --show-errors
-          # 0 means everything was read, 4 means that some files were in use.
-          if ($LASTEXITCODE -notin 0, 4) { throw "Expected exit code 0 or 4, but got $LASTEXITCODE" }
+          ./build/windows/apps/cli/Release/ice.exe scan C:\Windows\System32\config --show-errors
+          if ($LASTEXITCODE -ne 4) { throw "Expected exit code 4, but got $LASTEXITCODE" }
+          exit 0
+
+      # The first scan waits for the disk. The second gets the same files from
+      # memory, so it shows how fast ICE itself is.
+      - name: Scan the Windows drivers twice, without a false alarm
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          foreach ($round in 1, 2) {
+            ./build/windows/apps/cli/Release/ice.exe scan C:\Windows\System32\drivers
+            if ($LASTEXITCODE -notin 0, 4) { throw "Expected exit code 0 or 4, but got $LASTEXITCODE" }
+          }
           exit 0
 
       - name: Keep ice.exe, ready to copy into the test VM
