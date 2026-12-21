@@ -1,0 +1,37 @@
+# Threat model
+
+What the antivirus protects, who attacks it and what it must never do. Update this page whenever a stage adds a new way in.
+
+## What it protects
+
+- The user's files, against malware that steals, encrypts or destroys them.
+- The user's PC, against programs that were never meant to run on it.
+- The user's privacy, also against the antivirus itself.
+
+## Who attacks it
+
+| Attacker | What they try | How the project answers |
+| --- | --- | --- |
+| Someone writing malware | Change a file until no check recognises it | Several kinds of checks, stages 1 to 4 |
+| Someone sending a broken file on purpose | Crash the scanner, or take it over through a bug | Checks before every read, fuzzing, and a sandboxed worker from stage 3 |
+| A normal program on the same PC | Trick the service into moving or overwriting a file it shouldn't touch | Open a file once and keep the handle, and check who sends each request |
+| Someone on the network | Send fake or outdated rules | Signed updates with a version number |
+| Someone contributing code | Slip in a back door | Review of every change, automated tests, fixed versions of all tools |
+
+## What it must never do
+
+1. **Delete a file.** It moves files to quarantine, and every file can be restored.
+2. **Lock up the PC.** If a scan crashes or takes too long, the file opens and the problem is logged.
+3. **Call a file clean after a failed scan.** That is why `Verdict::error` exists.
+4. **Send anything away without permission.** That includes files, file names and hashes.
+5. **Parse a file with high privileges.** From stage 3, only the sandboxed worker does that.
+
+## What it can't stop
+
+- **Malware that already has administrator rights.** It can shut the service down. Windows only protects a service against that for members of the Microsoft Virus Initiative.
+- **The first moment of a new file.** Until stage 5, the scanner sees a file just after it was written, so it can't stop someone from opening it right away.
+- **Attacks below Windows,** such as on firmware or hardware.
+
+## What it trusts
+
+Windows itself, including its cryptography and signature checks, and the administrator of the PC.

@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+cmake_minimum_required(VERSION 3.25)
+
+project(ice VERSION 0.0.1 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Build the C++ runtime into the program, so ice.exe runs on a clean PC or VM
+# without installing anything first. The vcpkg triplet in CMakePresets.json
+# (x64-windows-static) has to match this setting.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+# Compiler settings for all our own targets. Libraries from vcpkg don't get them.
+add_library(ice_flags INTERFACE)
+if(MSVC)
+    target_compile_options(ice_flags INTERFACE
+        /W4          # show all useful warnings
+        /WX          # every warning stops the build
+        /permissive- # accept standard C++ only
+        /utf-8       # source files are UTF-8
+        /sdl         # extra security checks
+        /guard:cf    # Control Flow Guard: makes it harder to hijack the program
+    )
+    target_link_options(ice_flags INTERFACE /guard:cf /CETCOMPAT)
+else()
+    target_compile_options(ice_flags INTERFACE
+        -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Werror
+    )
+endif()
+
+enable_testing()
+
+add_subdirectory(engine)
+
+# The engine also builds on Linux, for fuzzing. Everything else is Windows only.
+if(WIN32)
+    add_subdirectory(platform)
+    add_subdirectory(apps/cli)
+endif()
+
+add_subdirectory(tests)

@@ -1,0 +1,14 @@
+# Build output
+/build/
+/out/
+/vcpkg_installed/
+
+# Personal editor settings
+/.vs/
+/.vscode/
+CMakeUserPresets.json
+
+# Malware samples never go into this repository
+/samples/
+*.sample
+*.quarantine
