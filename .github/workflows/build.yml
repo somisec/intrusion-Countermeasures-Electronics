@@ -39,6 +39,27 @@ jobs:
       - name: Compare ice.exe with Get-FileHash
         run: ./tests/compare-with-get-filehash.ps1 -IceExe build/windows/apps/cli/Release/ice.exe
 
+      # EICAR is a harmless file that every antivirus reports on purpose. It is made
+      # here, from two halves, because Defender would remove it from a normal PC.
+      - name: Find the EICAR test file
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $folder = "$env:RUNNER_TEMP\scan\one\two"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          $eicar = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR' + '-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+          [System.IO.File]::WriteAllText("$folder\eicar.com", $eicar)
+          ./build/windows/apps/cli/Release/ice.exe scan "$env:RUNNER_TEMP\scan"
+          if ($LASTEXITCODE -ne 3) { throw "Expected exit code 3, but got $LASTEXITCODE" }
+          exit 0
+
+      - name: Scan System32 without a crash or a false alarm
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          ./build/windows/apps/cli/Release/ice.exe scan C:\Windows\System32 --show-errors
+          # 0 means everything was read, 4 means that some files were in use.
+          if ($LASTEXITCODE -notin 0, 4) { throw "Expected exit code 0 or 4, but got $LASTEXITCODE" }
+          exit 0
+
       - name: Keep ice.exe, ready to copy into the test VM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

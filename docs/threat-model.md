@@ -14,6 +14,7 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 | --- | --- | --- |
 | Someone writing malware | Change a file until no check recognises it | Several kinds of checks, stages 1 to 4 |
 | Someone sending a broken file on purpose | Crash the scanner, or take it over through a bug | Checks before every read, fuzzing, and a sandboxed worker from stage 3 |
+| Someone hiding malware on the PC | Use odd names, very long paths or looping links to keep the scanner away | Open every path in its exact form, don't follow links, and show invisible characters in names |
 | A normal program on the same PC | Trick the service into moving or overwriting a file it shouldn't touch | Open a file once and keep the handle, and check who sends each request |
 | Someone on the network | Send fake or outdated rules | Signed updates with a version number |
 | Someone contributing code | Slip in a back door | Review of every change, automated tests, fixed versions of all tools |
@@ -30,6 +31,8 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 
 - **Malware that already has administrator rights.** It can shut the service down. Windows only protects a service against that for members of the Microsoft Virus Initiative.
 - **The first moment of a new file.** Until stage 5, the scanner sees a file just after it was written, so it can't stop someone from opening it right away.
+- **Data hidden behind a file.** A Windows file can carry extra, invisible contents, called alternate data streams. ICE doesn't scan those yet.
+- **Files that exist only in the cloud.** Reading one would download it, so a scan skips it and says how many it skipped.
 - **Attacks below Windows,** such as on firmware or hardware.
 
 ## What it trusts

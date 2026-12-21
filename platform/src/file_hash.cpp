@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/platform/file_hash.h"
 
-#include "ice/platform/text.h"
+#include "ice/platform/paths.h"
 #include "ice/platform/windows_error.h"
 #include "unique_handle.h"
 
@@ -45,7 +45,7 @@ public:
     Sha256(const Sha256&) = delete;
     Sha256& operator=(const Sha256&) = delete;
 
-    void update(std::span<UCHAR> data)
+    void update(std::span<std::uint8_t> data)
     {
         check(BCryptHashData(handle_, data.data(), static_cast<ULONG>(data.size()), 0),
               "BCryptHashData");
@@ -65,7 +65,9 @@ private:
 
 } // namespace
 
-Sha256Digest hash_file(const std::filesystem::path& path)
+FileHasher::FileHasher() : block_(block_size) {}
+
+Sha256Digest FileHasher::hash(const std::filesystem::path& path)
 {
     // Sharing everything means the scanner never blocks another program.
     const UniqueHandle file(CreateFileW(
@@ -74,23 +76,27 @@ Sha256Digest hash_file(const std::filesystem::path& path)
     if (!file.valid()) {
         // Save the error code first: the next Windows call may overwrite it.
         const DWORD code = GetLastError();
-        throw WindowsError(std::format("can't open {}", to_utf8(path.native())), code);
+        throw WindowsError(std::format("can't open {}", to_display(path)), code);
     }
 
     Sha256 sha256;
-    std::vector<UCHAR> block(block_size);
     while (true) {
         DWORD bytes_read = 0;
-        if (!ReadFile(file.get(), block.data(), static_cast<DWORD>(block.size()), &bytes_read,
+        if (!ReadFile(file.get(), block_.data(), static_cast<DWORD>(block_.size()), &bytes_read,
                       nullptr)) {
             const DWORD code = GetLastError();
-            throw WindowsError(std::format("can't read {}", to_utf8(path.native())), code);
+            throw WindowsError(std::format("can't read {}", to_display(path)), code);
         }
         if (bytes_read == 0) {
             return sha256.finish(); // end of the file
         }
-        sha256.update(std::span(block).first(bytes_read));
+        sha256.update(std::span(block_).first(bytes_read));
     }
+}
+
+Sha256Digest hash_file(const std::filesystem::path& path)
+{
+    return FileHasher().hash(path);
 }
 
 } // namespace ice::platform

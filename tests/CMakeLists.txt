@@ -1,31 +1,50 @@
 find_package(GTest CONFIG REQUIRED)
 include(GoogleTest)
 
+# While building, every test program starts once to list its tests. The normal
+# limit of 5 seconds is too short on a slow PC, or when Defender checks a new file.
+set(time_to_list_tests DISCOVERY_TIMEOUT 60)
+
 add_executable(engine_tests
+    hash_list_test.cpp
     sha256_test.cpp
     verdict_test.cpp
 )
 target_link_libraries(engine_tests PRIVATE ice_engine ice_flags GTest::gtest_main)
-gtest_discover_tests(engine_tests DISCOVERY_TIMEOUT 60)
+gtest_discover_tests(engine_tests ${time_to_list_tests})
 
 if(WIN32)
     add_executable(platform_tests
         file_hash_test.cpp
+        file_scan_test.cpp
+        file_walk_test.cpp
+        paths_test.cpp
+        temp_folder.h
         text_test.cpp
     )
     target_link_libraries(platform_tests PRIVATE ice_platform ice_flags GTest::gtest_main)
-    gtest_discover_tests(platform_tests DISCOVERY_TIMEOUT 60)
+    gtest_discover_tests(platform_tests ${time_to_list_tests})
 
     # Run the real program and check what it prints.
-    add_test(NAME ice.prints_the_hash
-        COMMAND ice hash "${CMAKE_CURRENT_SOURCE_DIR}/data/abc.txt")
+    set(data "${CMAKE_CURRENT_SOURCE_DIR}/data")
+
+    add_test(NAME ice.prints_the_hash COMMAND ice hash "${data}/abc.txt")
     set_tests_properties(ice.prints_the_hash PROPERTIES PASS_REGULAR_EXPRESSION
         "^ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\r?\n$")
 
     add_test(NAME ice.explains_a_missing_file COMMAND ice hash no-such-file.txt)
     set_tests_properties(ice.explains_a_missing_file PROPERTIES PASS_REGULAR_EXPRESSION
-        "ice: can't open no-such-file.txt: .+ \\(error 2\\)")
+        "ice: can't open .+no-such-file.txt: .+ \\(error 2\\)")
 
     add_test(NAME ice.fails_on_a_missing_file COMMAND ice hash no-such-file.txt)
     set_tests_properties(ice.fails_on_a_missing_file PROPERTIES WILL_FAIL TRUE)
+
+    add_test(NAME ice.scan_finds_a_file_on_the_list
+        COMMAND ice scan "${data}" --hashes "${data}/abc-hash-list.txt")
+    set_tests_properties(ice.scan_finds_a_file_on_the_list PROPERTIES PASS_REGULAR_EXPRESSION
+        "malicious: .+abc.txt.+found on the list: abc-hash-list.txt.+Found 1 malicious file")
+
+    add_test(NAME ice.scan_finds_nothing_without_a_list COMMAND ice scan "${data}")
+    set_tests_properties(ice.scan_finds_nothing_without_a_list PROPERTIES PASS_REGULAR_EXPRESSION
+        "Checked 2 files .+Found no known malware")
 endif()
