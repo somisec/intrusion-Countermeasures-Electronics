@@ -1,0 +1,4 @@
+# Git may adjust line endings in code, but never in test files:
+# one changed byte gives a different hash.
+* text=auto
+/tests/data/** -text

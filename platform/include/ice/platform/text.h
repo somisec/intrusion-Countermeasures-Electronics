@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <string>
+#include <string_view>
+
+namespace ice::platform {
+
+// Converts Windows text (UTF-16) to UTF-8, which the rest of the project uses.
+// Broken characters become U+FFFD, so a malformed file name can't stop a scan.
+[[nodiscard]] std::string to_utf8(std::wstring_view text);
+
+} // namespace ice::platform
