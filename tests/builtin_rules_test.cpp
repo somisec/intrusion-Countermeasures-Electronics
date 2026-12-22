@@ -231,4 +231,56 @@ TEST_F(AllBuiltinRules, DoNotMatchTheirOwnFiles)
     EXPECT_GE(files, 5);
 }
 
+#ifdef ICE_YARA_X
+
+TEST_F(AllBuiltinRules, FindFunctionNamesThatAreGluedTogether)
+{
+    for (const std::string& code : {
+             std::string("<?php ('sys'.'tem')($_GET['cmd']); ?>"),
+             std::string("<?php (\"pass\" . \"thru\") ('id'); ?>"),
+             std::string("<?php $f = 'sys'.'tem'; $f($_GET['cmd']); ?>"),
+             std::string("<?php $f=\"s\".\"y\".\"s\".\"t\".\"e\".\"m\"; $f($_POST[0]); ?>"),
+         }) {
+        EXPECT_EQ(matches(code), Names{"php_glued_function_name"}) << code;
+    }
+
+    EXPECT_EQ(matches("<?php $title = 'Hello ' . 'world'; echo $_GET['page']; ?>"), Names{});
+    EXPECT_EQ(matches("<?php $path = 'files' . '/' . basename($_GET['name']); ?>"), Names{});
+    EXPECT_EQ(matches("<?php $query = 'a' . 'b'; run($query); ?>"), Names{});
+}
+
+TEST_F(AllBuiltinRules, FindWebShellsWithGaps)
+{
+    for (const std::string& code : {
+             join("<?php sys", "tem /* hello */ ($_GET['cmd']); ?>"),
+             join("<?php sys", "tem\n\t( $_GET['cmd'] ); ?>"),
+             join("<?php ev", "al( $_POST['x'] ); ?>"),
+             join("<?php Shell_Ex", "ec(@$_REQUEST['x']); ?>"),
+         }) {
+        EXPECT_EQ(matches(code), Names{"php_web_shell_with_gaps"}) << code;
+    }
+
+    EXPECT_EQ(matches("The system ($_GET and friends) is explained below."), Names{});
+    EXPECT_EQ(matches("<?php filesystem( $_GET['x'] ); ?>"), Names{});
+}
+
+TEST_F(AllBuiltinRules, FindFunctionsThatAWebPageChooses)
+{
+    EXPECT_EQ(matches("<?=$_GET[0]($_GET[1])?>"), Names{"php_function_from_web_page"});
+    EXPECT_EQ(matches("<?php $_POST['f'] ($_POST['c']); ?>"), Names{"php_function_from_web_page"});
+
+    EXPECT_EQ(matches("<?php if (isset($_GET['page'])) { show($_GET['page']); } ?>"), Names{});
+}
+
+// There is always another trick, and that's the reason for stage 3. Can you write a
+// rule that finds one of these, without a false alarm?
+TEST_F(AllBuiltinRules, MissOtherTricks)
+{
+    EXPECT_EQ(matches("<?php strrev('metsys')($_GET['cmd']); ?>"), Names{});
+    EXPECT_EQ(matches("<?php $f = 'sys'; $f .= 'tem'; $f($_GET['cmd']); ?>"), Names{});
+    EXPECT_EQ(matches("<?php $f = \"\\x73ystem\"; $f($_GET['cmd']); ?>"), Names{});
+}
+
+#endif
+
 } // namespace
