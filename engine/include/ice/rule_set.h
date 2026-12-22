@@ -11,6 +11,11 @@
 
 namespace ice {
 
+// Rules only look at files up to this size. Nearly every larger one is a film, a
+// backup or a virtual disk. A virtual disk holds thousands of files, so pieces of
+// completely unrelated ones could add up to a finding.
+inline constexpr std::uint64_t largest_file_for_rules = 64 * 1024 * 1024;
+
 // Rules that are ready to use. It never changes after it's made, so every
 // thread can use it at the same time.
 class RuleSet {
@@ -57,7 +62,8 @@ public:
     // Takes the next piece of the file. The pieces can have any size.
     void add(std::span<const std::uint8_t> piece);
 
-    // Call this at the end of the file. Gives the rules that match it.
+    // Call this at the end of the file. Gives the rules that match it, and none
+    // for a file that is too large for rules.
     [[nodiscard]] std::vector<const Rule*> finish();
 
 private:

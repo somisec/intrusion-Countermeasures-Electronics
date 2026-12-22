@@ -4,8 +4,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -171,6 +173,29 @@ TEST(RuleScan, ForgetsThePreviousFile)
     EXPECT_FALSE(check("aaa"));
     EXPECT_TRUE(check("bbbaaa"));
     EXPECT_FALSE(check(""));
+}
+
+TEST(RuleScan, SkipsHugeFiles)
+{
+    const ice::RuleSet rules(
+        ice::parse_rules("rule a { strings: $a = \"abc\" condition: $a }", "test.yar"));
+    ice::RuleScan scan(rules);
+    const auto check = [&scan](std::uint64_t size) {
+        const std::vector<std::uint8_t> text{'a', 'b', 'c'};
+        const std::vector<std::uint8_t> blanks(1024 * 1024, ' ');
+        scan.start();
+        scan.add(text);
+        for (std::uint64_t left = size - text.size(); left > 0;) {
+            const std::uint64_t count = std::min<std::uint64_t>(left, blanks.size());
+            scan.add(std::span(blanks).first(static_cast<std::size_t>(count)));
+            left -= count;
+        }
+        return !scan.finish().empty();
+    };
+
+    EXPECT_TRUE(check(ice::largest_file_for_rules));
+    EXPECT_FALSE(check(ice::largest_file_for_rules + 1));
+    EXPECT_TRUE(check(3));
 }
 
 TEST(RuleSet, RefusesTwoRulesWithTheSameName)

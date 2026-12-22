@@ -13,7 +13,7 @@ rule php_hidden_code {
         $base64 = "\x65val(base64_decode(" nocase
         $inflate = "\x65val(gzinflate(" nocase
     condition:
-        any of them
+        filesize < 10MB and any of them
 }
 ```
 
@@ -21,6 +21,7 @@ rule php_hidden_code {
 
 - **A description** that tells a normal user what was found.
 - **A verdict.** `suspicious` is the default. Only use `malicious` if a harmless file can't match, because ICE offers to move those files.
+- **A size limit**, such as `filesize < 10MB`. A virtual disk is one huge file with thousands of others in it, and pieces of unrelated ones could add up to a finding. Rules never look at files over 64 MB.
 - **Two tests** in `tests/builtin_rules_test.cpp`: one text that it has to find, and one that looks similar but is harmless.
 - **One letter as a number** in every string that looks like malware, such as `\x65` for `e`. The string stays the same, but ICE and other antivirus programs don't react to the rule file.
 - **Your own work, or a licence that fits.** ICE uses the GPL-3.0, and not every public rule may be used with it.

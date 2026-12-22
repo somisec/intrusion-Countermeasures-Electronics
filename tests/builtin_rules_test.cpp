@@ -158,6 +158,21 @@ TEST_F(BuiltinRules, FindMimikatz)
     EXPECT_EQ(matches("How to use " + texts), Names{});
 }
 
+// The first scan of a whole PC with these rules reported a virtual disk with Kali
+// Linux on it. That's right, because Kali comes with many attack tools. But on such
+// a disk, pieces of unrelated files could add up to a finding as well.
+TEST_F(BuiltinRules, SkipVirtualDisks)
+{
+    const std::string pieces =
+        "MZ" + join("system", "($_GET['a']); $_REQUEST['cmd']; ") + join("system", "($cmd); ") +
+        join("eval", "(base64_decode('')); fsockopen(); ") + join("<&3 >&3 2", ">&3; ") +
+        join("nc -e /bin", "/sh; ") + join("powershell -nop -w hid", "den -enc a; ") +
+        join("mimi", "katz ") + join("sekur", "lsa ") + "gentilkiwi";
+
+    EXPECT_EQ(matches(pieces).size(), rules_.rules().size() - 1) << "all except the EICAR rule";
+    EXPECT_EQ(matches(pieces + std::string(20 * 1024 * 1024, ' ')), Names{});
+}
+
 // The weakness of rules, and the reason for stage 3: they only see what is there
 // in plain text. All of these still work as a web shell.
 TEST_F(BuiltinRules, MissDisguisedCode)

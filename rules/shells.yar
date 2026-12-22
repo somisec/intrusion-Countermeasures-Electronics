@@ -17,7 +17,7 @@ rule reverse_shell {
         $python = "os.dup2(s.fil\x65no(),0)"
         $powershell = "(i\x65x $data 2>&1" nocase
     condition:
-        any of them
+        filesize < 10MB and any of them
 }
 
 rule powershell_hidden_command {
@@ -33,5 +33,5 @@ rule powershell_hidden_command {
         $option5 = " -exec byp\x61ss " nocase ascii wide
         $option6 = " -\x65nc " nocase ascii wide
     condition:
-        $powershell and 3 of ($option*)
+        filesize < 10MB and $powershell and 3 of ($option*)
 }

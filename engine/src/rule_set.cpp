@@ -187,12 +187,18 @@ void RuleScan::add(std::span<const std::uint8_t> piece)
         beginning_.insert(beginning_.end(), start.begin(), start.end());
     }
     file_size_ += piece.size();
+    if (file_size_ > largest_file_for_rules) {
+        return; // finish() ignores this file, so searching it is a waste of time
+    }
     scan_.add(piece,
               [this](std::size_t pattern, std::uint64_t offset) { remember(pattern, offset); });
 }
 
 std::vector<const Rule*> RuleScan::finish()
 {
+    if (file_size_ > largest_file_for_rules) {
+        return {};
+    }
     scan_.finish([this](std::size_t pattern, std::uint64_t offset) { remember(pattern, offset); });
 
     std::vector<const Rule*> found;

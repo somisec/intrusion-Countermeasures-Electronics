@@ -12,6 +12,7 @@
 #include "ice/platform/paths.h"
 #include "ice/platform/text.h"
 #include "ice/rule_parser.h"
+#include "ice/rule_set.h"
 #include "ice/verdict.h"
 
 #include <windows.h>
@@ -237,6 +238,7 @@ struct Totals {
     std::uint64_t ignored = 0;
     std::uint64_t unreadable = 0;
     std::uint64_t online_only = 0;
+    std::uint64_t too_large = 0; // for the rules
     unsigned threads = 0;
     double seconds = 0;
 };
@@ -288,6 +290,12 @@ void print_summary(const Totals& totals, const Options& options)
                                count(totals.unreadable, "file or folder", "files or folders"),
                                options.show_errors ? "" : " Add --show-errors to see why."));
     }
+    if (totals.too_large > 0) {
+        print_line(stdout, std::format("Only compared the hash of {}, because rules don't look at "
+                                       "files over {} MB.",
+                                       count(totals.too_large, "file", "files"),
+                                       ice::largest_file_for_rules / (1024 * 1024)));
+    }
     if (totals.online_only > 0) {
         print_line(stdout, std::format("Skipped {} that exist only in the cloud, because reading "
                                        "them would download them.",
@@ -329,6 +337,9 @@ ExitCode scan_command(std::span<wchar_t*> args)
         } else {
             ++totals.checked;
             totals.checked_bytes += file.size;
+            if (file.size > ice::largest_file_for_rules && !knowledge.rules.rules().empty()) {
+                ++totals.too_large;
+            }
             if (result.verdict() != ice::Verdict::clean) {
                 const bool malicious = result.verdict() == ice::Verdict::malicious;
                 ++(malicious ? totals.malicious : totals.suspicious);
