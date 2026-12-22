@@ -8,36 +8,34 @@
 #include <istream>
 #include <span>
 #include <string>
-#include <unordered_set>
+#include <vector>
 
 namespace ice {
 
-// A list with the hashes of known malware.
+// A list with the hashes of known malware. It never changes after it's made, so
+// every thread can use it at the same time.
 class HashList {
 public:
     // The user sees the name when a file is on the list.
-    explicit HashList(std::string name);
-
-    void add(const Sha256Digest& hash);
+    HashList(std::string name, std::vector<Sha256Digest> hashes);
 
     [[nodiscard]] bool contains(const Sha256Digest& hash) const;
     [[nodiscard]] std::size_t size() const noexcept { return hashes_.size(); }
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
 
 private:
-    // std::unordered_set sorts its contents into buckets by a number. A SHA-256
-    // already looks random, so its first bytes work well as that number.
-    struct FirstBytes {
-        std::size_t operator()(const Sha256Digest& hash) const noexcept;
-    };
-
     std::string name_;
-    std::unordered_set<Sha256Digest, FirstBytes> hashes_;
+
+    // In sorted order, so contains() can skip half of what is left with every
+    // step. A million hashes take 20 steps. A std::unordered_set is faster, but
+    // needs twice the memory, and reading a file takes far longer than either.
+    std::vector<Sha256Digest> hashes_;
 };
 
-// Reads a list with one SHA-256 per line. It skips empty lines and lines that
-// start with #. Any other line throws std::runtime_error: a damaged list must
-// not go unnoticed, because the scanner would quietly miss malware.
+// Reads a list with one SHA-256 per line. It skips empty lines, lines that start
+// with # and the hash of an empty file. It throws std::runtime_error for any
+// other line, and for a list without a single hash: a damaged list must not go
+// unnoticed, because the scanner would quietly miss malware.
 [[nodiscard]] HashList read_hash_list(std::istream& input, std::string name);
 
 // The list that is always there. EICAR is a harmless file that every antivirus

@@ -95,6 +95,23 @@ Options read_options(std::span<wchar_t*> args)
     return options;
 }
 
+// 1234567 becomes 1,234,567
+std::string with_commas(std::uint64_t number)
+{
+    std::string text = std::to_string(number);
+    for (std::size_t end = text.size(); end > 3;) {
+        end -= 3;
+        text.insert(end, 1, ',');
+    }
+    return text;
+}
+
+// "1 file" or "2 files"
+std::string count(std::uint64_t number, std::string_view one, std::string_view many)
+{
+    return std::format("{} {}", with_commas(number), number == 1 ? one : many);
+}
+
 std::vector<ice::HashList> load_hash_lists(const std::vector<std::filesystem::path>& files)
 {
     std::vector<ice::HashList> lists;
@@ -106,7 +123,10 @@ std::vector<ice::HashList> load_hash_lists(const std::vector<std::filesystem::pa
             throw std::runtime_error(
                 std::format("can't open the hash list {}", ice::platform::to_display(file)));
         }
-        lists.push_back(ice::read_hash_list(input, ice::platform::to_display(file.filename())));
+        const ice::HashList& list = lists.emplace_back(
+            ice::read_hash_list(input, ice::platform::to_display(file.filename())));
+        print_line(stdout, std::format("Loaded {} from {}.", count(list.size(), "hash", "hashes"),
+                                       list.name()));
     }
     return lists;
 }
@@ -122,7 +142,7 @@ public:
             return;
         }
         next_update_ = now + std::chrono::milliseconds(200);
-        const std::string text = std::format("\rChecked {} files so far", files);
+        const std::string text = std::format("\rChecked {} files so far", with_commas(files));
         std::fwrite(text.data(), 1, text.size(), stderr);
         visible_ = true;
     }
@@ -142,12 +162,6 @@ private:
     bool visible_ = false;
     Clock::time_point next_update_{};
 };
-
-// "1 file" or "2 files"
-std::string count(std::uint64_t number, std::string_view one, std::string_view many)
-{
-    return std::format("{} {}", number, number == 1 ? one : many);
-}
 
 std::string size_text(std::uint64_t bytes)
 {

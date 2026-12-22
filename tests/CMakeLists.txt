@@ -47,13 +47,20 @@ if(WIN32)
     add_test(NAME ice.scan_finds_a_file_on_the_list
         COMMAND ice scan "${data}" --hashes "${data}/abc-hash-list.txt")
     set_tests_properties(ice.scan_finds_a_file_on_the_list PROPERTIES PASS_REGULAR_EXPRESSION
-        "malicious: .+abc.txt.+found on the list: abc-hash-list.txt.+Found 1 malicious file")
+        "Loaded 1 hash .+malicious: .+abc.txt.+found on the list: abc-hash-list.txt.+Found 1 malicious file")
+
+    # A failed download can leave a file without hashes. Finding nothing with such
+    # a list would look like good news.
+    add_test(NAME ice.scan_refuses_a_list_without_hashes
+        COMMAND ice scan "${data}" --hashes "${data}/empty-hash-list.txt")
+    set_tests_properties(ice.scan_refuses_a_list_without_hashes PROPERTIES PASS_REGULAR_EXPRESSION
+        "ice: empty-hash-list.txt has no hashes in it")
 
     add_test(NAME ice.scan_uses_the_given_number_of_threads COMMAND ice scan "${data}" --threads 3)
     set_tests_properties(ice.scan_uses_the_given_number_of_threads PROPERTIES
-        PASS_REGULAR_EXPRESSION "Checked 2 files .+ with 3 threads")
+        PASS_REGULAR_EXPRESSION "Checked 3 files .+ with 3 threads")
 
     add_test(NAME ice.scan_finds_nothing_without_a_list COMMAND ice scan "${data}")
     set_tests_properties(ice.scan_finds_nothing_without_a_list PROPERTIES PASS_REGULAR_EXPRESSION
-        "Checked 2 files .+Found no known malware")
+        "Checked 3 files .+Found no known malware")
 endif()

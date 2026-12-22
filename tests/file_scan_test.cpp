@@ -17,9 +17,8 @@ protected:
     ScanFile()
     {
         // Pretend that a file with the text "abc" is malware.
-        ice::HashList list("test list");
-        list.add(ice::platform::hash_file(write(L"abc.txt", "abc")));
-        lists_.push_back(list);
+        lists_.emplace_back("test list",
+                            std::vector{ice::platform::hash_file(write(L"abc.txt", "abc"))});
     }
 
     ice::platform::FileHasher hasher_;

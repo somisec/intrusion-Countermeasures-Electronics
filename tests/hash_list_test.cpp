@@ -3,6 +3,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <cstdint>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -70,6 +73,59 @@ TEST(ReadHashList, ExplainsWhatToDoWithUtf16)
               "test.txt is saved as UTF-16. Save it as UTF-8 and try again");
 }
 
+// MalwareBazaar offers its list as a zip file.
+TEST(ReadHashList, ExplainsWhatToDoWithAZipFile)
+{
+    EXPECT_EQ(complaint_about("PK\x03\x04 and then the packed list"),
+              "test.txt is a zip file. Unpack it and use the text file inside");
+}
+
+// After a failed download, a scan would find nothing and look like good news.
+TEST(ReadHashList, RefusesAListWithoutHashes)
+{
+    EXPECT_EQ(complaint_about(""), "test.txt has no hashes in it");
+    EXPECT_EQ(complaint_about("# known malware\n# Number of entries: 0\n"),
+              "test.txt has no hashes in it");
+}
+
+TEST(ReadHashList, IgnoresTheHashOfAnEmptyFile)
+{
+    const std::string empty_file =
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    const ice::HashList list = list_from(empty_file + "\n" + hash_a + "\n");
+
+    EXPECT_EQ(list.size(), 1U);
+    EXPECT_FALSE(has(list, empty_file));
+}
+
+// Every hash has to be found wherever it is on the list, and no other hash.
+TEST(HashList, FindsEveryHashOnALongList)
+{
+    std::mt19937 random(2026); // always the same numbers, so a failure can be repeated
+    const auto random_hash = [&random] {
+        ice::Sha256Digest hash{};
+        for (std::uint8_t& byte : hash) {
+            byte = static_cast<std::uint8_t>(random() % 256);
+        }
+        return hash;
+    };
+    std::vector<ice::Sha256Digest> known(10'000);
+    std::vector<ice::Sha256Digest> unknown(10'000);
+    for (std::size_t i = 0; i < known.size(); ++i) {
+        known[i] = random_hash();
+        unknown[i] = random_hash();
+    }
+
+    const ice::HashList list("long list", known);
+
+    EXPECT_EQ(list.size(), known.size());
+    for (std::size_t i = 0; i < known.size(); ++i) {
+        ASSERT_TRUE(list.contains(known[i])) << ice::to_hex(known[i]);
+        ASSERT_FALSE(list.contains(unknown[i])) << ice::to_hex(unknown[i]);
+    }
+}
+
 TEST(EicarTestList, KnowsTheEicarTestFile)
 {
     const ice::HashList list = ice::eicar_test_list();
@@ -80,7 +136,7 @@ TEST(EicarTestList, KnowsTheEicarTestFile)
 
 TEST(CheckHash, NamesEveryListTheFileIsOn)
 {
-    std::vector<ice::HashList> lists(3, ice::HashList("empty"));
+    std::vector<ice::HashList> lists(3, ice::HashList("empty", {}));
     lists[1] = list_from(hash_a);
     lists[2] = list_from(hash_a + "\n" + hash_b);
 

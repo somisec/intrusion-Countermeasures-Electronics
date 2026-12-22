@@ -29,9 +29,8 @@ protected:
             const std::wstring name = std::to_wstring(i % 7) + L"/" + std::to_wstring(i) + L".txt";
             write(name, i % 100 == 0 ? "bad" : "good");
         }
-        ice::HashList list("test list");
-        list.add(ice::platform::hash_file(in_folder(L"0/0.txt")));
-        lists_.push_back(list);
+        lists_.emplace_back("test list",
+                            std::vector{ice::platform::hash_file(in_folder(L"0/0.txt"))});
     }
 
     // How often each file was reported, and with which verdict.

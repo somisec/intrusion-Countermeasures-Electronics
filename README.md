@@ -40,7 +40,21 @@ Set-Content C:\ice-test\fake-virus.txt "pretend this is a virus"
 
 A list is a text file with one SHA-256 per line. Lines that start with `#` are skipped. Without a list, ICE only knows the harmless EICAR test file.
 
-[MalwareBazaar](https://bazaar.abuse.ch/) offers hashes of real malware to people with a free account. Don't add its data to this repository, because its [terms](https://abuse.ch/terms-of-use/) don't allow copies without permission.
+[MalwareBazaar](https://bazaar.abuse.ch/export/) has a free list with about a million hashes of real malware:
+
+1. Sign in at [auth.abuse.ch](https://auth.abuse.ch/) and create an Auth-Key. It works like a password, so don't share it.
+2. Open `https://mb-api.abuse.ch/v2/files/exports/YOUR-KEY/sha256_full.txt.zip` in your browser, with your own key in it.
+3. Unpack the zip file and give the text file inside to ICE:
+
+   ```powershell
+   .\ice.exe scan C:\Users\me\Downloads --hashes sha256_full.txt
+   ```
+
+The list only contains hashes, so it's safe to have on your PC. The samples on the same website are real malware, so don't download those.
+
+No list is perfect. If ICE reports a program you know and trust, look up its hash on the website before you move it.
+
+Don't add the list to this repository, because its [terms](https://abuse.ch/terms-of-use/) don't allow copies without permission.
 
 ### Exit codes
 
