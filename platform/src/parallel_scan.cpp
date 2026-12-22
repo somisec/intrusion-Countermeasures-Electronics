@@ -2,7 +2,6 @@
 #include "ice/platform/parallel_scan.h"
 
 #include "ice/bounded_queue.h"
-#include "ice/platform/file_hash.h"
 #include "ice/platform/file_scan.h"
 
 #include <algorithm>
@@ -36,7 +35,7 @@ private:
 
 } // namespace
 
-void scan_files(FileWalker& files, const KnownFiles& known, unsigned thread_count,
+void scan_files(FileWalker& files, const Knowledge& knowledge, unsigned thread_count,
                 const OnResult& on_result)
 {
     BoundedQueue<FoundFile> waiting(queue_size);
@@ -46,9 +45,9 @@ void scan_files(FileWalker& files, const KnownFiles& known, unsigned thread_coun
     // Every thread runs this until there are no files left.
     const auto work = [&] {
         try {
-            FileHasher hasher;
+            FileScanner scanner(knowledge);
             while (const std::optional<FoundFile> file = waiting.pop()) {
-                const ScanResult result = scan_file(hasher, file->path, known);
+                const ScanResult result = scanner.scan(file->path);
                 const std::scoped_lock lock(one_at_a_time);
                 on_result(*file, result);
             }

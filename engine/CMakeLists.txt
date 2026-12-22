@@ -4,6 +4,7 @@ add_library(ice_engine STATIC
     include/ice/bounded_queue.h
     include/ice/byte_io.h
     include/ice/hash_list.h
+    include/ice/knowledge.h
     include/ice/pattern.h
     include/ice/pattern_search.h
     include/ice/quarantine_record.h
@@ -14,6 +15,7 @@ add_library(ice_engine STATIC
     include/ice/verdict.h
     src/byte_io.cpp
     src/hash_list.cpp
+    src/knowledge.cpp
     src/pattern_search.cpp
     src/quarantine_record.cpp
     src/rule_parser.cpp

@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "ice/hash_list.h"
+#include "ice/rule_set.h"
+#include "ice/sha256.h"
+#include "ice/verdict.h"
+
+#include <span>
+#include <vector>
+
+namespace ice {
+
+// Everything a scan knows before it starts.
+struct Knowledge {
+    std::vector<HashList> malware;
+    HashList trusted{"trusted files", {}};
+    RuleSet rules;
+};
+
+// Decides about a file from its hash and the rules that match it. If the user
+// trusts the file, the findings are dismissed.
+[[nodiscard]] ScanResult judge(const Sha256Digest& hash, std::span<const Rule* const> matches,
+                               const Knowledge& knowledge);
+
+} // namespace ice

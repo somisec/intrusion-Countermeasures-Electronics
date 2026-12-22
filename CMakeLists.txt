@@ -33,8 +33,10 @@ endif()
 enable_testing()
 
 add_subdirectory(engine)
+add_subdirectory(rules)
 
-# The engine also builds on Linux, for fuzzing. Everything else is Windows only.
+# The engine and the rules also build on Linux, for the memory checks and for
+# fuzzing. Everything else is Windows only.
 if(WIN32)
     add_subdirectory(platform)
     add_subdirectory(apps/cli)

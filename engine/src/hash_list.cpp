@@ -112,19 +112,4 @@ HashList eicar_test_list()
         {parse_sha256("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f").value()}};
 }
 
-ScanResult check_hash(const Sha256Digest& hash, const KnownFiles& known)
-{
-    ScanResult result;
-    result.set_sha256(hash);
-    for (const HashList& list : known.malware) {
-        if (list.contains(hash)) {
-            result.add({Verdict::malicious, "hash list", "found on the list: " + list.name()});
-        }
-    }
-    if (result.verdict() != Verdict::clean && known.trusted.contains(hash)) {
-        result.dismiss("you trust this file");
-    }
-    return result;
-}
-
 } // namespace ice

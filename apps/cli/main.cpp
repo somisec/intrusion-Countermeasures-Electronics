@@ -37,6 +37,8 @@ constexpr std::string_view usage =
     "\n"
     "Options for scan:\n"
     "  --hashes <file>      A list of known malware, with one SHA-256 per line\n"
+    "  --rules <file>       More rules, written in the YARA language\n"
+    "  --no-builtin-rules   Don't use the rules that come with ICE\n"
     "  --quarantine         Ask to move what the scan finds to quarantine\n"
     "  --threads <number>   How many files to check at once. Normally as many as your\n"
     "                       processor can handle. 1 can be faster on an old hard disk\n"
