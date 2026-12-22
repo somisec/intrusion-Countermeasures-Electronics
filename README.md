@@ -56,7 +56,7 @@ A list is a text file with one SHA-256 per line. Lines that start with `#` are s
    tar -xf sha256_full.txt.zip
    ```
 
-   If one of them shows an error, the list isn't complete. Check your key and run both again.
+   If one of them shows an error, the list isn't complete. Check your key and try again, but not too often: every account can download the full list [about four times a day](https://abusech-docs.spamhaus.com/changelog), and broken downloads count too. Error 429 means you have to wait until midnight UTC.
 
 3. Give the list to ICE:
 
