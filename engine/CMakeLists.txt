@@ -1,6 +1,7 @@
 # The scan engine. It takes bytes in and gives a verdict out.
 # No Windows headers in here: the Linux build in GitHub Actions checks that.
 add_library(ice_engine STATIC
+    include/ice/bounded_queue.h
     include/ice/hash_list.h
     include/ice/sha256.h
     include/ice/verdict.h

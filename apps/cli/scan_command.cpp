@@ -2,15 +2,17 @@
 #include "scan_command.h"
 
 #include "ice/hash_list.h"
-#include "ice/platform/file_hash.h"
-#include "ice/platform/file_scan.h"
 #include "ice/platform/file_walk.h"
+#include "ice/platform/parallel_scan.h"
 #include "ice/platform/paths.h"
 #include "ice/platform/text.h"
 #include "ice/verdict.h"
 
+#include <windows.h>
+
 #include <io.h>
 
+#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +22,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace {
@@ -29,6 +32,7 @@ using Clock = std::chrono::steady_clock;
 struct Options {
     std::filesystem::path target;
     std::vector<std::filesystem::path> hash_files;
+    unsigned threads = ice::platform::default_thread_count();
     bool show_errors = false;
 };
 
@@ -45,6 +49,19 @@ std::filesystem::path to_path(std::wstring_view argument)
     return argument;
 }
 
+unsigned to_thread_count(std::wstring_view argument)
+{
+    const std::string text = ice::platform::to_utf8(argument);
+    const char* const end = text.data() + text.size();
+
+    unsigned number = 0;
+    const auto [stopped_at, error] = std::from_chars(text.data(), end, number);
+    if (error != std::errc{} || stopped_at != end || number < 1 || number > 256) {
+        throw WrongUsage("--threads needs a number from 1 to 256");
+    }
+    return number;
+}
+
 Options read_options(std::span<wchar_t*> args)
 {
     Options options;
@@ -57,6 +74,9 @@ Options read_options(std::span<wchar_t*> args)
                 throw WrongUsage("--hashes needs a file");
             }
             options.hash_files.push_back(to_path(args[i]));
+        } else if (argument == L"--threads") {
+            ++i; // the next argument is the number
+            options.threads = to_thread_count(i < args.size() ? args[i] : L"");
         } else if (argument == L"--show-errors") {
             options.show_errors = true;
         } else if (argument.starts_with(L"--")) {
@@ -165,14 +185,16 @@ struct Totals {
     std::uint64_t malicious = 0;
     std::uint64_t unreadable = 0;
     std::uint64_t online_only = 0;
+    unsigned threads = 0;
     double seconds = 0;
 };
 
 void print_summary(const Totals& totals, bool errors_shown)
 {
     std::string first_line =
-        std::format("\nChecked {} ({}) in {:.1f} seconds", count(totals.checked, "file", "files"),
-                    size_text(totals.checked_bytes), totals.seconds);
+        std::format("\nChecked {} ({}) in {:.1f} seconds with {}",
+                    count(totals.checked, "file", "files"), size_text(totals.checked_bytes),
+                    totals.seconds, count(totals.threads, "thread", "threads"));
     const double megabytes = static_cast<double>(totals.checked_bytes) / 1e6;
     if (totals.seconds >= 1 && megabytes >= totals.seconds) {
         first_line += std::format(", {:.0f} MB per second", megabytes / totals.seconds);
@@ -211,15 +233,18 @@ ExitCode scan_command(std::span<wchar_t*> args)
                            "--hashes.");
     }
 
+    // The scan can use every processor core. This lets other programs go first,
+    // so the PC stays pleasant to use in the meantime.
+    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+
     const Clock::time_point start = Clock::now();
     ice::platform::FileWalker files(options.target);
-    ice::platform::FileHasher hasher;
     ProgressLine progress;
     Totals totals;
 
-    while (const auto file = files.next()) {
-        const ice::ScanResult result = ice::platform::scan_file(hasher, file->path, lists);
-
+    // scan_files calls this for one file at a time, so it can simply count.
+    const auto on_result = [&](const ice::platform::FoundFile& file,
+                               const ice::ScanResult& result) {
         if (result.verdict() == ice::Verdict::error) {
             ++totals.unreadable;
             if (options.show_errors) {
@@ -228,15 +253,16 @@ ExitCode scan_command(std::span<wchar_t*> args)
             }
         } else {
             ++totals.checked;
-            totals.checked_bytes += file->size;
+            totals.checked_bytes += file.size;
             if (result.verdict() != ice::Verdict::clean) {
                 ++totals.malicious;
                 progress.clear();
-                print_finding(*file, result);
+                print_finding(file, result);
             }
         }
         progress.show(totals.checked);
-    }
+    };
+    ice::platform::scan_files(files, lists, options.threads, on_result);
     progress.clear();
 
     if (options.show_errors) {
@@ -246,6 +272,7 @@ ExitCode scan_command(std::span<wchar_t*> args)
     }
     totals.unreadable += files.unreadable_folders().size();
     totals.online_only = files.online_only_files();
+    totals.threads = options.threads;
     totals.seconds = std::chrono::duration<double>(Clock::now() - start).count();
     print_summary(totals, options.show_errors);
 

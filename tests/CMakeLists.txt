@@ -1,4 +1,5 @@
 find_package(GTest CONFIG REQUIRED)
+find_package(Threads REQUIRED)
 include(GoogleTest)
 
 # While building, every test program starts once to list its tests. The normal
@@ -6,11 +7,12 @@ include(GoogleTest)
 set(time_to_list_tests DISCOVERY_TIMEOUT 60)
 
 add_executable(engine_tests
+    bounded_queue_test.cpp
     hash_list_test.cpp
     sha256_test.cpp
     verdict_test.cpp
 )
-target_link_libraries(engine_tests PRIVATE ice_engine ice_flags GTest::gtest_main)
+target_link_libraries(engine_tests PRIVATE ice_engine ice_flags GTest::gtest_main Threads::Threads)
 gtest_discover_tests(engine_tests ${time_to_list_tests})
 
 if(WIN32)
@@ -18,6 +20,7 @@ if(WIN32)
         file_hash_test.cpp
         file_scan_test.cpp
         file_walk_test.cpp
+        parallel_scan_test.cpp
         paths_test.cpp
         temp_folder.h
         text_test.cpp
@@ -43,6 +46,10 @@ if(WIN32)
         COMMAND ice scan "${data}" --hashes "${data}/abc-hash-list.txt")
     set_tests_properties(ice.scan_finds_a_file_on_the_list PROPERTIES PASS_REGULAR_EXPRESSION
         "malicious: .+abc.txt.+found on the list: abc-hash-list.txt.+Found 1 malicious file")
+
+    add_test(NAME ice.scan_uses_the_given_number_of_threads COMMAND ice scan "${data}" --threads 3)
+    set_tests_properties(ice.scan_uses_the_given_number_of_threads PROPERTIES
+        PASS_REGULAR_EXPRESSION "Checked 2 files .+ with 3 threads")
 
     add_test(NAME ice.scan_finds_nothing_without_a_list COMMAND ice scan "${data}")
     set_tests_properties(ice.scan_finds_nothing_without_a_list PROPERTIES PASS_REGULAR_EXPRESSION
