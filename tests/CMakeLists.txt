@@ -9,7 +9,9 @@ set(time_to_list_tests DISCOVERY_TIMEOUT 60)
 add_executable(engine_tests
     bounded_queue_test.cpp
     hash_list_test.cpp
+    pattern_search_test.cpp
     quarantine_record_test.cpp
+    rule_test.cpp
     sha256_test.cpp
     verdict_test.cpp
 )
