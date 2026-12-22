@@ -4,6 +4,7 @@
 #include "cli.h"
 #include "quarantine_command.h"
 #include "scan_command.h"
+#include "trust_command.h"
 
 #include "ice/platform/file_hash.h"
 #include "ice/platform/paths.h"
@@ -28,6 +29,8 @@ constexpr std::string_view usage =
     "  ice scan <folder>                 Look for known malware in a folder\n"
     "  ice quarantine                    Show the files in quarantine\n"
     "  ice quarantine restore <number>   Put one of them back\n"
+    "  ice trust <file>                  Don't report this file anymore\n"
+    "  ice trust                         Show how many files you trust\n"
     "  ice hash <file>                   Print the SHA-256 of a file\n"
     "  ice --version                     Print the version\n"
     "  ice --help                        Show this text\n"
@@ -37,7 +40,8 @@ constexpr std::string_view usage =
     "  --quarantine         Ask to move what the scan finds to quarantine\n"
     "  --threads <number>   How many files to check at once. Normally as many as your\n"
     "                       processor can handle. 1 can be faster on an old hard disk\n"
-    "  --show-errors        Show which files couldn't be read, and why";
+    "  --show-errors        Show which files couldn't be read, and why\n"
+    "  --show-ignored       Show which files are on a list but don't count, and why";
 
 // Switches the console to UTF-8, so letters like å, ä and ö show up correctly,
 // and puts the old setting back at the end.
@@ -91,6 +95,9 @@ ExitCode run(std::span<wchar_t*> args)
     }
     if (command == L"quarantine") {
         return quarantine_command(rest);
+    }
+    if (command == L"trust") {
+        return trust_command(rest);
     }
     if (command == L"hash") {
         return hash_command(rest);

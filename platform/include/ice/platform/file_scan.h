@@ -6,13 +6,13 @@
 #include "ice/verdict.h"
 
 #include <filesystem>
-#include <span>
 
 namespace ice::platform {
 
 // Scans one file. If the file can't be read, the result says "error" with the
-// reason, so nobody mistakes it for a clean file.
+// reason, so nobody mistakes it for a clean file. If a list reports a genuine
+// part of Windows, the finding is dismissed.
 [[nodiscard]] ScanResult scan_file(FileHasher& hasher, const std::filesystem::path& path,
-                                   std::span<const HashList> lists);
+                                   const KnownFiles& known);
 
 } // namespace ice::platform

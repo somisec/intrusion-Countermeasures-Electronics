@@ -43,6 +43,9 @@ public:
     // The same for cleaning up after an error: it gives false instead of throwing.
     bool try_remove() noexcept;
 
+    // For Windows functions that want to read an open file themselves.
+    [[nodiscard]] HANDLE handle() const noexcept { return handle_.get(); }
+
 private:
     [[noreturn]] void fail(std::string_view action) const;
 

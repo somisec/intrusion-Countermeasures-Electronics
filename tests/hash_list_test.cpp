@@ -145,13 +145,28 @@ TEST(EicarTestList, KnowsTheEicarTestFile)
     EXPECT_TRUE(has(list, "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"));
 }
 
+TEST(ReadTrustedList, IsFineWithoutHashes)
+{
+    std::istringstream input("# everything was removed again\n");
+
+    EXPECT_EQ(ice::read_trusted_list(input, "trusted.txt").size(), 0U);
+}
+
+TEST(ReadTrustedList, SaysWhichLineIsDamaged)
+{
+    std::istringstream input("# C:\\tool.exe\n" + hash_a.substr(1) + "\n");
+
+    EXPECT_THROW(static_cast<void>(ice::read_trusted_list(input, "trusted.txt")),
+                 std::runtime_error);
+}
+
 TEST(CheckHash, NamesEveryListTheFileIsOn)
 {
-    std::vector<ice::HashList> lists(3, ice::HashList("empty", {}));
-    lists[1] = list_from(hash_a);
-    lists[2] = list_from(hash_a + "\n" + hash_b);
+    ice::KnownFiles known;
+    known.malware = {ice::HashList("empty", {}), list_from(hash_a),
+                     list_from(hash_a + "\n" + hash_b)};
 
-    const ice::ScanResult result = ice::check_hash(ice::parse_sha256(hash_a).value(), lists);
+    const ice::ScanResult result = ice::check_hash(ice::parse_sha256(hash_a).value(), known);
 
     EXPECT_EQ(result.verdict(), ice::Verdict::malicious);
     ASSERT_EQ(result.reasons().size(), 2U);
@@ -161,10 +176,38 @@ TEST(CheckHash, NamesEveryListTheFileIsOn)
 
 TEST(CheckHash, FindsNothingForAnUnknownFile)
 {
-    const std::vector<ice::HashList> lists{list_from(hash_a)};
+    ice::KnownFiles known;
+    known.malware.push_back(list_from(hash_a));
 
-    EXPECT_EQ(ice::check_hash(ice::parse_sha256(hash_b).value(), lists).verdict(),
+    EXPECT_EQ(ice::check_hash(ice::parse_sha256(hash_b).value(), known).verdict(),
               ice::Verdict::clean);
+}
+
+TEST(CheckHash, DismissesATrustedFile)
+{
+    ice::KnownFiles known;
+    known.malware.push_back(list_from(hash_a + "\n" + hash_b));
+    known.trusted = list_from(hash_a);
+
+    const ice::ScanResult trusted = ice::check_hash(ice::parse_sha256(hash_a).value(), known);
+    EXPECT_EQ(trusted.verdict(), ice::Verdict::clean);
+    EXPECT_EQ(trusted.dismissed_because(), "you trust this file");
+    EXPECT_EQ(trusted.reasons().size(), 1U);
+
+    const ice::ScanResult other = ice::check_hash(ice::parse_sha256(hash_b).value(), known);
+    EXPECT_EQ(other.verdict(), ice::Verdict::malicious);
+}
+
+// Trusting a file that no list reports changes nothing, so there is nothing to show.
+TEST(CheckHash, SaysNothingAboutATrustedFileWithoutAFinding)
+{
+    ice::KnownFiles known;
+    known.trusted = list_from(hash_a);
+
+    const ice::ScanResult result = ice::check_hash(ice::parse_sha256(hash_a).value(), known);
+
+    EXPECT_EQ(result.verdict(), ice::Verdict::clean);
+    EXPECT_TRUE(result.dismissed_because().empty());
 }
 
 } // namespace

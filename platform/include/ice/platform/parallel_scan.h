@@ -6,7 +6,6 @@
 #include "ice/verdict.h"
 
 #include <functional>
-#include <span>
 
 namespace ice::platform {
 
@@ -19,7 +18,7 @@ using OnResult = std::function<void(const FoundFile&, const ScanResult&)>;
 // `on_result` is called from those threads, but never twice at the same time,
 // so it doesn't need a lock of its own. The order of the files can change.
 // If it throws, the scan ends early and scan_files passes the exception on.
-void scan_files(FileWalker& files, std::span<const HashList> lists, unsigned thread_count,
+void scan_files(FileWalker& files, const KnownFiles& known, unsigned thread_count,
                 const OnResult& on_result);
 
 // As many threads as the processor can run at the same time.

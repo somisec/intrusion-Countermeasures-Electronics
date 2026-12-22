@@ -6,7 +6,6 @@
 
 #include <cstddef>
 #include <istream>
-#include <span>
 #include <string>
 #include <vector>
 
@@ -38,11 +37,21 @@ private:
 // unnoticed, because the scanner would quietly miss malware.
 [[nodiscard]] HashList read_hash_list(std::istream& input, std::string name);
 
+// The same for the files that the user trusts. This list may be empty.
+[[nodiscard]] HashList read_trusted_list(std::istream& input, std::string name);
+
 // The list that is always there. EICAR is a harmless file that every antivirus
 // reports on purpose, so people can check that theirs works.
 [[nodiscard]] HashList eicar_test_list();
 
-// Looks a file's hash up in every list.
-[[nodiscard]] ScanResult check_hash(const Sha256Digest& hash, std::span<const HashList> lists);
+// Everything a scan knows before it starts.
+struct KnownFiles {
+    std::vector<HashList> malware;
+    HashList trusted{"trusted files", {}};
+};
+
+// Looks a file's hash up in every list of malware. If the user trusts the file,
+// the findings are dismissed.
+[[nodiscard]] ScanResult check_hash(const Sha256Digest& hash, const KnownFiles& known);
 
 } // namespace ice

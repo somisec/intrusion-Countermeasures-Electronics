@@ -48,6 +48,43 @@ TEST(ScanResult, RefusesAFindingWithoutAnExplanation)
     EXPECT_EQ(result.verdict(), Verdict::clean);
 }
 
+TEST(ScanResult, KeepsTheReasonsOfADismissedFinding)
+{
+    ScanResult result;
+    result.add({Verdict::malicious, "hash list", "known malware"});
+    result.dismiss("it's part of Windows");
+
+    EXPECT_EQ(result.verdict(), Verdict::clean);
+    EXPECT_EQ(result.dismissed_because(), "it's part of Windows");
+    EXPECT_EQ(result.reasons().size(), 1U);
+}
+
+TEST(ScanResult, CountsAFindingAfterADismissal)
+{
+    ScanResult result;
+    result.add({Verdict::malicious, "hash list", "known malware"});
+    result.dismiss("it's part of Windows");
+    result.add({Verdict::suspicious, "file analysis", "odd section name"});
+
+    EXPECT_EQ(result.verdict(), Verdict::malicious);
+    EXPECT_EQ(result.dismissed_because(), "");
+}
+
+// Dismissing a failed scan would call a file clean that nobody has checked.
+TEST(ScanResult, OnlyDismissesAFinding)
+{
+    ScanResult nothing_found;
+    EXPECT_THROW(nothing_found.dismiss("you trust this file"), std::logic_error);
+
+    ScanResult failed;
+    failed.add({Verdict::error, "file reader", "the file is locked"});
+    EXPECT_THROW(failed.dismiss("you trust this file"), std::logic_error);
+
+    failed.add({Verdict::malicious, "hash list", "known malware"});
+    EXPECT_THROW(failed.dismiss("you trust this file"), std::logic_error);
+    EXPECT_THROW(ScanResult().dismiss(""), std::logic_error);
+}
+
 TEST(Verdict, HasANameForTheUser)
 {
     EXPECT_EQ(ice::to_string(Verdict::clean), "clean");

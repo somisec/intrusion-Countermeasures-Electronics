@@ -35,7 +35,21 @@ void ScanResult::add(Reason reason)
     // have changed yet, or we would have a verdict without a reason.
     const Verdict verdict = reason.verdict;
     reasons_.push_back(std::move(reason));
-    verdict_ = std::max(verdict_, verdict);
+    worst_ = std::max(worst_, verdict);
+    dismissed_because_.clear();
+}
+
+void ScanResult::dismiss(std::string why)
+{
+    if (why.empty()) {
+        throw std::logic_error("dismissing a finding needs an explanation");
+    }
+    const bool incomplete = std::ranges::any_of(
+        reasons_, [](const Reason& reason) { return reason.verdict == Verdict::error; });
+    if (reasons_.empty() || incomplete) {
+        throw std::logic_error("only a complete scan with a finding can be dismissed");
+    }
+    dismissed_because_ = std::move(why);
 }
 
 } // namespace ice

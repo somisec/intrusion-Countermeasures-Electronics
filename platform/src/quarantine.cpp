@@ -10,9 +10,8 @@
 #include "sha256_stream.h"
 
 #include <windows.h>
-// These only work after windows.h.
+// This one only works after windows.h.
 #include <bcrypt.h>
-#include <shlobj.h>
 
 #include <algorithm>
 #include <array>
@@ -20,7 +19,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
-#include <memory>
 #include <span>
 #include <stdexcept>
 #include <system_error>
@@ -373,14 +371,7 @@ std::filesystem::path Quarantine::restore(unsigned number)
 
 std::filesystem::path default_quarantine_folder()
 {
-    PWSTR text = nullptr;
-    const HRESULT result =
-        SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &text);
-    const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owner(text, &CoTaskMemFree);
-    if (FAILED(result)) {
-        throw std::runtime_error("Windows can't tell where your app data folder is");
-    }
-    return std::filesystem::path(text) / L"ICE" / L"Quarantine";
+    return user_data_folder() / L"Quarantine";
 }
 
 } // namespace ice::platform

@@ -65,6 +65,26 @@ jobs:
           if ((Get-FileHash $file).Hash -ne $before) { throw "The file didn't come back the same" }
           exit 0
 
+      # MalwareBazaar's list also has harmless files on it. The first scan of a whole
+      # PC found these two: a DLL from Windows, and a tool that comes with Git.
+      - name: Handle harmless files on a list
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $ice = (Resolve-Path build/windows/apps/cli/Release/ice.exe).Path
+          $folder = "$env:RUNNER_TEMP\harmless"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          Copy-Item C:\Windows\System32\cryptext.dll, 'C:\Program Files\Git\mingw64\bin\xz.exe' $folder
+          $list = "$env:RUNNER_TEMP\wrong-list.txt"
+          Get-ChildItem $folder | ForEach-Object { & $ice hash $_.FullName } | Set-Content $list
+          git --version
+          Get-FileHash "$folder\*" | Format-List Hash, Path
+          & $ice scan $folder --hashes $list --show-ignored
+          if ($LASTEXITCODE -ne 3) { throw "Expected exit code 3, but got $LASTEXITCODE" }
+          & $ice trust "$folder\xz.exe"
+          & $ice scan $folder --hashes $list --show-ignored
+          if ($LASTEXITCODE -ne 0) { throw "Expected exit code 0, but got $LASTEXITCODE" }
+          exit 0
+
       # The full list of MalwareBazaar has about a million hashes. This one is made
       # up, because the real one may not be copied.
       - name: Use a list with a million hashes

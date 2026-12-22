@@ -24,8 +24,10 @@ if(WIN32)
         parallel_scan_test.cpp
         paths_test.cpp
         quarantine_test.cpp
+        signature_test.cpp
         temp_folder.h
         text_test.cpp
+        trusted_files_test.cpp
     )
     target_link_libraries(platform_tests PRIVATE ice_platform ice_flags GTest::gtest_main)
     gtest_discover_tests(platform_tests ${time_to_list_tests})
@@ -55,6 +57,11 @@ if(WIN32)
         COMMAND ice scan "${data}" --hashes "${data}/empty-hash-list.txt")
     set_tests_properties(ice.scan_refuses_a_list_without_hashes PROPERTIES PASS_REGULAR_EXPRESSION
         "ice: empty-hash-list.txt has no hashes in it")
+
+    # This one stops before it changes the list of trusted files on this PC.
+    add_test(NAME ice.trust_refuses_a_folder COMMAND ice trust "${data}")
+    set_tests_properties(ice.trust_refuses_a_folder PROPERTIES PASS_REGULAR_EXPRESSION
+        "is a folder. ICE only trusts single files")
 
     add_test(NAME ice.scan_uses_the_given_number_of_threads COMMAND ice scan "${data}" --threads 3)
     set_tests_properties(ice.scan_uses_the_given_number_of_threads PROPERTIES

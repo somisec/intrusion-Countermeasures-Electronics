@@ -24,15 +24,32 @@ struct Reason {
     std::string detail; // what it found, in plain words
 };
 
-// The result of scanning one file. It starts out clean and can only get worse.
-// Every verdict except clean has at least one reason behind it.
+// The result of scanning one file. It starts out clean, and every finding can
+// only make it worse. A verdict other than clean always has a reason behind it.
 class ScanResult {
 public:
     // Throws std::invalid_argument if the reason says "clean" or has empty texts.
     void add(Reason reason);
 
-    [[nodiscard]] Verdict verdict() const noexcept { return verdict_; }
+    // Says why the findings so far are a mistake, for example "it's part of
+    // Windows". The verdict goes back to clean, but the reasons stay, so ICE can
+    // still show what it ignored. A new finding ends the dismissal.
+    //
+    // Throws std::logic_error if there is no finding, or if a part of the file
+    // couldn't be checked: ICE must never call such a file clean.
+    void dismiss(std::string why);
+
+    [[nodiscard]] Verdict verdict() const noexcept
+    {
+        return dismissed_because_.empty() ? worst_ : Verdict::clean;
+    }
     [[nodiscard]] const std::vector<Reason>& reasons() const noexcept { return reasons_; }
+
+    // Why the findings don't count, or an empty text if they do.
+    [[nodiscard]] const std::string& dismissed_because() const noexcept
+    {
+        return dismissed_because_;
+    }
 
     // The exact contents this result is about, or nothing if the file couldn't
     // be read. A file can change after a scan, and then the result says nothing
@@ -41,8 +58,9 @@ public:
     [[nodiscard]] const std::optional<Sha256Digest>& sha256() const noexcept { return sha256_; }
 
 private:
-    Verdict verdict_ = Verdict::clean;
+    Verdict worst_ = Verdict::clean;
     std::vector<Reason> reasons_;
+    std::string dismissed_because_;
     std::optional<Sha256Digest> sha256_;
 };
 

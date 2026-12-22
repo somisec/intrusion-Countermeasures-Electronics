@@ -2,6 +2,7 @@
 #include "scan_command.h"
 
 #include "quarantine_command.h"
+#include "trust_command.h"
 
 #include "ice/hash_list.h"
 #include "ice/platform/file_walk.h"
@@ -36,6 +37,7 @@ struct Options {
     unsigned threads = ice::platform::default_thread_count();
     bool quarantine = false;
     bool show_errors = false;
+    bool show_ignored = false;
 };
 
 // PowerShell likes to end a folder with \ and Windows reads \" as a quote that
@@ -79,6 +81,8 @@ Options read_options(std::span<wchar_t*> args)
             options.quarantine = true;
         } else if (argument == L"--show-errors") {
             options.show_errors = true;
+        } else if (argument == L"--show-ignored") {
+            options.show_ignored = true;
         } else if (argument.starts_with(L"--")) {
             throw WrongUsage(
                 std::format("there is no option {}", ice::platform::to_utf8(argument)));
@@ -93,23 +97,6 @@ Options read_options(std::span<wchar_t*> args)
         throw WrongUsage("scan needs a folder or a file");
     }
     return options;
-}
-
-// 1234567 becomes 1,234,567
-std::string with_commas(std::uint64_t number)
-{
-    std::string text = std::to_string(number);
-    for (std::size_t end = text.size(); end > 3;) {
-        end -= 3;
-        text.insert(end, 1, ',');
-    }
-    return text;
-}
-
-// "1 file" or "2 files"
-std::string count(std::uint64_t number, std::string_view one, std::string_view many)
-{
-    return std::format("{} {}", with_commas(number), number == 1 ? one : many);
 }
 
 std::vector<ice::HashList> load_hash_lists(const std::vector<std::filesystem::path>& files)
@@ -185,10 +172,14 @@ void print_error(std::string_view message)
 
 void print_finding(const ice::platform::FoundFile& file, const ice::ScanResult& result)
 {
-    print_line(stdout, std::format("{}: {}", ice::to_string(result.verdict()),
+    const bool ignored = !result.dismissed_because().empty();
+    print_line(stdout, std::format("{}: {}", ignored ? "ignored" : ice::to_string(result.verdict()),
                                    ice::platform::to_display(file.path)));
     for (const ice::Reason& reason : result.reasons()) {
         print_line(stdout, std::format("    {}: {}", reason.source, reason.detail));
+    }
+    if (ignored) {
+        print_line(stdout, std::format("    but {}", result.dismissed_because()));
     }
 }
 
@@ -197,6 +188,7 @@ struct Totals {
     std::uint64_t checked = 0;
     std::uint64_t checked_bytes = 0;
     std::uint64_t malicious = 0;
+    std::uint64_t ignored = 0;
     std::uint64_t unreadable = 0;
     std::uint64_t online_only = 0;
     unsigned threads = 0;
@@ -221,8 +213,18 @@ void print_summary(const Totals& totals, const Options& options)
                                        options.quarantine
                                            ? ""
                                            : " Nothing was moved. Add --quarantine to do that."));
+        print_line(stdout, "A list can be wrong. The README explains how to check a file before "
+                           "you trust it.");
     } else {
         print_line(stdout, "Found no known malware.");
+    }
+    if (totals.ignored > 0) {
+        print_line(stdout,
+                   std::format("Ignored {} on a list. {}{}",
+                               count(totals.ignored, "file that is", "files that are"),
+                               totals.ignored == 1 ? "It's part of Windows, or you trust it."
+                                                   : "They are part of Windows, or you trust them.",
+                               options.show_ignored ? "" : " Add --show-ignored to see more."));
     }
     if (totals.unreadable > 0) {
         print_line(stdout,
@@ -242,7 +244,7 @@ void print_summary(const Totals& totals, const Options& options)
 ExitCode scan_command(std::span<wchar_t*> args)
 {
     const Options options = read_options(args);
-    const std::vector<ice::HashList> lists = load_hash_lists(options.hash_files);
+    const ice::KnownFiles known{load_hash_lists(options.hash_files), trusted_files().read()};
     if (options.hash_files.empty()) {
         print_line(stdout, "Only looking for the EICAR test file. Add a list of known malware with "
                            "--hashes.");
@@ -278,11 +280,17 @@ ExitCode scan_command(std::span<wchar_t*> args)
                     findings.push_back(
                         {file.path, *result.sha256(), result.reasons().front().detail});
                 }
+            } else if (!result.dismissed_because().empty()) {
+                ++totals.ignored;
+                if (options.show_ignored) {
+                    progress.clear();
+                    print_finding(file, result);
+                }
             }
         }
         progress.show(totals.checked);
     };
-    ice::platform::scan_files(files, lists, options.threads, on_result);
+    ice::platform::scan_files(files, known, options.threads, on_result);
     progress.clear();
 
     if (options.show_errors) {

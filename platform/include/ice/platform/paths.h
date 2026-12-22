@@ -16,4 +16,7 @@ namespace ice::platform {
 // name: one of them makes "photo\u202Egpj.exe" look like "photoexe.jpg".
 [[nodiscard]] std::string to_display(const std::filesystem::path& path);
 
+// Where ICE keeps its own files for the current user: %LOCALAPPDATA%\ICE
+[[nodiscard]] std::filesystem::path user_data_folder();
+
 } // namespace ice::platform

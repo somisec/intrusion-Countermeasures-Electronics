@@ -4,7 +4,10 @@
 #include "ice/platform/text.h"
 
 #include <charconv>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
+#include <format>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -44,4 +47,22 @@ inline void print_line(std::FILE* stream, std::string_view text)
         return std::nullopt;
     }
     return number;
+}
+
+// 1234567 becomes 1,234,567
+[[nodiscard]] inline std::string with_commas(std::uint64_t number)
+{
+    std::string text = std::to_string(number);
+    for (std::size_t end = text.size(); end > 3;) {
+        end -= 3;
+        text.insert(end, 1, ',');
+    }
+    return text;
+}
+
+// "1 file" or "2 files"
+[[nodiscard]] inline std::string count(std::uint64_t number, std::string_view one,
+                                       std::string_view many)
+{
+    return std::format("{} {}", with_commas(number), number == 1 ? one : many);
 }
