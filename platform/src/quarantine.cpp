@@ -67,11 +67,19 @@ void write_download_note(const std::filesystem::path& file, std::string_view tex
         return;
     }
     try {
+        // The note belongs to a file that ICE still has open, so both have to
+        // allow sharing. Otherwise Windows refuses the second one.
         const std::vector<std::uint8_t> bytes(text.begin(), text.end());
-        OpenFile(file.wstring() + std::wstring(note_place), GENERIC_WRITE, 0, CREATE_ALWAYS)
+        OpenFile(file.wstring() + std::wstring(note_place), GENERIC_WRITE,
+                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, CREATE_ALWAYS)
             .write(bytes);
-    } catch (const WindowsError&) {
-        // Some disks can't store notes. Getting the file back matters more.
+    } catch (const WindowsError& error) {
+        // Some USB sticks can't store notes, and then getting the file back
+        // matters more. Any other error counts: a lost note makes a file look
+        // safer than it is.
+        if (error.code() != ERROR_INVALID_NAME) {
+            throw;
+        }
     }
 }
 
