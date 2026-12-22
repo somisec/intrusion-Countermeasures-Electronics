@@ -2,7 +2,7 @@
 
 A free, open-source antivirus for Windows 11, written in C++. The name comes from cyberpunk fiction such as Neuromancer and Cyberpunk 2077, where ICE guards computers against intruders.
 
-**Status: version 0.1.** ICE can scan a folder, recognise known malware by its hash and move it to quarantine. It can't scan in real time yet, and it doesn't come with a malware list. Keep Microsoft Defender turned on.
+**Status: version 0.1 is out, and stage 2 is on its way.** ICE can scan a folder, recognise known malware by its hash, find suspicious code with rules and move malware to quarantine. It can't scan in real time yet, and it doesn't come with a list of known malware. Keep Microsoft Defender turned on.
 
 ## Get it
 
@@ -42,9 +42,23 @@ Set-Content C:\ice-test\fake-virus.txt "pretend this is a virus"
 .\ice.exe scan C:\ice-test --hashes C:\ice-test\my-list.txt
 ```
 
+### Rules
+
+A hash only recognises an exact copy of a file. Rules look for patterns inside it, such as PHP code that runs whatever somebody sends to a web page. ICE comes with its first rules, and they are always on.
+
+A rule calls a file malicious or suspicious. Suspicious means that ICE isn't sure, and it never moves those files. A write-up about hacking, for example, can contain code from an attack without doing any harm.
+
+You can add rules of your own:
+
+```powershell
+.\ice.exe scan C:\Users\me\Downloads --rules my-rules.yar
+```
+
+They are written in the YARA language, which most security tools understand. [rules/README.md](rules/README.md) shows how that works and which parts ICE knows.
+
 ### Lists of known malware
 
-A list is a text file with one SHA-256 per line. Lines that start with `#` are skipped. Without a list, ICE only knows the harmless EICAR test file.
+A list is a text file with one SHA-256 per line. Lines that start with `#` are skipped.
 
 [MalwareBazaar](https://bazaar.abuse.ch/export/) has a free list with about a million hashes of real malware:
 
@@ -68,9 +82,9 @@ The list only contains hashes, so it's safe to have on your PC. The samples on t
 
 Don't add the list to this repository, because its [terms](https://abuse.ch/terms-of-use/) don't allow copies without permission.
 
-### When a list is wrong
+### When a list or a rule is wrong
 
-Attackers also use harmless programs, so those end up on lists too. ICE recognises the files of Windows itself by Microsoft's signature and ignores them. If it reports another file that you know, check it before you trust it:
+Attackers also use harmless programs, so those end up on lists too. And a rule can find its pattern in a file that does no harm. ICE recognises the files of Windows itself by Microsoft's signature and ignores them. If it reports another file that you know, check it before you trust it:
 
 1. Does it have a valid signature? `Get-AuthenticodeSignature <file>` tells you in PowerShell. Many harmless programs have none, so that alone says little.
 2. What do others say? Print the hash with `.\ice.exe hash <file>` and look it up on MalwareBazaar or VirusTotal. The file itself stays on your PC.
@@ -89,7 +103,7 @@ ICE trusts exactly these contents. If the file changes, ICE checks it again. Add
 | 0 | Everything was read, and nothing was found |
 | 1 | Something went wrong, for example the folder doesn't exist |
 | 2 | The command was typed wrong |
-| 3 | Malware was found |
+| 3 | Something malicious or suspicious was found |
 | 4 | Nothing was found, but some files couldn't be read |
 
 ## Build it
@@ -122,7 +136,9 @@ If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a
 | `engine` | The scan engine. It has no Windows code, so it also builds on Linux |
 | `platform` | Everything that talks to Windows |
 | `apps/cli` | `ice`, the command-line tool |
+| `rules` | The [rules](rules/README.md) that come with ICE |
 | `tests` | Automated tests |
+| `fuzz` | Throws random data at the parsers, to find crashes |
 | `docs` | [How stage 1 works](docs/stage-1.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
 
 GitHub Actions builds and tests every push. Each run keeps the finished `ice.exe` under **Artifacts**.
