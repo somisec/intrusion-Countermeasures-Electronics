@@ -2,7 +2,6 @@
 #pragma once
 
 #include "ice/sha256.h"
-#include "ice/verdict.h"
 
 #include <cstddef>
 #include <istream>
@@ -43,15 +42,5 @@ private:
 // The list that is always there. EICAR is a harmless file that every antivirus
 // reports on purpose, so people can check that theirs works.
 [[nodiscard]] HashList eicar_test_list();
-
-// Everything a scan knows before it starts.
-struct KnownFiles {
-    std::vector<HashList> malware;
-    HashList trusted{"trusted files", {}};
-};
-
-// Looks a file's hash up in every list of malware. If the user trusts the file,
-// the findings are dismissed.
-[[nodiscard]] ScanResult check_hash(const Sha256Digest& hash, const KnownFiles& known);
 
 } // namespace ice

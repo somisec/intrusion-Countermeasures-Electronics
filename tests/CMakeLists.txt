@@ -8,12 +8,18 @@ set(time_to_list_tests DISCOVERY_TIMEOUT 60)
 
 add_executable(engine_tests
     bounded_queue_test.cpp
+    builtin_rules_test.cpp
     hash_list_test.cpp
+    knowledge_test.cpp
+    pattern_search_test.cpp
     quarantine_record_test.cpp
+    rule_test.cpp
     sha256_test.cpp
     verdict_test.cpp
 )
-target_link_libraries(engine_tests PRIVATE ice_engine ice_flags GTest::gtest_main Threads::Threads)
+target_link_libraries(engine_tests PRIVATE
+    ice_engine ice_rules ice_flags GTest::gtest_main Threads::Threads)
+target_compile_definitions(engine_tests PRIVATE ICE_RULES_FOLDER="${CMAKE_SOURCE_DIR}/rules")
 gtest_discover_tests(engine_tests ${time_to_list_tests})
 
 if(WIN32)
@@ -57,6 +63,17 @@ if(WIN32)
         COMMAND ice scan "${data}" --hashes "${data}/empty-hash-list.txt")
     set_tests_properties(ice.scan_refuses_a_list_without_hashes PROPERTIES PASS_REGULAR_EXPRESSION
         "ice: empty-hash-list.txt has no hashes in it")
+
+    set(rules "${CMAKE_CURRENT_SOURCE_DIR}/rules")
+    add_test(NAME ice.scan_uses_more_rules
+        COMMAND ice scan "${rules}" --rules "${rules}/greeting.yar")
+    set_tests_properties(ice.scan_uses_more_rules PROPERTIES PASS_REGULAR_EXPRESSION
+        "Loaded 1 rule from greeting.yar.+suspicious: .+greeting.txt.+rule: A friendly greeting .greeting.+Found 1 suspicious file\\.")
+
+    add_test(NAME ice.scan_explains_a_mistake_in_a_rule
+        COMMAND ice scan "${rules}" --rules "${rules}/broken.yar")
+    set_tests_properties(ice.scan_explains_a_mistake_in_a_rule PROPERTIES PASS_REGULAR_EXPRESSION
+        "ice: broken.yar, line 4: the quote at the end of this text is missing")
 
     # This one stops before it changes the list of trusted files on this PC.
     add_test(NAME ice.trust_refuses_a_folder COMMAND ice trust "${data}")

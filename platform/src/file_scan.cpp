@@ -3,19 +3,28 @@
 
 #include "ice/platform/signature.h"
 
+#include <cstdint>
 #include <exception>
+#include <span>
 
 namespace ice::platform {
 
-ScanResult scan_file(FileHasher& hasher, const std::filesystem::path& path, const KnownFiles& known)
+FileScanner::FileScanner(const Knowledge& knowledge)
+    : knowledge_(knowledge), rules_(knowledge.rules)
+{
+}
+
+ScanResult FileScanner::scan(const std::filesystem::path& path)
 {
     try {
-        const Sha256Digest hash = hasher.hash(path);
-        ScanResult result = check_hash(hash, known);
+        rules_.start();
+        const Sha256Digest hash =
+            hasher_.hash(path, [this](std::span<const std::uint8_t> block) { rules_.add(block); });
+        ScanResult result = judge(hash, rules_.finish(), knowledge_);
 
-        // Lists of malware contain a genuine Windows file now and then, because
-        // attackers use those too.
-        if (result.verdict() == Verdict::malicious && is_part_of_windows(path, hash)) {
+        // Attackers use files from Windows too, so those end up on lists of
+        // malware. And a rule can be wrong about any file.
+        if (result.verdict() != Verdict::clean && is_part_of_windows(path, hash)) {
             result.dismiss("it's part of Windows, and Microsoft's signature on it is intact");
         }
         return result;

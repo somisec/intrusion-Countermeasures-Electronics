@@ -29,8 +29,8 @@ protected:
             const std::wstring name = std::to_wstring(i % 7) + L"/" + std::to_wstring(i) + L".txt";
             write(name, i % 100 == 0 ? "bad" : "good");
         }
-        known_.malware.emplace_back("test list",
-                                    std::vector{ice::platform::hash_file(in_folder(L"0/0.txt"))});
+        knowledge_.malware.emplace_back(
+            "test list", std::vector{ice::platform::hash_file(in_folder(L"0/0.txt"))});
     }
 
     // How often each file was reported, and with which verdict.
@@ -43,14 +43,15 @@ protected:
     {
         Report report;
         FileWalker files(folder());
-        scan_files(files, known_, threads, [&](const FoundFile& file, const ScanResult& result) {
-            ++report.times_seen[file.path.wstring()];
-            report.malicious += result.verdict() == Verdict::malicious ? 1 : 0;
-        });
+        scan_files(files, knowledge_, threads,
+                   [&](const FoundFile& file, const ScanResult& result) {
+                       ++report.times_seen[file.path.wstring()];
+                       report.malicious += result.verdict() == Verdict::malicious ? 1 : 0;
+                   });
         return report;
     }
 
-    ice::KnownFiles known_;
+    ice::Knowledge knowledge_;
 };
 
 TEST_F(ScanFiles, ReportsEveryFileExactlyOnce)
@@ -71,7 +72,7 @@ TEST_F(ScanFiles, ReportsOneFileAtATime)
     std::atomic<int> busy = 0;
     std::atomic<bool> overlapped = false;
     FileWalker files(folder());
-    scan_files(files, known_, 8, [&](const FoundFile&, const ScanResult&) {
+    scan_files(files, knowledge_, 8, [&](const FoundFile&, const ScanResult&) {
         if (++busy > 1) {
             overlapped = true;
         }
@@ -94,7 +95,7 @@ TEST_F(ScanFiles, PassesOnAnException)
             throw std::runtime_error("disk full");
         };
 
-        EXPECT_THROW(scan_files(files, known_, threads, fail), std::runtime_error);
+        EXPECT_THROW(scan_files(files, knowledge_, threads, fail), std::runtime_error);
     }
 }
 

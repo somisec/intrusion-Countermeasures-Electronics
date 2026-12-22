@@ -17,7 +17,7 @@ constexpr std::size_t block_size = 1024 * 1024;
 
 FileHasher::FileHasher() : block_(block_size) {}
 
-Sha256Digest FileHasher::hash(const std::filesystem::path& path)
+Sha256Digest FileHasher::hash(const std::filesystem::path& path, const OnBlock& on_block)
 {
     // Sharing everything means the scanner never blocks another program.
     OpenFile file(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -25,7 +25,11 @@ Sha256Digest FileHasher::hash(const std::filesystem::path& path)
 
     Sha256Stream sha256;
     while (const std::size_t count = file.read(block_)) {
-        sha256.update(std::span(block_).first(count));
+        const auto block = std::span(block_).first(count);
+        sha256.update(block);
+        if (on_block) {
+            on_block(block);
+        }
     }
     return sha256.finish();
 }

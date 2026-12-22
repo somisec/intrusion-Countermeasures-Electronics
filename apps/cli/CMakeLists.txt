@@ -9,7 +9,7 @@ add_executable(ice
     trust_command.h
 )
 target_compile_definitions(ice PRIVATE ICE_VERSION="${PROJECT_VERSION}")
-target_link_libraries(ice PRIVATE ice_platform ice_flags)
+target_link_libraries(ice PRIVATE ice_platform ice_rules ice_flags)
 
 # People often start a program from their Downloads folder, and Windows would look
 # for its DLLs there first. Malware could plant a fake wintrust.dll and make every

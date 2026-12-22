@@ -65,6 +65,20 @@ jobs:
           if ((Get-FileHash $file).Hash -ne $before) { throw "The file didn't come back the same" }
           exit 0
 
+      # The code is in two halves here, so nobody mistakes this file for malware.
+      - name: Find code from an attack in a write-up
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $folder = "$env:RUNNER_TEMP\write-up"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          $code = '<?php sys' + 'tem($_GET["cmd"]); ?>'
+          Set-Content "$folder\notes.md" "# How I got in`n`nI uploaded this file:`n`n$code"
+          $output = ./build/windows/apps/cli/Release/ice.exe scan $folder
+          if ($LASTEXITCODE -ne 3) { throw "Expected exit code 3, but got $LASTEXITCODE" }
+          $output
+          if (-not ($output -match 'php_web_shell')) { throw "The rule didn't find it" }
+          exit 0
+
       # MalwareBazaar's list also has harmless files on it. The first scan of a whole
       # PC found a DLL from Windows and a tool from Git. Only Windows' own files are
       # ignored right away. git.exe has a signature too, but not one from Windows.
@@ -136,15 +150,33 @@ jobs:
           if ($LASTEXITCODE -ne 4) { throw "Expected exit code 4, but got $LASTEXITCODE" }
           exit 0
 
-      # The first scan waits for the disk. The second gets the same files from
-      # memory, so it shows how fast ICE itself is.
-      - name: Scan the Windows drivers twice, without a false alarm
+      # The first scan waits for the disk. The others get the same files from
+      # memory, so they show how fast ICE itself is, with and without its rules.
+      - name: Scan the Windows drivers three times, without a false alarm
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
-          foreach ($round in 1, 2) {
-            ./build/windows/apps/cli/Release/ice.exe scan C:\Windows\System32\drivers
+          $ice = (Resolve-Path build/windows/apps/cli/Release/ice.exe).Path
+          foreach ($options in @(), @(), @('--no-builtin-rules')) {
+            & $ice scan C:\Windows\System32\drivers @options
             if ($LASTEXITCODE -notin 0, 4) { throw "Expected exit code 0 or 4, but got $LASTEXITCODE" }
           }
+          exit 0
+
+      # These folders are full of scripts, manuals and tools for developers. If a
+      # rule is too broad, this is where it shows.
+      - name: Scan ordinary programs without a false alarm
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $ice = (Resolve-Path build/windows/apps/cli/Release/ice.exe).Path
+          $folders = 'C:\Program Files\Git', 'C:\Program Files\PowerShell', 'C:\Program Files\nodejs',
+            'C:\ProgramData\chocolatey\helpers', 'C:\tools\php', 'C:\Strawberry\perl\lib',
+            'C:\Windows\System32\WindowsPowerShell'
+          foreach ($folder in $folders | Where-Object { Test-Path $_ }) {
+            "== $folder"
+            & $ice scan $folder --show-ignored
+            if ($LASTEXITCODE -notin 0, 4) { $wrong = $true }
+          }
+          if ($wrong) { throw 'A rule reported a harmless file' }
           exit 0
 
       - name: Keep ice.exe, ready to copy into the test VM
@@ -174,6 +206,14 @@ jobs:
 
       - name: Test
         run: ctest --preset linux
+
+      # Rule files can come from anyone, so garbage must never crash the parser.
+      - name: Throw random data at the rule parser for a minute
+        run: |
+          cmake --preset linux-fuzz
+          cmake --build --preset linux-fuzz
+          mkdir -p build/corpus
+          ./build/linux-fuzz/fuzz/rule_fuzzer -max_total_time=60 -print_final_stats=1 build/corpus rules
 
       # ThreadSanitizer finds threads that use the same data at the same time.
       - name: Test again with checks for threading mistakes

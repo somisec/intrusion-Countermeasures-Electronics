@@ -12,7 +12,7 @@
 | 4 | 0.6 s |
 | 16 | 0.4 s |
 
-The whole disk of the same PC, with 547,046 files (258.2 GB), took 408 seconds. That is 633 MB per second, with a list of 1.2 million hashes and Microsoft Defender running at the same time.
+The whole disk of the same PC, with 547,046 files (258.2 GB), took 408 seconds. That is 633 MB per second, with a list of 1.2 million hashes and Microsoft Defender running at the same time. The next scan took about 30 seconds less.
 
 ## On GitHub's Windows machines with 2 logical processors
 
