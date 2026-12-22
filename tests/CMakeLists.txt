@@ -20,6 +20,9 @@ add_executable(engine_tests
 target_link_libraries(engine_tests PRIVATE
     ice_engine ice_rules ice_flags GTest::gtest_main Threads::Threads)
 target_compile_definitions(engine_tests PRIVATE ICE_RULES_FOLDER="${CMAKE_SOURCE_DIR}/rules")
+if(ICE_YARA_X)
+    target_sources(engine_tests PRIVATE engine_comparison_test.cpp yara_x_rules_test.cpp)
+endif()
 gtest_discover_tests(engine_tests ${time_to_list_tests})
 
 if(WIN32)
@@ -71,9 +74,21 @@ if(WIN32)
         "Loaded 1 rule from greeting.yar.+suspicious: .+greeting.txt.+rule: A friendly greeting .greeting.+Found 1 suspicious file\\.")
 
     add_test(NAME ice.scan_explains_a_mistake_in_a_rule
-        COMMAND ice scan "${rules}" --rules "${rules}/broken.yar")
+        COMMAND ice scan "${rules}" --rules "${rules}/broken.yar" --engine ice)
     set_tests_properties(ice.scan_explains_a_mistake_in_a_rule PROPERTIES PASS_REGULAR_EXPRESSION
         "ice: broken.yar, line 4: the quote at the end of this text is missing")
+
+    # YARA-X has its own explanation, and even shows the place. A version without it
+    # has to say so, and not use the other engine without a word.
+    add_test(NAME ice.scan_uses_yara_x_if_it_is_there
+        COMMAND ice scan "${rules}" --rules "${rules}/broken.yar" --engine yara-x)
+    if(ICE_YARA_X)
+        set(expected "ice: YARA-X can't use the rules in broken.yar:.+broken.yar:4:")
+    else()
+        set(expected "ice: this version of ICE was built without YARA-X")
+    endif()
+    set_tests_properties(ice.scan_uses_yara_x_if_it_is_there PROPERTIES
+        PASS_REGULAR_EXPRESSION "${expected}")
 
     # This one stops before it changes the list of trusted files on this PC.
     add_test(NAME ice.trust_refuses_a_folder COMMAND ice trust "${data}")

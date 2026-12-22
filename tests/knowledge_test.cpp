@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/knowledge.h"
 
-#include "ice/rule_parser.h"
-
 #include <gtest/gtest.h>
 
-#include <string>
+#include <cstddef>
+#include <span>
 #include <vector>
 
 namespace {
@@ -18,22 +17,15 @@ protected:
     [[nodiscard]] ice::ScanResult judge(const ice::Sha256Digest& hash,
                                         std::size_t matches = 0) const
     {
-        std::vector<const ice::Rule*> rules;
-        for (std::size_t i = 0; i < matches; ++i) {
-            rules.push_back(&knowledge_.rules.rules().at(i));
-        }
-        return ice::judge(hash, rules, knowledge_);
+        return ice::judge(hash, std::span(rules_).first(matches), knowledge_);
     }
 
     ice::Sha256Digest bad_{1};
     ice::Sha256Digest unknown_{2};
+    std::vector<ice::RuleInfo> rules_{{"odd", "Looks odd", Verdict::suspicious},
+                                      {"bad", "", Verdict::malicious}};
     ice::Knowledge knowledge_{{ice::HashList("empty", {}), ice::HashList("first", {bad_}),
-                               ice::HashList("second", {bad_})},
-                              ice::HashList("trusted", {}),
-                              ice::RuleSet(ice::parse_rules(
-                                  "rule odd { meta: description = \"Looks odd\" condition: true }"
-                                  "rule bad { meta: ice_verdict = \"malicious\" condition: true }",
-                                  "test.yar"))};
+                               ice::HashList("second", {bad_})}};
 };
 
 TEST_F(Judge, FindsNothingInAnUnknownFile)

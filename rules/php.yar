@@ -34,7 +34,7 @@ rule php_web_shell {
         $backtick2 = "`$_P\x4FST["
         $backtick3 = "`$_R\x45QUEST["
     condition:
-        any of them
+        filesize < 10MB and any of them
 }
 
 // The same with a step in between: one line takes the command from the web page,
@@ -69,7 +69,7 @@ rule php_hidden_code {
         $rot13 = "\x65val(str_rot13(" nocase
         $assert = "ass\x65rt(base64_decode(" nocase
     condition:
-        any of them
+        filesize < 10MB and any of them
 }
 
 rule php_reverse_shell {
@@ -83,5 +83,5 @@ rule php_reverse_shell {
         // Sends everything the command prints to the other side.
         $redirect = "<&3 >&3 2\x3E&3"
     condition:
-        $connect and ($redirect or ($run and any of ($shell*)))
+        filesize < 10MB and $connect and ($redirect or ($run and any of ($shell*)))
 }

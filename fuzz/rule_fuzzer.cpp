@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <span>
 #include <stdexcept>
 #include <string_view>
@@ -21,22 +22,20 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         const std::string_view text(reinterpret_cast<const char*>(data), size);
         const ice::RuleSet rules(ice::parse_rules(text, "fuzz.yar"));
 
-        ice::RuleScan scan(rules);
-        scan.start();
-        scan.add(bytes);
-        const std::vector<const ice::Rule*> in_one_piece = scan.finish();
+        const std::unique_ptr<ice::RuleScan> scan = rules.new_scan();
+        scan->start();
+        scan->add(bytes);
+        const std::vector<ice::RuleInfo> in_one_piece = scan->finish();
 
-        scan.start();
+        scan->start();
         for (std::size_t i = 0; i < size; i += 3) {
-            scan.add(bytes.subspan(i, size - i < 3 ? size - i : 3));
+            scan->add(bytes.subspan(i, size - i < 3 ? size - i : 3));
         }
-        if (scan.finish() != in_one_piece) {
+        if (scan->finish() != in_one_piece) {
             std::abort(); // the fuzzer saves the input and shows where it happened
         }
     } catch (const std::runtime_error&) {
         // Refusing a broken rule file is right. Anything else is a bug.
-    } catch (const std::invalid_argument&) {
-        // Two rules with the same name.
     }
     return 0;
 }

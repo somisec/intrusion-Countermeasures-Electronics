@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/platform/file_scan.h"
 
-#include "ice/rule_parser.h"
 #include "temp_folder.h"
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace {
@@ -74,8 +78,8 @@ TEST_F(ScanFile, DoesNotCallAnUnreadableFileClean)
 // Both look at the same contents, because the file is only read once.
 TEST_F(ScanFile, UsesListsAndRules)
 {
-    knowledge_.rules = ice::RuleSet(ice::parse_rules(
-        "rule starts_with_a { strings: $a = \"a\" condition: $a at 0 }", "test.yar"));
+    knowledge_.rules = ice::load_rules(
+        {{"test.yar", "rule starts_with_a { strings: $a = \"a\" condition: $a at 0 }"}});
 
     const ice::ScanResult both = scan(in_folder(L"abc.txt"));
     EXPECT_EQ(both.verdict(), Verdict::malicious);
@@ -91,8 +95,8 @@ TEST_F(ScanFile, UsesListsAndRules)
 // the next one.
 TEST_F(ScanFile, FindsAStringBetweenTwoBlocks)
 {
-    knowledge_.rules = ice::RuleSet(ice::parse_rules(
-        "rule marker { strings: $m = \"find me\" condition: #m == 1 }", "test.yar"));
+    knowledge_.rules = ice::load_rules(
+        {{"test.yar", "rule marker { strings: $m = \"find me\" condition: #m == 1 }"}});
 
     for (std::size_t before = 1024 * 1024 - 8; before <= 1024 * 1024 + 1; ++before) {
         const std::string text = std::string(before, '.') + "find me" + std::string(100, '.');
@@ -102,10 +106,49 @@ TEST_F(ScanFile, FindsAStringBetweenTwoBlocks)
               Verdict::clean);
 }
 
+// An engine that never gets through a file.
+class SlowEngine : public ice::RuleEngine {
+public:
+    [[nodiscard]] const std::vector<ice::RuleInfo>& rules() const noexcept override
+    {
+        return rules_;
+    }
+    [[nodiscard]] std::unique_ptr<ice::RuleScan> new_scan() const override
+    {
+        return std::make_unique<Scan>();
+    }
+
+private:
+    class Scan : public ice::RuleScan {
+    public:
+        void start() override {}
+        void add(std::span<const std::uint8_t>) override {}
+        [[nodiscard]] std::vector<ice::RuleInfo> finish() override
+        {
+            throw std::runtime_error("the rules took too long");
+        }
+    };
+    std::vector<ice::RuleInfo> rules_;
+};
+
+TEST_F(ScanFile, DoesNotCallAFileCleanWithoutTheRules)
+{
+    knowledge_.rules = std::make_unique<SlowEngine>();
+
+    const ice::ScanResult unknown = scan(write(L"unknown.txt", "unknown"));
+    EXPECT_EQ(unknown.verdict(), Verdict::error);
+    ASSERT_EQ(unknown.reasons().size(), 1U);
+    EXPECT_NE(unknown.reasons()[0].detail.find("unknown.txt: the rules took too long"),
+              std::string::npos);
+
+    // The list of malware still counts.
+    EXPECT_EQ(scan(in_folder(L"abc.txt")).verdict(), Verdict::malicious);
+}
+
 TEST_F(ScanFile, StartsAgainForEveryFile)
 {
-    knowledge_.rules = ice::RuleSet(ice::parse_rules(
-        "rule both { strings: $a = \"one\" $b = \"two\" condition: $a and $b }", "test.yar"));
+    knowledge_.rules = ice::load_rules(
+        {{"test.yar", "rule both { strings: $a = \"one\" $b = \"two\" condition: $a and $b }"}});
     FileScanner scanner(knowledge_);
 
     EXPECT_EQ(scanner.scan(write(L"1.txt", "one")).verdict(), Verdict::clean);

@@ -1,0 +1,4 @@
+# The same settings as for the C++ code in CMakeLists.txt: the C runtime is part of
+# the program, and Control Flow Guard is on.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "control-flow-guard"]

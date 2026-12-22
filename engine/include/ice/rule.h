@@ -2,7 +2,7 @@
 #pragma once
 
 #include "ice/pattern.h"
-#include "ice/verdict.h"
+#include "ice/rule_engine.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -87,10 +87,7 @@ struct RuleString {
     std::vector<Place> places;
 };
 
-struct Rule {
-    std::string name;
-    std::string description; // from its "meta" part, in plain words for the user
-    Verdict verdict = Verdict::suspicious;
+struct Rule : RuleInfo {
     std::vector<RuleString> strings;
     Condition condition;
 };

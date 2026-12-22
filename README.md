@@ -54,7 +54,9 @@ You can add rules of your own:
 .\ice.exe scan C:\Users\me\Downloads --rules my-rules.yar
 ```
 
-They are written in the YARA language, which most security tools understand. [rules/README.md](rules/README.md) shows how that works and which parts ICE knows.
+They are written in the YARA language, which most security tools understand. ICE runs them with [YARA-X](https://virustotal.github.io/yara-x/), so regular expressions work too. [rules/README.md](rules/README.md) shows how to write one, and what ICE leaves out on purpose.
+
+Rules only look at files up to 64 MB. Larger ones are mostly films, backups and virtual disks. ICE still compares their hash, and says at the end how many there were.
 
 ### Lists of known malware
 
@@ -96,6 +98,14 @@ Attackers also use harmless programs, so those end up on lists too. And a rule c
 
 ICE trusts exactly these contents. If the file changes, ICE checks it again. Add `--show-ignored` to a scan to see every file that ICE left out, and why.
 
+Notes and write-ups about hacking contain code from real attacks, so rules find a lot in them. This trusts every file in a folder as it is now:
+
+```powershell
+Get-ChildItem C:\Users\me\write-ups -Recurse -File | ForEach-Object { .\ice.exe trust $_.FullName }
+```
+
+A folder itself can't be trusted, because malware could hide in it later.
+
 ### Exit codes
 
 | Code | Meaning |
@@ -110,7 +120,9 @@ ICE trusts exactly these contents. If the file changes, ICE checks it again. Add
 
 1. Install [Visual Studio](https://visualstudio.microsoft.com/) 2022 or 2026 with the **Desktop development with C++** workload. The free Community edition is enough. It includes CMake and vcpkg.
 
-2. Open **Developer PowerShell for VS** from the Start menu, go to this folder and run:
+2. Install [Rust](https://rustup.rs/), which YARA-X is written in. Or leave YARA-X out by adding `-D ICE_YARA_X=OFF` to the first command below. ICE then runs the rules with its own engine, which knows less of the YARA language.
+
+3. Open **Developer PowerShell for VS** from the Start menu, go to this folder and run:
 
    ```powershell
    cmake --preset windows
@@ -118,16 +130,16 @@ ICE trusts exactly these contents. If the file changes, ICE checks it again. Add
    ctest --preset windows-debug
    ```
 
-   The first run takes longer, because vcpkg downloads and builds the test library.
+   The first run takes several minutes, because it also builds YARA-X and the test library.
 
-3. Try it. Both commands should print the same hash, one in lowercase and one in capitals:
+4. Try it. Both commands should print the same hash, one in lowercase and one in capitals:
 
    ```powershell
    .\build\windows\apps\cli\Debug\ice.exe hash C:\Windows\explorer.exe
    (Get-FileHash C:\Windows\explorer.exe).Hash
    ```
 
-If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a normal PowerShell and not the Developer PowerShell.
+If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a normal PowerShell and not the Developer PowerShell. If it can't find Rust, open a new window after installing it.
 
 ## What is where
 
@@ -139,6 +151,7 @@ If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a
 | `rules` | The [rules](rules/README.md) that come with ICE |
 | `tests` | Automated tests |
 | `fuzz` | Throws random data at the parsers, to find crashes |
+| `third_party` | [YARA-X](https://virustotal.github.io/yara-x/), which runs the rules |
 | `docs` | [How stage 1 works](docs/stage-1.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
 
 GitHub Actions builds and tests every push. Each run keeps the finished `ice.exe` under **Artifacts**.
@@ -148,3 +161,5 @@ To make a release, set the new version in `CMakeLists.txt` and `vcpkg.json`, wri
 ## Licence
 
 GNU General Public License, version 3 or later. See [LICENSE](LICENSE).
+
+`ice.exe` also contains YARA-X and the Rust libraries it needs. Their licences are in `third-party-licences.txt`, next to the program.

@@ -2,10 +2,11 @@
 #pragma once
 
 #include "ice/hash_list.h"
-#include "ice/rule_set.h"
+#include "ice/rule_engine.h"
 #include "ice/sha256.h"
 #include "ice/verdict.h"
 
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -15,12 +16,12 @@ namespace ice {
 struct Knowledge {
     std::vector<HashList> malware;
     HashList trusted{"trusted files", {}};
-    RuleSet rules;
+    std::unique_ptr<const RuleEngine> rules = load_rules({});
 };
 
 // Decides about a file from its hash and the rules that match it. If the user
 // trusts the file, the findings are dismissed.
-[[nodiscard]] ScanResult judge(const Sha256Digest& hash, std::span<const Rule* const> matches,
+[[nodiscard]] ScanResult judge(const Sha256Digest& hash, std::span<const RuleInfo> matches,
                                const Knowledge& knowledge);
 
 } // namespace ice

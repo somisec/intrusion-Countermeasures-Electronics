@@ -1,0 +1,45 @@
+# Builds YARA-X as a library that C++ can use. CMake does this with Rust's build
+# tool, Cargo, and Cargo.lock has the exact version and checksum of every part.
+[package]
+name = "ice-yara-x"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "ice_yara_x"
+crate-type = ["staticlib"]
+
+[dependencies.yara-x-capi]
+version = "=1.25.0"
+default-features = false
+features = [
+    # Normally, YARA-X turns the conditions of the rules into machine code while it
+    # runs. With "pulley", it interprets them instead. That is just as fast for ICE's
+    # rules, and no part of ICE has to write code into memory. If there was such a
+    # part, an attacker could misuse it.
+    "pulley",
+
+    # Modules that only calculate. The ones that read the inside of a file, such as
+    # "pe" for Windows programs, have to wait for the sandbox in stage 3.
+    "hash-module",
+    "math-module",
+    "string-module",
+    "time-module",
+]
+
+# As small as possible, except for the parts that go through the files.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+
+[profile.release.package]
+aho-corasick.opt-level = 3
+daachorse.opt-level = 3
+memchr.opt-level = 3
+pulley-interpreter.opt-level = 3
+regex-automata.opt-level = 3
+yara-x.opt-level = 3

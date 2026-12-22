@@ -12,5 +12,5 @@ rule mimikatz {
         $module2 = "lsadum\x70" ascii wide
     condition:
         // MZ: the start of every Windows program. A text about it is harmless.
-        uint16(0) == 0x5A4D and 3 of them
+        uint16(0) == 0x5A4D and filesize < 20MB and 3 of them
 }

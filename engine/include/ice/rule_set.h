@@ -3,28 +3,26 @@
 
 #include "ice/pattern_search.h"
 #include "ice/rule.h"
+#include "ice/rule_engine.h"
 
 #include <cstddef>
-#include <cstdint>
-#include <span>
+#include <memory>
 #include <vector>
 
 namespace ice {
 
-// Rules that are ready to use. It never changes after it's made, so every
-// thread can use it at the same time.
-class RuleSet {
+// ICE's own rule engine. It searches for the strings of all rules with one pass over
+// a file, and it never needs more than a small piece of the file in memory.
+class RuleSet final : public RuleEngine {
 public:
     // Without rules, nothing ever matches.
-    RuleSet() : RuleSet(std::vector<Rule>{}) {}
+    explicit RuleSet(std::vector<Rule> rules = {});
 
-    // Throws std::invalid_argument if two rules have the same name.
-    explicit RuleSet(std::vector<Rule> rules);
-
-    [[nodiscard]] const std::vector<Rule>& rules() const noexcept { return rules_; }
+    [[nodiscard]] const std::vector<RuleInfo>& rules() const noexcept override { return infos_; }
+    [[nodiscard]] std::unique_ptr<RuleScan> new_scan() const override;
 
 private:
-    friend class RuleScan;
+    class Scan;
 
     // The strings of all rules get one long row of numbers, and so do the places.
     // This is where the ones of a rule start.
@@ -38,41 +36,12 @@ private:
     };
 
     std::vector<Rule> rules_;
+    std::vector<RuleInfo> infos_;
     std::vector<Start> starts_;                  // for every rule
     std::vector<std::vector<Place>> places_;     // for every string
     std::vector<std::size_t> string_of_pattern_; // for every pattern
     std::size_t place_count_ = 0;
     PatternSearch search_;
-};
-
-// Checks one file after another against the rules. Every thread needs its own.
-class RuleScan {
-public:
-    // The rules have to stay in memory as long as this is in use.
-    explicit RuleScan(const RuleSet& rules);
-
-    // Call this before every file. It forgets everything about the last one.
-    void start();
-
-    // Takes the next piece of the file. The pieces can have any size.
-    void add(std::span<const std::uint8_t> piece);
-
-    // Call this at the end of the file. Gives the rules that match it.
-    [[nodiscard]] std::vector<const Rule*> finish();
-
-private:
-    void remember(std::size_t pattern, std::uint64_t offset);
-    [[nodiscard]] bool matches(std::size_t rule) const;
-
-    const RuleSet* rules_;
-    PatternScan scan_;
-
-    // Everything the conditions can ask about.
-    std::vector<std::uint64_t> counts_;   // how often every string was found
-    std::vector<std::uint64_t> latest_;   // where every string was found last
-    std::vector<std::uint8_t> at_place_;  // whether a string was found at a place
-    std::vector<std::uint8_t> beginning_; // the first bytes of the file
-    std::uint64_t file_size_ = 0;
 };
 
 } // namespace ice

@@ -40,20 +40,22 @@
       "name": "linux-threads",
       "inherits": "linux",
       "displayName": "Linux, engine only, thread checks",
-      "description": "Finds threads that use the same data at the same time",
+      "description": "Finds threads that use the same data at the same time. It can't look into Rust code, so YARA-X stays out",
       "binaryDir": "${sourceDir}/build/linux-threads",
       "cacheVariables": {
-        "CMAKE_CXX_FLAGS": "-fsanitize=thread"
+        "CMAKE_CXX_FLAGS": "-fsanitize=thread",
+        "ICE_YARA_X": "OFF"
       }
     },
     {
       "name": "linux-fuzz",
       "inherits": "linux",
       "displayName": "Linux, fuzzers",
-      "description": "Throws random data at the parsers, to find crashes",
+      "description": "Throws random data at our own parsers, to find crashes",
       "binaryDir": "${sourceDir}/build/linux-fuzz",
       "cacheVariables": {
-        "ICE_FUZZ": "ON"
+        "ICE_FUZZ": "ON",
+        "ICE_YARA_X": "OFF"
       }
     }
   ],

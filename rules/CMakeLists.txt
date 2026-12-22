@@ -1,6 +1,9 @@
 # The rules that come with ICE. They are part of the program, so there are no
 # separate files that can get lost or that somebody can change.
 file(GLOB rule_files CONFIGURE_DEPENDS *.yar)
+if(ICE_YARA_X)
+    file(GLOB yara_x_files CONFIGURE_DEPENDS yara-x/*.yar)
+endif()
 
 # This small program runs during the build. It checks the rules and turns them
 # into C++ code.
@@ -10,8 +13,8 @@ target_link_libraries(embed_rules PRIVATE ice_engine ice_flags)
 set(embedded "${CMAKE_CURRENT_BINARY_DIR}/embedded_files.cpp")
 add_custom_command(
     OUTPUT "${embedded}"
-    COMMAND embed_rules "${embedded}" ${rule_files}
-    DEPENDS embed_rules ${rule_files}
+    COMMAND embed_rules "${embedded}" ${rule_files} ${yara_x_files}
+    DEPENDS embed_rules ${rule_files} ${yara_x_files}
     COMMENT "Checking the rules and building them in"
     VERBATIM
 )
