@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -66,10 +67,6 @@ public:
     RuleReader(std::string_view text, const std::string& file_name)
         : text_(text), file_name_(file_name)
     {
-        // Text files can start with an invisible mark that tells their encoding.
-        if (text_.starts_with("\xEF\xBB\xBF")) {
-            position_ = 3;
-        }
     }
 
     std::vector<Rule> read_all()
@@ -185,6 +182,9 @@ private:
         if (std::ranges::find(reserved_words, rule.name) != reserved_words.end()) {
             fail("a rule can't be called \"" + rule.name + "\", because that word has a meaning");
         }
+        if (!names_.insert(rule.name).second) {
+            fail("there are two rules called " + rule.name);
+        }
         if (take(":")) {
             do {
                 if (take_word().empty()) { // tags only help to sort rules
@@ -234,23 +234,17 @@ private:
                 if (name == "description") {
                     rule.description = text;
                 } else if (name == "ice_verdict") {
-                    rule.verdict = to_verdict(text);
+                    const std::optional<Verdict> verdict = to_rule_verdict(text);
+                    if (!verdict) {
+                        fail("ice_verdict has to be \"suspicious\" or \"malicious\"");
+                    }
+                    rule.verdict = *verdict;
                 }
             } else if (!take_word("true") && !take_word("false")) {
                 take("-");
                 static_cast<void>(read_constant());
             }
         }
-    }
-
-    [[nodiscard]] Verdict to_verdict(std::string_view text) const
-    {
-        for (const Verdict verdict : {Verdict::suspicious, Verdict::malicious}) {
-            if (text == to_string(verdict)) {
-                return verdict;
-            }
-        }
-        fail("ice_verdict has to be \"suspicious\" or \"malicious\"");
     }
 
     // Text in quotes. \x41 is another way to write A.
@@ -731,7 +725,8 @@ private:
     const std::string& file_name_;
     std::size_t position_ = 0;
     int depth_ = 0;
-    std::vector<bool> used_; // which strings of this rule its condition uses
+    std::set<std::string> names_; // of all rules so far
+    std::vector<bool> used_;      // which strings of this rule its condition uses
 };
 
 } // namespace

@@ -16,7 +16,7 @@ permissions:
 jobs:
   pack:
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       VCPKG_ROOT: C:\vcpkg
     outputs:
@@ -46,6 +46,8 @@ jobs:
           $folder = "ice-$version-windows-x64"
           New-Item -ItemType Directory $folder | Out-Null
           Copy-Item $ice, README.md, LICENSE $folder
+          python third_party/yara-x/licences.py "$folder/third-party-licences.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'The licences of the libraries are not complete' }
           Compress-Archive $folder "$folder.zip"
           "version=$version" >> $env:GITHUB_OUTPUT
 

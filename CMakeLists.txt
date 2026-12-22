@@ -38,6 +38,13 @@ if(ICE_FUZZ)
     add_subdirectory(fuzz)
 endif()
 
+# The released version uses YARA-X to run rules. Without it, ICE still has its own
+# rule engine, which knows less of the YARA language.
+option(ICE_YARA_X "Build YARA-X into ICE. This needs Rust" ON)
+if(ICE_YARA_X)
+    add_subdirectory(third_party/yara-x)
+endif()
+
 enable_testing()
 
 add_subdirectory(engine)

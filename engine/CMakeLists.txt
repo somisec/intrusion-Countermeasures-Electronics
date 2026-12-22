@@ -9,6 +9,7 @@ add_library(ice_engine STATIC
     include/ice/pattern_search.h
     include/ice/quarantine_record.h
     include/ice/rule.h
+    include/ice/rule_engine.h
     include/ice/rule_parser.h
     include/ice/rule_set.h
     include/ice/sha256.h
@@ -18,6 +19,7 @@ add_library(ice_engine STATIC
     src/knowledge.cpp
     src/pattern_search.cpp
     src/quarantine_record.cpp
+    src/rule_engine.cpp
     src/rule_parser.cpp
     src/rule_set.cpp
     src/sha256.cpp
@@ -25,3 +27,9 @@ add_library(ice_engine STATIC
 )
 target_include_directories(ice_engine PUBLIC include)
 target_link_libraries(ice_engine PRIVATE ice_flags)
+
+if(ICE_YARA_X)
+    target_sources(ice_engine PRIVATE include/ice/yara_x_rules.h src/yara_x_rules.cpp)
+    target_compile_definitions(ice_engine PUBLIC ICE_YARA_X)
+    target_link_libraries(ice_engine PRIVATE yara_x)
+endif()

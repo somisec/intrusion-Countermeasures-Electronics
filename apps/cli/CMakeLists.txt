@@ -8,7 +8,12 @@ add_executable(ice
     trust_command.cpp
     trust_command.h
 )
-target_compile_definitions(ice PRIVATE ICE_VERSION="${PROJECT_VERSION}")
+if(ICE_YARA_X)
+    set(version "${PROJECT_VERSION} with YARA-X ${YARA_X_VERSION}")
+else()
+    set(version "${PROJECT_VERSION} without YARA-X")
+endif()
+target_compile_definitions(ice PRIVATE ICE_VERSION="${version}")
 target_link_libraries(ice PRIVATE ice_platform ice_rules ice_flags)
 
 # People often start a program from their Downloads folder, and Windows would look

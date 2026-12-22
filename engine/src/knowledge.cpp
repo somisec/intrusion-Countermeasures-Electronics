@@ -3,7 +3,7 @@
 
 namespace ice {
 
-ScanResult judge(const Sha256Digest& hash, std::span<const Rule* const> matches,
+ScanResult judge(const Sha256Digest& hash, std::span<const RuleInfo> matches,
                  const Knowledge& knowledge)
 {
     ScanResult result;
@@ -13,11 +13,11 @@ ScanResult judge(const Sha256Digest& hash, std::span<const Rule* const> matches,
             result.add({Verdict::malicious, "hash list", "found on the list: " + list.name()});
         }
     }
-    for (const Rule* const rule : matches) {
+    for (const RuleInfo& rule : matches) {
         // The description says what it means, and the name helps to find the rule.
         result.add(
-            {rule->verdict, "rule",
-             rule->description.empty() ? rule->name : rule->description + " (" + rule->name + ")"});
+            {rule.verdict, "rule",
+             rule.description.empty() ? rule.name : rule.description + " (" + rule.name + ")"});
     }
     if (result.verdict() != Verdict::clean && knowledge.trusted.contains(hash)) {
         result.dismiss("you trust this file");

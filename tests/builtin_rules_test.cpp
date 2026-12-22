@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/builtin_rules.h"
 
-#include "ice/rule_set.h"
-
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -34,22 +34,47 @@ std::string wide(const std::string& text)
     return result;
 }
 
-class BuiltinRules : public testing::Test {
-protected:
-    // The names of the rules that match a text.
-    Names matches(const std::string& text)
+// Built-in rules that are ready to use.
+class Rules {
+public:
+    Rules(const std::vector<ice::RuleFile>& files, ice::Engine engine)
+        : rules_(ice::load_rules(files, engine)), scan_(rules_->new_scan())
     {
-        scan_.start();
-        scan_.add(std::vector<std::uint8_t>(text.begin(), text.end()));
+    }
+
+    [[nodiscard]] std::size_t size() const { return rules_->rules().size(); }
+
+    // The names of the rules that match a text.
+    [[nodiscard]] Names matches(const std::string& text) const
+    {
+        scan_->start();
+        scan_->add(std::vector<std::uint8_t>(text.begin(), text.end()));
         Names names;
-        for (const ice::Rule* const rule : scan_.finish()) {
-            names.push_back(rule->name);
+        for (const ice::RuleInfo& rule : scan_->finish()) {
+            names.push_back(rule.name);
         }
         return names;
     }
 
-    ice::RuleSet rules_{ice::builtin_rules()};
-    ice::RuleScan scan_{rules_};
+private:
+    std::unique_ptr<const ice::RuleEngine> rules_;
+    std::unique_ptr<ice::RuleScan> scan_;
+};
+
+// The rules that both engines understand.
+class BuiltinRules : public testing::Test {
+protected:
+    // The names of the rules that match a text. The engines have to agree.
+    [[nodiscard]] Names matches(const std::string& text) const
+    {
+        const Names names = own_.matches(text);
+        EXPECT_EQ(other_.matches(text), names) << text.substr(0, 1000);
+        return names;
+    }
+
+    std::vector<ice::RuleFile> files_ = ice::builtin_rules(ice::Engine::ice);
+    Rules own_{files_, ice::Engine::ice};
+    Rules other_{files_, ice::default_engine};
 };
 
 TEST_F(BuiltinRules, FindTheEicarTestFile)
@@ -169,12 +194,12 @@ TEST_F(BuiltinRules, SkipVirtualDisks)
         join("nc -e /bin", "/sh; ") + join("powershell -nop -w hid", "den -enc a; ") +
         join("mimi", "katz ") + join("sekur", "lsa ") + "gentilkiwi";
 
-    EXPECT_EQ(matches(pieces).size(), rules_.rules().size() - 1) << "all except the EICAR rule";
+    EXPECT_EQ(matches(pieces).size(), own_.size() - 1) << "all except the EICAR rule";
     EXPECT_EQ(matches(pieces + std::string(20 * 1024 * 1024, ' ')), Names{});
 }
 
-// The weakness of rules, and the reason for stage 3: they only see what is there
-// in plain text. All of these still work as a web shell.
+// The weakness of simple strings: they only find code in plain text. All of these
+// still work as a web shell.
 TEST_F(BuiltinRules, MissDisguisedCode)
 {
     EXPECT_EQ(matches("<?php ('sys'.'tem')($_GET['cmd']); ?>"), Names{});
@@ -182,11 +207,19 @@ TEST_F(BuiltinRules, MissDisguisedCode)
     EXPECT_EQ(matches(join("<?php sys", "tem /* hello */ ($_GET['cmd']); ?>")), Names{});
 }
 
+// All rules, as they are in the released version.
+class AllBuiltinRules : public testing::Test {
+protected:
+    [[nodiscard]] Names matches(const std::string& text) const { return rules_.matches(text); }
+
+    Rules rules_{ice::builtin_rules(), ice::default_engine};
+};
+
 // An antivirus that reports its own files would be embarrassing.
-TEST_F(BuiltinRules, DoNotMatchTheirOwnFiles)
+TEST_F(AllBuiltinRules, DoNotMatchTheirOwnFiles)
 {
     int files = 0;
-    for (const auto& entry : std::filesystem::directory_iterator(ICE_RULES_FOLDER)) {
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(ICE_RULES_FOLDER)) {
         if (entry.is_regular_file()) {
             std::ifstream file(entry.path(), std::ios::binary);
             const std::string text{std::istreambuf_iterator<char>(file),

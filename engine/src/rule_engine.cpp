@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "ice/rule_engine.h"
+
+#include "ice/rule_parser.h"
+#include "ice/rule_set.h"
+#ifdef ICE_YARA_X
+#include "ice/yara_x_rules.h"
+#endif
+
+#include <stdexcept>
+#include <utility>
+
+namespace ice {
+
+std::unique_ptr<const RuleEngine> load_rules(std::vector<RuleFile> files, Engine engine)
+{
+    for (RuleFile& file : files) {
+        // Text files can start with an invisible mark that tells their encoding.
+        if (file.text.starts_with("\xEF\xBB\xBF")) {
+            file.text.erase(0, 3);
+        }
+        // Some editors, and ">" in the old PowerShell, save text as UTF-16. Half of
+        // its bytes are zero, and to YARA-X the first one looks like the end.
+        if (file.text.find('\0') != std::string::npos) {
+            throw std::runtime_error(file.name + " isn't a plain text file. Save it as UTF-8");
+        }
+    }
+
+    if (engine == Engine::yara_x) {
+#ifdef ICE_YARA_X
+        return std::make_unique<YaraXRules>(files);
+#else
+        throw std::runtime_error("this version of ICE was built without YARA-X");
+#endif
+    }
+
+    std::vector<Rule> all;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        for (Rule& rule : parse_rules(files[i].text, files[i].name)) {
+            rule.file = i;
+            all.push_back(std::move(rule));
+        }
+    }
+    return std::make_unique<RuleSet>(std::move(all));
+}
+
+std::optional<Verdict> to_rule_verdict(std::string_view text)
+{
+    for (const Verdict verdict : {Verdict::suspicious, Verdict::malicious}) {
+        if (text == to_string(verdict)) {
+            return verdict;
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace ice

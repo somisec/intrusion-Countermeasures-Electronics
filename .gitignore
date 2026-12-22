@@ -12,3 +12,5 @@ CMakeUserPresets.json
 /samples/
 *.sample
 *.quarantine
+/third_party/yara-x/target/
+__pycache__/

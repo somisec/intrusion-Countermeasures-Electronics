@@ -12,6 +12,7 @@ namespace ice {
 // A rule file inside the program.
 struct EmbeddedFile {
     std::string_view name;
+    bool needs_yara_x = false;
     std::span<const std::uint8_t> scrambled;
 };
 

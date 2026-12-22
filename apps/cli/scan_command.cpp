@@ -11,8 +11,7 @@
 #include "ice/platform/parallel_scan.h"
 #include "ice/platform/paths.h"
 #include "ice/platform/text.h"
-#include "ice/rule_parser.h"
-#include "ice/rule_set.h"
+#include "ice/rule_engine.h"
 #include "ice/verdict.h"
 
 #include <windows.h>
@@ -27,6 +26,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -46,6 +46,7 @@ struct Options {
     std::vector<std::filesystem::path> hash_files;
     std::vector<std::filesystem::path> rule_files;
     bool builtin_rules = true;
+    ice::Engine engine = ice::default_engine;
     unsigned threads = ice::platform::default_thread_count();
     bool quarantine = false;
     bool show_errors = false;
@@ -74,6 +75,17 @@ unsigned to_thread_count(std::wstring_view argument)
     return *number;
 }
 
+ice::Engine to_engine(std::wstring_view argument)
+{
+    if (argument == L"ice") {
+        return ice::Engine::ice;
+    }
+    if (argument == L"yara-x") {
+        return ice::Engine::yara_x;
+    }
+    throw WrongUsage("--engine needs a name: ice or yara-x");
+}
+
 Options read_options(std::span<wchar_t*> args)
 {
     Options options;
@@ -89,6 +101,9 @@ Options read_options(std::span<wchar_t*> args)
                 .push_back(to_path(args[i]));
         } else if (argument == L"--no-builtin-rules") {
             options.builtin_rules = false;
+        } else if (argument == L"--engine") {
+            ++i; // the next argument is its name
+            options.engine = to_engine(i < args.size() ? args[i] : L"");
         } else if (argument == L"--threads") {
             ++i; // the next argument is the number
             options.threads = to_thread_count(i < args.size() ? args[i] : L"");
@@ -133,12 +148,16 @@ std::vector<ice::HashList> load_hash_lists(const std::vector<std::filesystem::pa
     return lists;
 }
 
-ice::RuleSet load_rules(const Options& options)
+std::unique_ptr<const ice::RuleEngine> load_rules(const Options& options)
 {
-    std::vector<ice::Rule> all;
+    std::vector<ice::RuleFile> files;
     if (options.builtin_rules) {
-        all = ice::builtin_rules();
+        files = ice::builtin_rules(options.engine);
+        if (ice::has_yara_x && options.engine == ice::Engine::ice) {
+            print_line(stdout, "ICE's own engine leaves out the built-in rules that need YARA-X.");
+        }
     }
+    const std::size_t builtin = files.size();
     for (const std::filesystem::path& path : options.rule_files) {
         // Reading a huge file by mistake would fill the memory.
         std::error_code error;
@@ -152,16 +171,18 @@ ice::RuleSet load_rules(const Options& options)
             throw std::runtime_error(std::format("{} is too large for a file with rules",
                                                  ice::platform::to_display(path)));
         }
-        const std::string text{std::istreambuf_iterator<char>(file),
-                               std::istreambuf_iterator<char>()};
-        const std::string name = ice::platform::to_display(path.filename());
-        std::vector<ice::Rule> rules = ice::parse_rules(text, name);
-        print_line(stdout,
-                   std::format("Loaded {} from {}.", count(rules.size(), "rule", "rules"), name));
-        all.insert(all.end(), std::make_move_iterator(rules.begin()),
-                   std::make_move_iterator(rules.end()));
+        files.push_back({ice::platform::to_display(path.filename()),
+                         {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()}});
     }
-    return ice::RuleSet(std::move(all));
+
+    std::unique_ptr<const ice::RuleEngine> engine = ice::load_rules(files, options.engine);
+    for (std::size_t i = builtin; i < files.size(); ++i) {
+        const auto rules = std::ranges::count(engine->rules(), i, &ice::RuleInfo::file);
+        print_line(stdout, std::format("Loaded {} from {}.",
+                                       count(static_cast<std::uint64_t>(rules), "rule", "rules"),
+                                       files[i].name));
+    }
+    return engine;
 }
 
 // Shows how far the scan is, on one line that keeps changing. It stays quiet
@@ -286,7 +307,7 @@ void print_summary(const Totals& totals, const Options& options)
     }
     if (totals.unreadable > 0) {
         print_line(stdout,
-                   std::format("Couldn't read {}.{}",
+                   std::format("Couldn't check {}.{}",
                                count(totals.unreadable, "file or folder", "files or folders"),
                                options.show_errors ? "" : " Add --show-errors to see why."));
     }
@@ -337,7 +358,7 @@ ExitCode scan_command(std::span<wchar_t*> args)
         } else {
             ++totals.checked;
             totals.checked_bytes += file.size;
-            if (file.size > ice::largest_file_for_rules && !knowledge.rules.rules().empty()) {
+            if (file.size > ice::largest_file_for_rules && !knowledge.rules->rules().empty()) {
                 ++totals.too_large;
             }
             if (result.verdict() != ice::Verdict::clean) {

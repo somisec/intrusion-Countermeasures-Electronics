@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "ice/rule_engine.h"
 #include "ice/rule_parser.h"
-#include "ice/rule_set.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -18,15 +19,25 @@ namespace {
 using ice::Verdict;
 
 // The names of the rules that match a text.
-std::vector<std::string> matches(const std::string& rules, std::string_view text)
+std::vector<std::string> matches(ice::RuleScan& scan, std::string_view text)
 {
-    const ice::RuleSet set(ice::parse_rules(rules, "test.yar"));
-    ice::RuleScan scan(set);
     scan.start();
     scan.add(std::vector<std::uint8_t>(text.begin(), text.end()));
     std::vector<std::string> names;
-    for (const ice::Rule* const rule : scan.finish()) {
-        names.push_back(rule->name);
+    for (const ice::RuleInfo& rule : scan.finish()) {
+        names.push_back(rule.name);
+    }
+    return names;
+}
+
+// The same for rules that both engines understand. They have to agree.
+std::vector<std::string> matches(const std::string& rules, std::string_view text)
+{
+    const auto own = ice::load_rules({{"test.yar", rules}}, ice::Engine::ice);
+    const std::vector<std::string> names = matches(*own->new_scan(), text);
+    if (ice::has_yara_x) {
+        const auto yara_x = ice::load_rules({{"test.yar", rules}}, ice::Engine::yara_x);
+        EXPECT_EQ(matches(*yara_x->new_scan(), text), names) << rules;
     }
     return names;
 }
@@ -157,53 +168,129 @@ TEST(Rules, FindAStringOnceAtEveryPlace)
     EXPECT_TRUE(matches("$a = \"a\" ascii wide", "#a == 1", std::string_view("a\0", 2)));
 }
 
-// One RuleScan checks many files, and they must not influence each other.
-TEST(RuleScan, ForgetsThePreviousFile)
-{
-    const ice::RuleSet rules(ice::parse_rules(
-        "rule both { strings: $a = \"aaa\" $b = \"bbb\" condition: $a and $b at 0 }", "test.yar"));
-    ice::RuleScan scan(rules);
-    const auto check = [&scan](std::string_view text) {
-        scan.start();
-        scan.add(std::vector<std::uint8_t>(text.begin(), text.end()));
-        return !scan.finish().empty();
-    };
+// --- What both engines have in common ---
 
-    EXPECT_FALSE(check("bbb"));
-    EXPECT_FALSE(check("aaa"));
-    EXPECT_TRUE(check("bbbaaa"));
-    EXPECT_FALSE(check(""));
+class EveryEngine : public testing::TestWithParam<ice::Engine> {
+protected:
+    [[nodiscard]] static std::unique_ptr<const ice::RuleEngine>
+    load(const std::vector<ice::RuleFile>& files)
+    {
+        return ice::load_rules(files, GetParam());
+    }
+
+    // What the engine says about a file that it can't use.
+    [[nodiscard]] static std::string complaint_about(const std::string& text)
+    {
+        try {
+            static_cast<void>(load({{"test.yar", text}}));
+        } catch (const std::runtime_error& error) {
+            return error.what();
+        }
+        return "no complaint";
+    }
+};
+
+INSTANTIATE_TEST_SUITE_P(Rules, EveryEngine,
+                         testing::ValuesIn(ice::has_yara_x
+                                               ? std::vector{ice::Engine::ice, ice::Engine::yara_x}
+                                               : std::vector{ice::Engine::ice}),
+                         [](const auto& engine) {
+                             return engine.param == ice::Engine::ice ? "Ice" : "YaraX";
+                         });
+
+// One scan checks many files, and they must not influence each other.
+TEST_P(EveryEngine, ForgetsThePreviousFile)
+{
+    const auto rules = load({{"test.yar", "rule both { strings: $a = \"aaa\" $b = \"bbb\" "
+                                          "condition: $a and $b at 0 }"}});
+    const std::unique_ptr<ice::RuleScan> scan = rules->new_scan();
+    const std::vector<std::string> found{"both"};
+    const std::vector<std::string> nothing;
+
+    EXPECT_EQ(matches(*scan, "bbb"), nothing);
+    EXPECT_EQ(matches(*scan, "aaa"), nothing);
+    EXPECT_EQ(matches(*scan, "bbbaaa"), found);
+    EXPECT_EQ(matches(*scan, ""), nothing);
 }
 
-TEST(RuleScan, SkipsHugeFiles)
+TEST_P(EveryEngine, SkipsHugeFiles)
 {
-    const ice::RuleSet rules(
-        ice::parse_rules("rule a { strings: $a = \"abc\" condition: $a }", "test.yar"));
-    ice::RuleScan scan(rules);
-    const auto check = [&scan](std::uint64_t size) {
+    const auto rules =
+        load({{"test.yar", "rule a { strings: $a = \"abc\" condition: $a and filesize > 2 }"}});
+    const std::unique_ptr<ice::RuleScan> scan = rules->new_scan();
+    const auto finds_it_in_a_file_with = [&scan](std::uint64_t size) {
         const std::vector<std::uint8_t> text{'a', 'b', 'c'};
         const std::vector<std::uint8_t> blanks(1024 * 1024, ' ');
-        scan.start();
-        scan.add(text);
+        scan->start();
+        scan->add(text);
         for (std::uint64_t left = size - text.size(); left > 0;) {
             const std::uint64_t count = std::min<std::uint64_t>(left, blanks.size());
-            scan.add(std::span(blanks).first(static_cast<std::size_t>(count)));
+            scan->add(std::span(blanks).first(static_cast<std::size_t>(count)));
             left -= count;
         }
-        return !scan.finish().empty();
+        return !scan->finish().empty();
     };
 
-    EXPECT_TRUE(check(ice::largest_file_for_rules));
-    EXPECT_FALSE(check(ice::largest_file_for_rules + 1));
-    EXPECT_TRUE(check(3));
+    EXPECT_TRUE(finds_it_in_a_file_with(ice::largest_file_for_rules));
+    EXPECT_FALSE(finds_it_in_a_file_with(ice::largest_file_for_rules + 1));
+    EXPECT_TRUE(finds_it_in_a_file_with(3));
 }
 
-TEST(RuleSet, RefusesTwoRulesWithTheSameName)
+TEST_P(EveryEngine, KnowsWhatTheRulesSayAboutThemselves)
 {
-    std::vector<ice::Rule> rules =
-        ice::parse_rules("rule a { condition: true } rule a { condition: true }", "test.yar");
+    const auto rules =
+        load({{"one.yar", "rule a { meta: description = \"Looks odd\" "
+                          "condition: true }"},
+              {"two.yar", "rule b { meta: ice_verdict = \"malicious\" author = \"x\" "
+                          "score = 5 condition: true }"
+                          "rule a { condition: true }"}});
 
-    EXPECT_THROW(ice::RuleSet(std::move(rules)), std::invalid_argument);
+    const std::vector<ice::RuleInfo> expected{{"a", "Looks odd", Verdict::suspicious, 0},
+                                              {"b", "", Verdict::malicious, 1},
+                                              {"a", "", Verdict::suspicious, 1}};
+    EXPECT_EQ(rules->rules(), expected);
+
+    const std::unique_ptr<ice::RuleScan> scan = rules->new_scan();
+    scan->start();
+    EXPECT_EQ(scan->finish(), expected);
+}
+
+TEST_P(EveryEngine, WorksWithoutAnyRules)
+{
+    const auto rules = load({});
+
+    EXPECT_TRUE(rules->rules().empty());
+    EXPECT_EQ(matches(*rules->new_scan(), "abc"), std::vector<std::string>{});
+}
+
+TEST_P(EveryEngine, SaysWhichFileHasAMistake)
+{
+    for (const char* const text : {
+             "rule a {",
+             "rule a { condition: true } rule a { condition: true }",
+             "rule a { strings: $x = \"abc\" condition: $y }",
+             "rule a { meta: ice_verdict = \"terrible\" condition: true }",
+             "include \"other.yar\"",
+             "import \"pe\"",
+         }) {
+        const std::string complaint = complaint_about(text);
+        EXPECT_NE(complaint.find("test.yar"), std::string::npos) << text << '\n' << complaint;
+    }
+}
+
+TEST_P(EveryEngine, ReadsTheUsualKindsOfTextFiles)
+{
+    const std::string rule = "rule a { condition: true }";
+    EXPECT_EQ(complaint_about(rule), "no complaint");
+    EXPECT_EQ(complaint_about("\xEF\xBB\xBF" + rule), "no complaint");
+    EXPECT_EQ(complaint_about("// \xC3\xA5\xC3\xA4\xC3\xB6\r\n" + rule + "\r\n"), "no complaint");
+
+    std::string utf_16 = "\xFF\xFE";
+    for (const char c : rule) {
+        utf_16 += c;
+        utf_16 += '\0';
+    }
+    EXPECT_EQ(complaint_about(utf_16), "test.yar isn't a plain text file. Save it as UTF-8");
 }
 
 // --- Mistakes and attacks: a rule file can come from anyone ---
@@ -219,6 +306,8 @@ TEST(ParseRules, SaysWhereTheMistakeIs)
     EXPECT_EQ(complaint_about("/* rule"), "test.yar, line 1: this comment never ends");
     EXPECT_EQ(complaint_about("rule a { condition: }"),
               "test.yar, line 1: expected a condition here");
+    EXPECT_EQ(complaint_about("rule a { condition: true }\nrule a { condition: true }"),
+              "test.yar, line 2: there are two rules called a");
 }
 
 // Leaving such a rule out without a word would be a hole in the protection.

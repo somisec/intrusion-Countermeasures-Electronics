@@ -2,10 +2,9 @@
 #include "ice/rule_set.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <optional>
-#include <set>
-#include <stdexcept>
-#include <string>
+#include <span>
 #include <utility>
 #include <variant>
 
@@ -145,13 +144,34 @@ private:
 
 } // namespace
 
+// Checks files with ICE's own engine.
+class RuleSet::Scan final : public RuleScan {
+public:
+    explicit Scan(const RuleSet& rules);
+
+    void start() override;
+    void add(std::span<const std::uint8_t> piece) override;
+    [[nodiscard]] std::vector<RuleInfo> finish() override;
+
+private:
+    void remember(std::size_t pattern, std::uint64_t offset);
+    [[nodiscard]] bool matches(std::size_t rule) const;
+
+    const RuleSet& rules_;
+    PatternScan scan_;
+
+    // Everything the conditions can ask about.
+    std::vector<std::uint64_t> counts_;   // how often every string was found
+    std::vector<std::uint64_t> latest_;   // where every string was found last
+    std::vector<std::uint8_t> at_place_;  // whether a string was found at a place
+    std::vector<std::uint8_t> beginning_; // the first bytes of the file
+    std::uint64_t file_size_ = 0;
+};
+
 RuleSet::RuleSet(std::vector<Rule> rules) : rules_(std::move(rules)), search_(all_patterns(rules_))
 {
-    std::set<std::string> names;
     for (const Rule& rule : rules_) {
-        if (!names.insert(rule.name).second) {
-            throw std::invalid_argument("there are two rules called " + rule.name);
-        }
+        infos_.push_back(rule);
         starts_.push_back({places_.size(), place_count_});
         for (const RuleString& string : rule.strings) {
             string_of_pattern_.insert(string_of_pattern_.end(), string.patterns.size(),
@@ -164,13 +184,18 @@ RuleSet::RuleSet(std::vector<Rule> rules) : rules_(std::move(rules)), search_(al
     }
 }
 
-RuleScan::RuleScan(const RuleSet& rules)
-    : rules_(&rules), scan_(rules.search_), counts_(rules.places_.size()),
+std::unique_ptr<RuleScan> RuleSet::new_scan() const
+{
+    return std::make_unique<Scan>(*this);
+}
+
+RuleSet::Scan::Scan(const RuleSet& rules)
+    : rules_(rules), scan_(rules.search_), counts_(rules.places_.size()),
       latest_(rules.places_.size()), at_place_(rules.place_count_)
 {
 }
 
-void RuleScan::start()
+void RuleSet::Scan::start()
 {
     scan_.start();
     std::ranges::fill(counts_, 0U);
@@ -179,7 +204,7 @@ void RuleScan::start()
     file_size_ = 0;
 }
 
-void RuleScan::add(std::span<const std::uint8_t> piece)
+void RuleSet::Scan::add(std::span<const std::uint8_t> piece)
 {
     if (beginning_.size() < remembered_bytes) {
         const auto start =
@@ -194,42 +219,42 @@ void RuleScan::add(std::span<const std::uint8_t> piece)
               [this](std::size_t pattern, std::uint64_t offset) { remember(pattern, offset); });
 }
 
-std::vector<const Rule*> RuleScan::finish()
+std::vector<RuleInfo> RuleSet::Scan::finish()
 {
     if (file_size_ > largest_file_for_rules) {
         return {};
     }
     scan_.finish([this](std::size_t pattern, std::uint64_t offset) { remember(pattern, offset); });
 
-    std::vector<const Rule*> found;
-    for (std::size_t i = 0; i < rules_->rules_.size(); ++i) {
+    std::vector<RuleInfo> found;
+    for (std::size_t i = 0; i < rules_.rules_.size(); ++i) {
         if (matches(i)) {
-            found.push_back(&rules_->rules_[i]);
+            found.push_back(rules_.infos_[i]);
         }
     }
     return found;
 }
 
-void RuleScan::remember(std::size_t pattern, std::uint64_t offset)
+void RuleSet::Scan::remember(std::size_t pattern, std::uint64_t offset)
 {
-    const std::size_t string = rules_->string_of_pattern_[pattern];
+    const std::size_t string = rules_.string_of_pattern_[pattern];
     // With "ascii wide", a single letter can fit in both ways at the same place.
     if (counts_[string] > 0 && latest_[string] == offset) {
         return;
     }
     ++counts_[string];
     latest_[string] = offset;
-    for (const RuleSet::Place& place : rules_->places_[string]) {
+    for (const Place& place : rules_.places_[string]) {
         if (offset >= place.range.from && offset <= place.range.to) {
             at_place_[place.number] = 1;
         }
     }
 }
 
-bool RuleScan::matches(std::size_t number) const
+bool RuleSet::Scan::matches(std::size_t number) const
 {
-    const Rule& rule = rules_->rules_[number];
-    const RuleSet::Start& start = rules_->starts_[number];
+    const Rule& rule = rules_.rules_[number];
+    const Start& start = rules_.starts_[number];
     const Facts facts{std::span(counts_).subspan(start.string, rule.strings.size()), rule.strings,
                       std::span(at_place_).subspan(start.place), beginning_, file_size_};
     return Answer(facts).is_true(rule.condition);

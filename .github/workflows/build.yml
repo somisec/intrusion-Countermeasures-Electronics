@@ -19,7 +19,7 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       VCPKG_ROOT: C:\vcpkg
     steps:
@@ -27,11 +27,37 @@ jobs:
         with:
           persist-credentials: false
 
+      # YARA-X takes ten minutes to build, so the next run can use the result again. If
+      # something about it changes, or GitHub gets a new version of Rust, the key
+      # changes too. A release never uses this, and always builds everything itself.
+      - name: Find the version of Rust
+        id: rust
+        run: '"version=$((rustc --version).Split(" ")[1])" >> $env:GITHUB_OUTPUT'
+
+      - name: Get YARA-X from an earlier run
+        id: yara-x
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/windows/rust
+          key: yara-x-windows-${{ steps.rust.outputs.version }}-${{ hashFiles('third_party/yara-x/Cargo.*', 'third_party/yara-x/.cargo/*', 'third_party/yara-x/src/*') }}
+
+      # Rust builds a file again if it is newer than the last result, and here every
+      # file is new. That's not needed, because the key changes with the contents.
+      - name: Give the files of YARA-X an old date
+        run: Get-ChildItem third_party/yara-x -Recurse -File -Force | ForEach-Object { $_.LastWriteTime = '2026-01-01' }
+
       - name: Configure
         run: cmake --preset windows
 
       - name: Build
         run: cmake --build --preset windows-release
+
+      - name: Keep YARA-X for the next run
+        if: steps.yara-x.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/windows/rust
+          key: ${{ steps.yara-x.outputs.cache-primary-key }}
 
       - name: Test
         run: ctest --preset windows-release
@@ -77,6 +103,23 @@ jobs:
           if ($LASTEXITCODE -ne 3) { throw "Expected exit code 3, but got $LASTEXITCODE" }
           $output
           if (-not ($output -match 'php_web_shell')) { throw "The rule didn't find it" }
+          exit 0
+
+      # The same code on a virtual disk. ICE only checks the hash of such a huge file,
+      # and says so.
+      - name: Leave virtual disks to the hash lists
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $folder = "$env:RUNNER_TEMP\disk"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\write-up\notes.md" "$folder\kali.vdi"
+          $disk = [System.IO.File]::OpenWrite("$folder\kali.vdi")
+          $disk.SetLength(70MB)
+          $disk.Close()
+          $output = ./build/windows/apps/cli/Release/ice.exe scan $folder
+          if ($LASTEXITCODE -ne 0) { throw "Expected exit code 0, but got $LASTEXITCODE" }
+          $output
+          if (-not ($output -match 'Only compared the hash of 1 file')) { throw "ICE didn't say so" }
           exit 0
 
       # MalwareBazaar's list also has harmless files on it. The first scan of a whole
@@ -151,12 +194,14 @@ jobs:
           exit 0
 
       # The first scan waits for the disk. The others get the same files from
-      # memory, so they show how fast ICE itself is, with and without its rules.
-      - name: Scan the Windows drivers three times, without a false alarm
+      # memory, so they show how fast ICE itself is: with YARA-X, with its own
+      # engine and without any rules.
+      - name: Scan the Windows drivers four times, without a false alarm
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
           $ice = (Resolve-Path build/windows/apps/cli/Release/ice.exe).Path
-          foreach ($options in @(), @(), @('--no-builtin-rules')) {
+          foreach ($options in @(), @(), @('--engine', 'ice'), @('--no-builtin-rules')) {
+            "== ice scan $options"
             & $ice scan C:\Windows\System32\drivers @options
             if ($LASTEXITCODE -notin 0, 4) { throw "Expected exit code 0 or 4, but got $LASTEXITCODE" }
           }
@@ -179,18 +224,27 @@ jobs:
           if ($wrong) { throw 'A rule reported a harmless file' }
           exit 0
 
+      # The licences of the libraries in ice.exe ask for this. The script stops if one
+      # of them doesn't fit ICE's own licence.
+      - name: Put ice.exe and the licences together
+        run: |
+          New-Item -ItemType Directory ice | Out-Null
+          Copy-Item build/windows/apps/cli/Release/ice.exe ice
+          python third_party/yara-x/licences.py ice/third-party-licences.txt
+          Get-ChildItem ice
+
       - name: Keep ice.exe, ready to copy into the test VM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ice
-          path: build/windows/apps/cli/Release/ice.exe
+          path: ice/
           if-no-files-found: error
 
   # Builds only the engine. It fails when Windows code slips into /engine, and
   # it runs the tests with extra checks for memory errors.
   engine-on-linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       VCPKG_ROOT: /usr/local/share/vcpkg
     steps:
@@ -198,11 +252,38 @@ jobs:
         with:
           persist-credentials: false
 
+      # The same as above for Windows.
+      - name: Find the version of Rust
+        id: rust
+        run: echo "version=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+
+      - name: Get YARA-X from an earlier run
+        id: yara-x
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/linux/rust
+          key: yara-x-linux-${{ steps.rust.outputs.version }}-${{ hashFiles('third_party/yara-x/Cargo.*', 'third_party/yara-x/.cargo/*', 'third_party/yara-x/src/*') }}
+
+      - name: Give the files of YARA-X an old date
+        run: find third_party/yara-x -type f -exec touch -d 2026-01-01 {} +
+
       - name: Configure
         run: cmake --preset linux
 
       - name: Build
         run: cmake --build --preset linux
+
+      - name: Keep YARA-X for the next run
+        if: steps.yara-x.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/linux/rust
+          key: ${{ steps.yara-x.outputs.cache-primary-key }}
+
+      # The project has a copy of this header. If it doesn't belong to exactly the same
+      # version as the library, the two could misunderstand each other.
+      - name: Compare the header with the one of YARA-X
+        run: cmp third_party/yara-x/include/yara_x.h ~/.cargo/registry/src/*/yara-x-capi-*/include/yara_x.h
 
       - name: Test
         run: ctest --preset linux

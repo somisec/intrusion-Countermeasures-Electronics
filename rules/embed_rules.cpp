@@ -8,8 +8,7 @@
 
 #include "embedded_files.h"
 
-#include "ice/rule_parser.h"
-#include "ice/rule_set.h"
+#include "ice/rule_engine.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -18,13 +17,15 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace {
 
-std::vector<std::uint8_t> read_file(const std::filesystem::path& path)
+std::string read_file(const std::filesystem::path& path)
 {
     std::ifstream file(path, std::ios::binary);
     if (!file) {
@@ -33,7 +34,22 @@ std::vector<std::uint8_t> read_file(const std::filesystem::path& path)
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 }
 
-void embed(const std::filesystem::path& output, const std::vector<std::filesystem::path>& files)
+void check(const std::vector<ice::RuleFile>& files, ice::Engine engine)
+{
+    const std::unique_ptr<const ice::RuleEngine> rules = ice::load_rules(files, engine);
+    std::set<std::string> names;
+    for (const ice::RuleInfo& rule : rules->rules()) {
+        if (rule.description.empty()) {
+            throw std::runtime_error(files[rule.file].name + ": " + rule.name +
+                                     " needs a description");
+        }
+        if (!names.insert(rule.name).second) {
+            throw std::runtime_error("there are two rules called " + rule.name);
+        }
+    }
+}
+
+void embed(const std::filesystem::path& output, const std::vector<std::filesystem::path>& paths)
 {
     std::string code = "// Made by embed_rules from the files in /rules.\n"
                        "#include \"embedded_files.h\"\n\n"
@@ -41,29 +57,33 @@ void embed(const std::filesystem::path& output, const std::vector<std::filesyste
                        "namespace ice {\n"
                        "namespace {\n\n";
     std::string list;
-    std::vector<ice::Rule> all;
+    std::vector<ice::RuleFile> for_both;
+    std::vector<ice::RuleFile> for_yara_x;
 
-    for (std::size_t i = 0; i < files.size(); ++i) {
-        const std::string name = files[i].filename().string();
-        std::vector<std::uint8_t> bytes = read_file(files[i]);
-        for (ice::Rule& rule : ice::parse_rules(std::string(bytes.begin(), bytes.end()), name)) {
-            if (rule.description.empty()) {
-                throw std::runtime_error(name + ": " + rule.name + " needs a description");
-            }
-            all.push_back(std::move(rule));
+    for (std::size_t i = 0; i < paths.size(); ++i) {
+        const ice::RuleFile file{paths[i].filename().string(), read_file(paths[i])};
+        const bool needs_yara_x = paths[i].parent_path().filename() == "yara-x";
+        for_yara_x.push_back(file);
+        if (!needs_yara_x) {
+            for_both.push_back(file);
         }
 
+        std::vector<std::uint8_t> bytes(file.text.begin(), file.text.end());
         ice::scramble(bytes, ice::embedded_key, 0);
         code += std::format("constexpr std::array<std::uint8_t, {}> file_{}{{", bytes.size(), i);
         for (std::size_t k = 0; k < bytes.size(); ++k) {
             code += std::format("{}{:#04x},", k % 16 == 0 ? "\n    " : " ", bytes[k]);
         }
         code += "\n};\n\n";
-        list += std::format("    EmbeddedFile{{\"{}\", file_{}}},\n", name, i);
+        list +=
+            std::format("    EmbeddedFile{{\"{}\", {}, file_{}}},\n", file.name, needs_yara_x, i);
     }
-    static_cast<void>(ice::RuleSet(std::move(all))); // complains about two equal names
+    check(for_both, ice::Engine::ice);
+    if (ice::has_yara_x) {
+        check(for_yara_x, ice::Engine::yara_x);
+    }
 
-    code += std::format("constexpr std::array<EmbeddedFile, {}> files{{\n{}}};\n\n", files.size(),
+    code += std::format("constexpr std::array<EmbeddedFile, {}> files{{\n{}}};\n\n", paths.size(),
                         list);
     code += "} // namespace\n\n"
             "const std::span<const EmbeddedFile> embedded_files = files;\n\n"

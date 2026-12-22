@@ -3,26 +3,23 @@
 
 #include "embedded_files.h"
 
-#include "ice/rule_parser.h"
-
 #include <cstdint>
-#include <iterator>
 #include <string>
 
 namespace ice {
 
-std::vector<Rule> builtin_rules()
+std::vector<RuleFile> builtin_rules(Engine engine)
 {
-    std::vector<Rule> rules;
+    std::vector<RuleFile> files;
     for (const EmbeddedFile& file : embedded_files) {
+        if (file.needs_yara_x && engine != Engine::yara_x) {
+            continue;
+        }
         std::vector<std::uint8_t> bytes(file.scrambled.begin(), file.scrambled.end());
         scramble(bytes, embedded_key, 0);
-        std::vector<Rule> more =
-            parse_rules(std::string(bytes.begin(), bytes.end()), std::string(file.name));
-        rules.insert(rules.end(), std::make_move_iterator(more.begin()),
-                     std::make_move_iterator(more.end()));
+        files.push_back({std::string(file.name), std::string(bytes.begin(), bytes.end())});
     }
-    return rules;
+    return files;
 }
 
 } // namespace ice
