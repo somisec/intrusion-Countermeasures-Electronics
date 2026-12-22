@@ -27,6 +27,10 @@ More threads than the processor can run don't help. That's why ICE uses one for 
 
 The times from disk say little. Every row ran on another machine, and GitHub's disks differ more than the threads do.
 
+## With a full malware list
+
+GitHub's machines need about a second to load a list with a million hashes. It takes 32 MB of memory. After that, looking up a hash costs less than a millionth of a second, so a long list doesn't slow the scan down.
+
 ## Measure it on your own PC
 
 The first scan brings the files into memory. Compare the second and the third:

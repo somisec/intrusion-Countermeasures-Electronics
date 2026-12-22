@@ -2,7 +2,13 @@
 
 A free, open-source antivirus for Windows 11, written in C++. The name comes from cyberpunk fiction such as Neuromancer and Cyberpunk 2077, where ICE guards computers against intruders.
 
-**Status: early stage 1.** ICE can scan a folder, recognise known malware by its hash and move it to quarantine. It can't scan in real time yet, and it doesn't come with a malware list. Keep Microsoft Defender turned on.
+**Status: version 0.1.** ICE can scan a folder, recognise known malware by its hash and move it to quarantine. It can't scan in real time yet, and it doesn't come with a malware list. Keep Microsoft Defender turned on.
+
+## Get it
+
+Download the zip file from the newest [release](https://github.com/somisec/intrusion-Countermeasures-Electronics/releases) and unpack it. ICE is a single file, `ice.exe`, and doesn't need an installer.
+
+It isn't signed yet, so your browser or Windows may warn you about it. With Smart App Control turned on, Windows blocks it.
 
 ## Use it
 
@@ -97,9 +103,11 @@ If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a
 | `platform` | Everything that talks to Windows |
 | `apps/cli` | `ice`, the command-line tool |
 | `tests` | Automated tests |
-| `docs` | [Threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
+| `docs` | [How stage 1 works](docs/stage-1.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
 
 GitHub Actions builds and tests every push. Each run keeps the finished `ice.exe` under **Artifacts**.
+
+To make a release, set the new version in `CMakeLists.txt` and `vcpkg.json`, write its text in `docs/releases`, and start the **release** workflow under **Actions**. It makes a draft that you check and publish by hand.
 
 ## Licence
 
