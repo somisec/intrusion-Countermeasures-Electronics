@@ -66,9 +66,21 @@ A list is a text file with one SHA-256 per line. Lines that start with `#` are s
 
 The list only contains hashes, so it's safe to have on your PC. The samples on the same website are real malware, so don't download those.
 
-No list is perfect. If ICE reports a program you know and trust, look up its hash on the website before you move it.
-
 Don't add the list to this repository, because its [terms](https://abuse.ch/terms-of-use/) don't allow copies without permission.
+
+### When a list is wrong
+
+Attackers also use harmless programs, so those end up on lists too. ICE recognises the files of Windows itself by Microsoft's signature and ignores them. If it reports another file that you know, check it before you trust it:
+
+1. Does it have a valid signature? `Get-AuthenticodeSignature <file>` tells you in PowerShell. Many harmless programs have none, so that alone says little.
+2. What do others say? Print the hash with `.\ice.exe hash <file>` and look it up on MalwareBazaar or VirusTotal. The file itself stays on your PC.
+3. If you are sure that it's harmless, tell ICE:
+
+   ```powershell
+   .\ice.exe trust "C:\Program Files\Git\mingw64\bin\xz.exe"
+   ```
+
+ICE trusts exactly these contents. If the file changes, ICE checks it again. Add `--show-ignored` to a scan to see every file that ICE left out, and why.
 
 ### Exit codes
 

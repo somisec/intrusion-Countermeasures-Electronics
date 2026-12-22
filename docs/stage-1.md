@@ -44,20 +44,41 @@ Every row is an automated test that runs on Windows after every change.
 | Get a Windows file onto the list | ICE moves nothing out of the Windows folder |
 | Damage the file in quarantine | ICE notices and doesn't put it back |
 | Make a folder that links to itself | The scan doesn't follow links, so it still ends |
+| Plant a fake `wintrust.dll` next to ICE | ICE only loads DLLs from Windows' own folder |
+| Change one byte of a file from Windows | The signature doesn't match anymore, so ICE reports the file if it's on a list |
 | Use a very long path, or a name that ends in a dot | The scan still finds the file |
+
+## When the list is wrong
+
+The first scan of a whole PC used 92% of MalwareBazaar's list and checked 547,046 files (258 GB) in 6 minutes and 48 seconds. It reported five files. None of them was malware:
+
+| File | What it really is | How that was checked |
+| --- | --- | --- |
+| `cryptext.dll` | A part of Windows | Microsoft's signature is valid, and [Winbindex](https://winbindex.m417z.com/hashes/cb.html) knows its hash |
+| `typosquatting_list.pb` | A data file of Microsoft Edge | [ANY.RUN](https://any.run/malware-trends/emmenhtal/) lists its hash next to the malware Emmenhtal. Most likely, Edge was on the test PC where that malware ran |
+| `xz.exe`, `xzcat.exe` and `unxz.exe` | One tool that comes with Git, under three names | It has the same hash as the file in the official release of Git 2.55.0.5 |
+
+That is why ICE now looks at the signature of every file that a list reports. A genuine part of Windows doesn't count. Not every signature from Microsoft is good enough for that: Microsoft also signs drivers from other companies, and attackers have got a signature that way before.
+
+For the rest there is `ice trust`. It remembers the hash of a file and not its name, so malware can't take the place of a trusted file.
+
+Nothing disappears silently. Every scan says how many files it ignored, and `--show-ignored` says which ones and why.
 
 ## What went wrong
 
 - **A restored file looked safer than it was.** A browser leaves a note on every downloaded file, and Windows uses it to warn people. The first version of the quarantine lost that note, and an empty `catch` hid the error. Only the tests on real Windows showed it.
 - **An empty list looked like good news.** With a list without hashes, for example after a failed download, ICE said "Found no known malware". Now it refuses such a list.
+- **ICE would have loaded a planted DLL.** Windows looks for the DLLs of a program in the program's own folder first. Malware in the Downloads folder could have called itself `wintrust.dll` and made every signature look genuine. Now ICE only loads DLLs from Windows' own folder.
 
 ## Numbers
 
 | What | Result |
 | --- | --- |
-| Scan 4,695 files (1.3 GB) that are already in memory, on a PC with 16 logical processors | 0.4 s, or 2.0 s with one thread |
+| Scan a whole PC with 547,046 files (258 GB), with 16 threads and Microsoft Defender running | 6 minutes and 48 seconds |
+| False alarms in that scan | 5 files. ICE can handle all of them now |
 | Load a list with a million hashes, on GitHub's slower machines | About 1 s |
-| False alarms on a whole PC with the full MalwareBazaar list | Not measured yet |
+
+More measurements are in [speed](speed.md).
 
 ## What it can't do
 

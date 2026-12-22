@@ -66,21 +66,20 @@ jobs:
           exit 0
 
       # MalwareBazaar's list also has harmless files on it. The first scan of a whole
-      # PC found these two: a DLL from Windows, and a tool that comes with Git.
+      # PC found a DLL from Windows and a tool from Git. Only Windows' own files are
+      # ignored right away. git.exe has a signature too, but not one from Windows.
       - name: Handle harmless files on a list
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
           $ice = (Resolve-Path build/windows/apps/cli/Release/ice.exe).Path
           $folder = "$env:RUNNER_TEMP\harmless"
           New-Item -ItemType Directory -Force $folder | Out-Null
-          Copy-Item C:\Windows\System32\cryptext.dll, 'C:\Program Files\Git\mingw64\bin\xz.exe' $folder
+          Copy-Item C:\Windows\System32\cryptext.dll, 'C:\Program Files\Git\cmd\git.exe' $folder
           $list = "$env:RUNNER_TEMP\wrong-list.txt"
           Get-ChildItem $folder | ForEach-Object { & $ice hash $_.FullName } | Set-Content $list
-          git --version
-          Get-FileHash "$folder\*" | Format-List Hash, Path
           & $ice scan $folder --hashes $list --show-ignored
           if ($LASTEXITCODE -ne 3) { throw "Expected exit code 3, but got $LASTEXITCODE" }
-          & $ice trust "$folder\xz.exe"
+          & $ice trust "$folder\git.exe"
           & $ice scan $folder --hashes $list --show-ignored
           if ($LASTEXITCODE -ne 0) { throw "Expected exit code 0, but got $LASTEXITCODE" }
           exit 0
