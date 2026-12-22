@@ -122,6 +122,27 @@ jobs:
           if (-not ($output -match 'Only compared the hash of 1 file')) { throw "ICE didn't say so" }
           exit 0
 
+      # Both rule engines have to say the same about real files as well. With only one
+      # thread, the files always come in the same order. ICE ignores what the rules find
+      # in Windows' own files, but it can show it.
+      - name: Compare both rule engines on real files
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $ice = (Resolve-Path build/windows/apps/cli/Release/ice.exe).Path
+          foreach ($folder in 'C:\Program Files\Git', 'C:\Windows\System32\drivers') {
+            "== $folder"
+            $findings = @{}
+            foreach ($engine in 'ice', 'yara-x') {
+              $output = & $ice scan $folder --rules tests/rules/comparison.yar --no-builtin-rules --engine $engine --threads 1 --show-ignored
+              $lines = $output -match '^(suspicious:|ignored:|    rule:)'
+              "With ${engine}: $($lines.Count) lines. $($output -match '^Checked')"
+              $findings[$engine] = $lines -join "`n"
+            }
+            if ($findings['ice'].Length -lt 10000) { throw 'These rules should find much more' }
+            if ($findings['ice'] -cne $findings['yara-x']) { throw 'The engines disagree' }
+          }
+          exit 0
+
       # MalwareBazaar's list also has harmless files on it. The first scan of a whole
       # PC found a DLL from Windows and a tool from Git. Only Windows' own files are
       # ignored right away. git.exe has a signature too, but not one from Windows.
