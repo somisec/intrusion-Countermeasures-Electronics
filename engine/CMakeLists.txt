@@ -2,10 +2,14 @@
 # No Windows headers in here: the Linux build in GitHub Actions checks that.
 add_library(ice_engine STATIC
     include/ice/bounded_queue.h
+    include/ice/byte_io.h
     include/ice/hash_list.h
+    include/ice/quarantine_record.h
     include/ice/sha256.h
     include/ice/verdict.h
+    src/byte_io.cpp
     src/hash_list.cpp
+    src/quarantine_record.cpp
     src/sha256.cpp
     src/verdict.cpp
 )

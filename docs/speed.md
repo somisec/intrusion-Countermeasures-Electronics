@@ -1,21 +1,31 @@
 # Speed
 
-`ice scan` used to check one file at a time. Now it checks one file per processor core at the same time. With two cores, that halves the time ICE itself needs. How much a whole scan gains depends on the disk.
+`ice scan` checks several files at the same time: as many as the processor can handle. On a PC with 16 logical processors, that makes it five times faster once the files are in memory.
 
-## Measurements
+## On a Windows 11 PC with 16 logical processors
 
-`C:\Windows\SysWOW64` with 5,058 files (1.2 GB), on GitHub's Windows machines with 2 cores, 22 December 2026:
+`C:\Windows\SysWOW64` with 4,695 files (1.3 GB), 22 December 2026. The files were already in memory.
+
+| Threads | Time |
+| --- | --- |
+| 1 | 2.0 s |
+| 4 | 0.6 s |
+| 16 | 0.4 s |
+
+## On GitHub's Windows machines with 2 logical processors
+
+The same folder there has 5,058 files (1.2 GB).
 
 | Threads | From disk | From memory |
 | --- | --- | --- |
-| 1, as before | 39.3 s | 1.2 s |
-| 2, one per core | 68.0 s | 0.6 s |
+| 1 | 39.3 s | 1.2 s |
+| 2 | 68.0 s | 0.6 s |
 | 8 | 26.4 s | 0.8 s |
 | 32 | 37.8 s | 0.8 s |
 
-**From memory**, only ICE's own work counts. Two threads are twice as fast as one, and more threads than cores don't help. That's why ICE uses one thread per core.
+More threads than the processor can run don't help. That's why ICE uses one for each logical processor.
 
-**From disk**, these numbers say little. Every row ran on another machine, and GitHub's disks differ more than the threads do. A PC with its own SSD can give a very different result.
+The times from disk say little. Every row ran on another machine, and GitHub's disks differ more than the threads do.
 
 ## Measure it on your own PC
 

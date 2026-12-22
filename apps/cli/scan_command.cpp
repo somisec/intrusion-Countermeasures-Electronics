@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "scan_command.h"
 
+#include "quarantine_command.h"
+
 #include "ice/hash_list.h"
 #include "ice/platform/file_walk.h"
 #include "ice/platform/parallel_scan.h"
@@ -12,17 +14,16 @@
 
 #include <io.h>
 
-#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <vector>
 
 namespace {
@@ -33,6 +34,7 @@ struct Options {
     std::filesystem::path target;
     std::vector<std::filesystem::path> hash_files;
     unsigned threads = ice::platform::default_thread_count();
+    bool quarantine = false;
     bool show_errors = false;
 };
 
@@ -51,15 +53,11 @@ std::filesystem::path to_path(std::wstring_view argument)
 
 unsigned to_thread_count(std::wstring_view argument)
 {
-    const std::string text = ice::platform::to_utf8(argument);
-    const char* const end = text.data() + text.size();
-
-    unsigned number = 0;
-    const auto [stopped_at, error] = std::from_chars(text.data(), end, number);
-    if (error != std::errc{} || stopped_at != end || number < 1 || number > 256) {
+    const std::optional<unsigned> number = to_number(argument);
+    if (!number || *number < 1 || *number > 256) {
         throw WrongUsage("--threads needs a number from 1 to 256");
     }
-    return number;
+    return *number;
 }
 
 Options read_options(std::span<wchar_t*> args)
@@ -77,6 +75,8 @@ Options read_options(std::span<wchar_t*> args)
         } else if (argument == L"--threads") {
             ++i; // the next argument is the number
             options.threads = to_thread_count(i < args.size() ? args[i] : L"");
+        } else if (argument == L"--quarantine") {
+            options.quarantine = true;
         } else if (argument == L"--show-errors") {
             options.show_errors = true;
         } else if (argument.starts_with(L"--")) {
@@ -189,7 +189,7 @@ struct Totals {
     double seconds = 0;
 };
 
-void print_summary(const Totals& totals, bool errors_shown)
+void print_summary(const Totals& totals, const Options& options)
 {
     std::string first_line =
         std::format("\nChecked {} ({}) in {:.1f} seconds with {}",
@@ -202,10 +202,11 @@ void print_summary(const Totals& totals, bool errors_shown)
     print_line(stdout, first_line + '.');
 
     if (totals.malicious > 0) {
-        print_line(stdout,
-                   std::format("Found {}. ice can't quarantine files yet, so nothing "
-                               "was moved or deleted.",
-                               count(totals.malicious, "malicious file", "malicious files")));
+        print_line(stdout, std::format("Found {}.{}",
+                                       count(totals.malicious, "malicious file", "malicious files"),
+                                       options.quarantine
+                                           ? ""
+                                           : " Nothing was moved. Add --quarantine to do that."));
     } else {
         print_line(stdout, "Found no known malware.");
     }
@@ -213,7 +214,7 @@ void print_summary(const Totals& totals, bool errors_shown)
         print_line(stdout,
                    std::format("Couldn't read {}.{}",
                                count(totals.unreadable, "file or folder", "files or folders"),
-                               errors_shown ? "" : " Add --show-errors to see why."));
+                               options.show_errors ? "" : " Add --show-errors to see why."));
     }
     if (totals.online_only > 0) {
         print_line(stdout, std::format("Skipped {} that exist only in the cloud, because reading "
@@ -241,6 +242,7 @@ ExitCode scan_command(std::span<wchar_t*> args)
     ice::platform::FileWalker files(options.target);
     ProgressLine progress;
     Totals totals;
+    std::vector<Finding> findings;
 
     // scan_files calls this for one file at a time, so it can simply count.
     const auto on_result = [&](const ice::platform::FoundFile& file,
@@ -258,6 +260,10 @@ ExitCode scan_command(std::span<wchar_t*> args)
                 ++totals.malicious;
                 progress.clear();
                 print_finding(file, result);
+                if (options.quarantine && result.sha256()) {
+                    findings.push_back(
+                        {file.path, *result.sha256(), result.reasons().front().detail});
+                }
             }
         }
         progress.show(totals.checked);
@@ -274,7 +280,8 @@ ExitCode scan_command(std::span<wchar_t*> args)
     totals.online_only = files.online_only_files();
     totals.threads = options.threads;
     totals.seconds = std::chrono::duration<double>(Clock::now() - start).count();
-    print_summary(totals, options.show_errors);
+    print_summary(totals, options);
+    offer_quarantine(findings);
 
     if (totals.malicious > 0) {
         return ExitCode::malware_found;

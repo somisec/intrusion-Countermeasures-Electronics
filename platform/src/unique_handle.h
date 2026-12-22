@@ -3,6 +3,8 @@
 
 #include <windows.h>
 
+#include <utility>
+
 namespace ice::platform {
 
 // Owns a Windows handle and closes it at the end of the scope,
@@ -18,8 +20,11 @@ public:
         }
     }
 
+    // A handle can move to a new owner. Copying it would close it twice.
+    UniqueHandle(UniqueHandle&& other) noexcept : handle_(std::exchange(other.handle_, nullptr)) {}
     UniqueHandle(const UniqueHandle&) = delete;
     UniqueHandle& operator=(const UniqueHandle&) = delete;
+    UniqueHandle& operator=(UniqueHandle&&) = delete;
 
     // Windows marks a failed handle in two ways, depending on the function.
     [[nodiscard]] bool valid() const noexcept

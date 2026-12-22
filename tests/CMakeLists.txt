@@ -9,6 +9,7 @@ set(time_to_list_tests DISCOVERY_TIMEOUT 60)
 add_executable(engine_tests
     bounded_queue_test.cpp
     hash_list_test.cpp
+    quarantine_record_test.cpp
     sha256_test.cpp
     verdict_test.cpp
 )
@@ -22,6 +23,7 @@ if(WIN32)
         file_walk_test.cpp
         parallel_scan_test.cpp
         paths_test.cpp
+        quarantine_test.cpp
         temp_folder.h
         text_test.cpp
     )

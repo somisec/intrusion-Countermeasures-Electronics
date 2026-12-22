@@ -22,7 +22,7 @@ using OnResult = std::function<void(const FoundFile&, const ScanResult&)>;
 void scan_files(FileWalker& files, std::span<const HashList> lists, unsigned thread_count,
                 const OnResult& on_result);
 
-// One thread for each processor core.
+// As many threads as the processor can run at the same time.
 [[nodiscard]] unsigned default_thread_count();
 
 } // namespace ice::platform

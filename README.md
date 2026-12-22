@@ -2,7 +2,7 @@
 
 A free, open-source antivirus for Windows 11, written in C++. The name comes from cyberpunk fiction such as Neuromancer and Cyberpunk 2077, where ICE guards computers against intruders.
 
-**Status: early stage 1.** ICE can scan a folder and recognise known malware by its hash. It can't scan in real time or quarantine files yet, and it doesn't come with a malware list. Keep Microsoft Defender turned on.
+**Status: early stage 1.** ICE can scan a folder, recognise known malware by its hash and move it to quarantine. It can't scan in real time yet, and it doesn't come with a malware list. Keep Microsoft Defender turned on.
 
 ## Use it
 
@@ -11,7 +11,19 @@ A free, open-source antivirus for Windows 11, written in C++. The name comes fro
 .\ice.exe hash C:\Windows\explorer.exe
 ```
 
-Scanning only reads files. It never changes, moves or deletes anything. It uses every processor core, but lets other programs go first. See [docs/speed.md](docs/speed.md) for how fast it is.
+Scanning only reads files. It never changes, moves or deletes anything, unless you add `--quarantine` and answer the question with yes. It uses the whole processor, but lets other programs go first. See [docs/speed.md](docs/speed.md) for how fast it is.
+
+### Quarantine
+
+```powershell
+.\ice.exe scan C:\Users\me\Downloads --hashes my-list.txt --quarantine
+.\ice.exe quarantine
+.\ice.exe quarantine restore 1
+```
+
+The first command asks before it moves what it finds. The second shows what is in quarantine, and the third puts file number 1 back.
+
+A file in quarantine can't run, because its contents are scrambled. ICE only removes the original after it has read the copy back and checked it. Files in the Windows folder always stay where they are for now, because a mistake there could break Windows.
 
 ### See it find something
 

@@ -21,7 +21,7 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 
 ## What it must never do
 
-1. **Delete a file.** It moves files to quarantine, and every file can be restored.
+1. **Delete a file.** It moves files to quarantine, and every file can be restored. The original only goes away after the copy has been read back and checked.
 2. **Lock up the PC.** If a scan crashes or takes too long, the file opens and the problem is logged.
 3. **Call a file clean after a failed scan.** That is why `Verdict::error` exists.
 4. **Send anything away without permission.** That includes files, file names and hashes.
@@ -33,6 +33,8 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 - **The first moment of a new file.** Until stage 5, the scanner sees a file just after it was written, so it can't stop someone from opening it right away.
 - **Data hidden behind a file.** A Windows file can carry extra, invisible contents, called alternate data streams. ICE doesn't scan those yet.
 - **Files that exist only in the cloud.** Reading one would download it, so a scan skips it and says how many it skipped.
+- **Programs that run as the same user.** They can change or delete the files in quarantine, just like the user can. When the service comes, only the service may open that folder.
+- **Special permissions.** A restored file gets its contents, times and attributes back, and the note that it was downloaded. Special access rights are lost.
 - **Attacks below Windows,** such as on firmware or hardware.
 
 ## What it trusts
