@@ -72,6 +72,10 @@ HashList read_hash_list(std::istream& input, std::string name)
 
         const auto hash = parse_sha256(text);
         if (!hash) {
+            // Unpacking half a zip file can fill the missing part with zeros.
+            if (text.find('\0') != std::string_view::npos) {
+                throw std::runtime_error(name + " isn't complete. Download and unpack it again");
+            }
             throw std::runtime_error(name + ", line " + std::to_string(line_number) +
                                      ": this is not a SHA-256 hash");
         }

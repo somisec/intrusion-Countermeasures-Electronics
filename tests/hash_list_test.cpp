@@ -88,6 +88,17 @@ TEST(ReadHashList, RefusesAListWithoutHashes)
               "test.txt has no hashes in it");
 }
 
+// When a zip file isn't complete, unpacking it can leave a list with the right
+// size, but with zeros where the missing part should be.
+TEST(ReadHashList, ExplainsWhatToDoWithAHalfUnpackedList)
+{
+    const std::string zeros(1000, '\0');
+    const std::string advice = "test.txt isn't complete. Download and unpack it again";
+
+    EXPECT_EQ(complaint_about(hash_a + "\n" + hash_b.substr(0, 20) + zeros), advice);
+    EXPECT_EQ(complaint_about(hash_a + "\n" + zeros), advice);
+}
+
 TEST(ReadHashList, IgnoresTheHashOfAnEmptyFile)
 {
     const std::string empty_file =

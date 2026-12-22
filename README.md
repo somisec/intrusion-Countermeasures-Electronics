@@ -49,11 +49,19 @@ A list is a text file with one SHA-256 per line. Lines that start with `#` are s
 [MalwareBazaar](https://bazaar.abuse.ch/export/) has a free list with about a million hashes of real malware:
 
 1. Sign in at [auth.abuse.ch](https://auth.abuse.ch/) and create an Auth-Key. It works like a password, so don't share it.
-2. Open `https://mb-api.abuse.ch/v2/files/exports/YOUR-KEY/sha256_full.txt.zip` in your browser, with your own key in it.
-3. Unpack the zip file and give the text file inside to ICE:
+2. Download the list and unpack it. `curl` and `tar` come with Windows. Put your own key in the address:
 
    ```powershell
-   .\ice.exe scan C:\Users\me\Downloads --hashes sha256_full.txt
+   curl.exe -fLo sha256_full.txt.zip https://mb-api.abuse.ch/v2/files/exports/YOUR-KEY/sha256_full.txt.zip
+   tar -xf sha256_full.txt.zip
+   ```
+
+   If one of them shows an error, the list isn't complete. Check your key and run both again.
+
+3. Give the list to ICE:
+
+   ```powershell
+   .\ice.exe scan C:\Users\me\Downloads --hashes full_sha256.txt
    ```
 
 The list only contains hashes, so it's safe to have on your PC. The samples on the same website are real malware, so don't download those.
