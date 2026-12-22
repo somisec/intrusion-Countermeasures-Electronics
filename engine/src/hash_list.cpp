@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/hash_list.h"
 
-#include <cstring>
+#include <algorithm>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -22,39 +22,26 @@ std::string_view trim(std::string_view text)
     return text.substr(first, last - first + 1);
 }
 
-} // namespace
-
-HashList::HashList(std::string name) : name_(std::move(name)) {}
-
-void HashList::add(const Sha256Digest& hash)
+std::vector<Sha256Digest> read_hashes(std::istream& input, const std::string& name)
 {
-    hashes_.insert(hash);
-}
+    // The hash of a file with nothing in it. Such a file can't do harm, but its
+    // hash sometimes ends up on a list, and then every empty file is reported.
+    const Sha256Digest empty_file =
+        parse_sha256("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855").value();
 
-bool HashList::contains(const Sha256Digest& hash) const
-{
-    return hashes_.contains(hash);
-}
-
-std::size_t HashList::FirstBytes::operator()(const Sha256Digest& hash) const noexcept
-{
-    std::size_t number = 0;
-    std::memcpy(&number, hash.data(), sizeof(number));
-    return number;
-}
-
-HashList read_hash_list(std::istream& input, std::string name)
-{
-    HashList list(std::move(name));
-
+    std::vector<Sha256Digest> hashes;
     std::string line;
     for (std::size_t line_number = 1; std::getline(input, line); ++line_number) {
         std::string_view text = line;
 
-        // Text files can start with an invisible mark that tells their encoding.
+        // A file can start with an invisible mark that tells what kind it is.
         if (line_number == 1) {
+            if (text.starts_with("PK\x03\x04")) {
+                throw std::runtime_error(name +
+                                         " is a zip file. Unpack it and use the text file inside");
+            }
             if (text.starts_with("\xFF\xFE") || text.starts_with("\xFE\xFF")) {
-                throw std::runtime_error(list.name() +
+                throw std::runtime_error(name +
                                          " is saved as UTF-16. Save it as UTF-8 and try again");
             }
             if (text.starts_with("\xEF\xBB\xBF")) {
@@ -69,34 +56,73 @@ HashList read_hash_list(std::istream& input, std::string name)
 
         const auto hash = parse_sha256(text);
         if (!hash) {
-            throw std::runtime_error(list.name() + ", line " + std::to_string(line_number) +
+            // Unpacking half a zip file can fill the missing part with zeros.
+            if (text.find('\0') != std::string_view::npos) {
+                throw std::runtime_error(name + " isn't complete. Download and unpack it again");
+            }
+            throw std::runtime_error(name + ", line " + std::to_string(line_number) +
                                      ": this is not a SHA-256 hash");
         }
-        list.add(*hash);
+        if (*hash != empty_file) {
+            hashes.push_back(*hash);
+        }
     }
 
     if (input.bad()) {
-        throw std::runtime_error("can't read all of " + list.name());
+        throw std::runtime_error("can't read all of " + name);
     }
-    return list;
+    return hashes;
+}
+
+} // namespace
+
+HashList::HashList(std::string name, std::vector<Sha256Digest> hashes)
+    : name_(std::move(name)), hashes_(std::move(hashes))
+{
+    std::ranges::sort(hashes_);
+    const auto copies = std::ranges::unique(hashes_);
+    hashes_.erase(copies.begin(), copies.end());
+    hashes_.shrink_to_fit(); // a growing vector keeps room for more
+}
+
+bool HashList::contains(const Sha256Digest& hash) const
+{
+    return std::ranges::binary_search(hashes_, hash);
+}
+
+HashList read_hash_list(std::istream& input, std::string name)
+{
+    std::vector<Sha256Digest> hashes = read_hashes(input, name);
+    if (hashes.empty()) {
+        throw std::runtime_error(name + " has no hashes in it");
+    }
+    return {std::move(name), std::move(hashes)};
+}
+
+HashList read_trusted_list(std::istream& input, std::string name)
+{
+    std::vector<Sha256Digest> hashes = read_hashes(input, name);
+    return {std::move(name), std::move(hashes)};
 }
 
 HashList eicar_test_list()
 {
-    HashList list("EICAR test file (harmless)");
-    list.add(
-        parse_sha256("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f").value());
-    return list;
+    return {
+        "EICAR test file (harmless)",
+        {parse_sha256("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f").value()}};
 }
 
-ScanResult check_hash(const Sha256Digest& hash, std::span<const HashList> lists)
+ScanResult check_hash(const Sha256Digest& hash, const KnownFiles& known)
 {
     ScanResult result;
     result.set_sha256(hash);
-    for (const HashList& list : lists) {
+    for (const HashList& list : known.malware) {
         if (list.contains(hash)) {
             result.add({Verdict::malicious, "hash list", "found on the list: " + list.name()});
         }
+    }
+    if (result.verdict() != Verdict::clean && known.trusted.contains(hash)) {
+        result.dismiss("you trust this file");
     }
     return result;
 }

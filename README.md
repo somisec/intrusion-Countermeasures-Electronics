@@ -2,7 +2,13 @@
 
 A free, open-source antivirus for Windows 11, written in C++. The name comes from cyberpunk fiction such as Neuromancer and Cyberpunk 2077, where ICE guards computers against intruders.
 
-**Status: early stage 1.** ICE can scan a folder, recognise known malware by its hash and move it to quarantine. It can't scan in real time yet, and it doesn't come with a malware list. Keep Microsoft Defender turned on.
+**Status: version 0.1.** ICE can scan a folder, recognise known malware by its hash and move it to quarantine. It can't scan in real time yet, and it doesn't come with a malware list. Keep Microsoft Defender turned on.
+
+## Get it
+
+Download the zip file from the newest [release](https://github.com/somisec/intrusion-Countermeasures-Electronics/releases) and unpack it. ICE is a single file, `ice.exe`, and doesn't need an installer.
+
+It isn't signed yet, so your browser or Windows may warn you about it. With Smart App Control turned on, Windows blocks it.
 
 ## Use it
 
@@ -40,7 +46,41 @@ Set-Content C:\ice-test\fake-virus.txt "pretend this is a virus"
 
 A list is a text file with one SHA-256 per line. Lines that start with `#` are skipped. Without a list, ICE only knows the harmless EICAR test file.
 
-[MalwareBazaar](https://bazaar.abuse.ch/) offers hashes of real malware to people with a free account. Don't add its data to this repository, because its [terms](https://abuse.ch/terms-of-use/) don't allow copies without permission.
+[MalwareBazaar](https://bazaar.abuse.ch/export/) has a free list with about a million hashes of real malware:
+
+1. Sign in at [auth.abuse.ch](https://auth.abuse.ch/) and create an Auth-Key. It works like a password, so don't share it.
+2. Download the list and unpack it. `curl` and `tar` come with Windows. Put your own key in the address:
+
+   ```powershell
+   curl.exe -fLo sha256_full.txt.zip https://mb-api.abuse.ch/v2/files/exports/YOUR-KEY/sha256_full.txt.zip
+   tar -xf sha256_full.txt.zip
+   ```
+
+   If one of them shows an error, the list isn't complete. Check your key and try again, but not too often: every account can download the full list [about four times a day](https://abusech-docs.spamhaus.com/changelog), and broken downloads count too. Error 429 means you have to wait until midnight UTC.
+
+3. Give the list to ICE:
+
+   ```powershell
+   .\ice.exe scan C:\Users\me\Downloads --hashes full_sha256.txt
+   ```
+
+The list only contains hashes, so it's safe to have on your PC. The samples on the same website are real malware, so don't download those.
+
+Don't add the list to this repository, because its [terms](https://abuse.ch/terms-of-use/) don't allow copies without permission.
+
+### When a list is wrong
+
+Attackers also use harmless programs, so those end up on lists too. ICE recognises the files of Windows itself by Microsoft's signature and ignores them. If it reports another file that you know, check it before you trust it:
+
+1. Does it have a valid signature? `Get-AuthenticodeSignature <file>` tells you in PowerShell. Many harmless programs have none, so that alone says little.
+2. What do others say? Print the hash with `.\ice.exe hash <file>` and look it up on MalwareBazaar or VirusTotal. The file itself stays on your PC.
+3. If you are sure that it's harmless, tell ICE:
+
+   ```powershell
+   .\ice.exe trust "C:\Program Files\Git\mingw64\bin\xz.exe"
+   ```
+
+ICE trusts exactly these contents. If the file changes, ICE checks it again. Add `--show-ignored` to a scan to see every file that ICE left out, and why.
 
 ### Exit codes
 
@@ -83,9 +123,11 @@ If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a
 | `platform` | Everything that talks to Windows |
 | `apps/cli` | `ice`, the command-line tool |
 | `tests` | Automated tests |
-| `docs` | [Threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
+| `docs` | [How stage 1 works](docs/stage-1.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
 
 GitHub Actions builds and tests every push. Each run keeps the finished `ice.exe` under **Artifacts**.
+
+To make a release, set the new version in `CMakeLists.txt` and `vcpkg.json`, write its text in `docs/releases`, and start the **release** workflow under **Actions**. It makes a draft that you check and publish by hand.
 
 ## Licence
 

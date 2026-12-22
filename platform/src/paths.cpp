@@ -5,9 +5,13 @@
 #include "ice/platform/windows_error.h"
 
 #include <windows.h>
+// This one only works after windows.h.
+#include <shlobj.h>
 
 #include <algorithm>
 #include <format>
+#include <memory>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -65,6 +69,18 @@ std::string to_display(const std::filesystem::path& path)
 
     std::replace_if(text.begin(), text.end(), is_invisible, static_cast<wchar_t>(0xFFFD));
     return to_utf8(text);
+}
+
+std::filesystem::path user_data_folder()
+{
+    PWSTR text = nullptr;
+    const HRESULT result =
+        SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &text);
+    const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owner(text, &CoTaskMemFree);
+    if (FAILED(result)) {
+        throw std::runtime_error("Windows can't tell where your app data folder is");
+    }
+    return std::filesystem::path(text) / L"ICE";
 }
 
 } // namespace ice::platform

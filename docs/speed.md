@@ -12,6 +12,8 @@
 | 4 | 0.6 s |
 | 16 | 0.4 s |
 
+The whole disk of the same PC, with 547,046 files (258.2 GB), took 408 seconds. That is 633 MB per second, with a list of 1.2 million hashes and Microsoft Defender running at the same time.
+
 ## On GitHub's Windows machines with 2 logical processors
 
 The same folder there has 5,058 files (1.2 GB).
@@ -26,6 +28,10 @@ The same folder there has 5,058 files (1.2 GB).
 More threads than the processor can run don't help. That's why ICE uses one for each logical processor.
 
 The times from disk say little. Every row ran on another machine, and GitHub's disks differ more than the threads do.
+
+## With a full malware list
+
+GitHub's machines need about a second to load a list with a million hashes. It takes 32 MB of memory. After that, looking up a hash costs less than a millionth of a second, so a long list doesn't slow the scan down.
 
 ## Measure it on your own PC
 

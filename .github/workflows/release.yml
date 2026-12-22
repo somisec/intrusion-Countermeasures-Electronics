@@ -1,0 +1,96 @@
+# Makes a release. Start it by hand: Actions > release > Run workflow.
+# It ends with a draft under Releases. Nothing is public until you publish it.
+name: release
+
+on:
+  workflow_dispatch:
+  # A pull request that changes this file gets a practice run without the draft.
+  pull_request:
+    paths: [.github/workflows/release.yml]
+
+# The build may read the code and nothing else.
+permissions:
+  contents: read
+
+# See build.yml for the long codes after "uses:".
+jobs:
+  pack:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      VCPKG_ROOT: C:\vcpkg
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure
+        run: cmake --preset windows
+
+      - name: Build
+        run: cmake --build --preset windows-release
+
+      - name: Test
+        run: ctest --preset windows-release
+
+      - name: Pack
+        id: pack
+        run: |
+          $ice = 'build/windows/apps/cli/Release/ice.exe'
+          $version = (& $ice --version).Split(' ')[1]
+          if (-not (Test-Path "docs/releases/$version.md")) {
+            throw "Write docs/releases/$version.md first. It becomes the text of the release"
+          }
+          $folder = "ice-$version-windows-x64"
+          New-Item -ItemType Directory $folder | Out-Null
+          Copy-Item $ice, README.md, LICENSE $folder
+          Compress-Archive $folder "$folder.zip"
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      # Unpack it again and use it, like somebody who just downloaded it.
+      - name: Try the packed program
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          Expand-Archive ice-*.zip try
+          $ice = (Get-ChildItem try -Recurse -Filter ice.exe).FullName
+          & $ice --version
+          & $ice scan try
+          if ($LASTEXITCODE -ne 0) { throw "Expected exit code 0, but got $LASTEXITCODE" }
+          Get-FileHash ice-*.zip, $ice | Format-List
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ice-*.zip
+          if-no-files-found: error
+
+  # Only this job may write to the repository, and it doesn't run any code from
+  # the project. So a bad test or library can't change the repository.
+  draft:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.pack.outputs.version }}
+        run: >-
+          gh release create "v$VERSION" ice-*.zip
+          --draft
+          --target "$GITHUB_SHA"
+          --title "ICE $VERSION"
+          --notes-file "docs/releases/$VERSION.md"

@@ -36,7 +36,7 @@ private:
 
 } // namespace
 
-void scan_files(FileWalker& files, std::span<const HashList> lists, unsigned thread_count,
+void scan_files(FileWalker& files, const KnownFiles& known, unsigned thread_count,
                 const OnResult& on_result)
 {
     BoundedQueue<FoundFile> waiting(queue_size);
@@ -48,7 +48,7 @@ void scan_files(FileWalker& files, std::span<const HashList> lists, unsigned thr
         try {
             FileHasher hasher;
             while (const std::optional<FoundFile> file = waiting.pop()) {
-                const ScanResult result = scan_file(hasher, file->path, lists);
+                const ScanResult result = scan_file(hasher, file->path, known);
                 const std::scoped_lock lock(one_at_a_time);
                 on_result(*file, result);
             }
