@@ -85,6 +85,28 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Expected exit code 0, but got $LASTEXITCODE" }
           exit 0
 
+      # Malware could plant a DLL in the Downloads folder and wait until somebody
+      # starts ICE there. These fakes aren't real DLLs, so a program that looks at
+      # them can't start. The tests don't have ICE's protection, and that shows
+      # that the fakes work.
+      - name: Don't load planted DLLs
+        run: |
+          $folder = "$env:RUNNER_TEMP\planted"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          Copy-Item build/windows/apps/cli/Release/ice.exe, build/windows/tests/Release/platform_tests.exe $folder
+          foreach ($name in 'bcrypt', 'crypt32', 'wintrust') {
+            Set-Content "$folder\$name.dll" 'not a real DLL'
+          }
+          function Test-Start($program, $option) {
+            $process = Start-Process "$folder\$program" $option -PassThru -WindowStyle Hidden
+            $null = $process.Handle # without this, PowerShell forgets the exit code
+            if (-not $process.WaitForExit(20000)) { $process.Kill(); return $false }
+            "$program ended with exit code $($process.ExitCode)" | Out-Host
+            return $process.ExitCode -eq 0
+          }
+          if (Test-Start platform_tests.exe --gtest_list_tests) { throw "The fakes don't work" }
+          if (-not (Test-Start ice.exe --version)) { throw "ICE looked at a planted DLL" }
+
       # The full list of MalwareBazaar has about a million hashes. This one is made
       # up, because the real one may not be copied.
       - name: Use a list with a million hashes

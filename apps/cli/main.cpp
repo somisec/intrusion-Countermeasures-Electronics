@@ -118,6 +118,10 @@ ExitCode run(std::span<wchar_t*> args)
 // wmain is Windows' version of main that also accepts non-English file names.
 int wmain(int argc, wchar_t** argv)
 {
+    // From here on, Windows only loads DLLs from its own folder. A linker flag in
+    // CMakeLists.txt does the same for the DLLs that ICE needs to start.
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+
     const Utf8Console console;
     try {
         return static_cast<int>(run(std::span(argv, static_cast<std::size_t>(argc))));
