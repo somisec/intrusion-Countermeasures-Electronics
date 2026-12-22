@@ -30,6 +30,14 @@ else()
     )
 endif()
 
+# A fuzzer throws random data at a parser. It watches which parts of the code the
+# data reaches, and that needs an extra setting for all of them.
+option(ICE_FUZZ "Build the fuzzers. The preset linux-fuzz turns this on" OFF)
+if(ICE_FUZZ)
+    add_compile_options(-fsanitize=fuzzer-no-link)
+    add_subdirectory(fuzz)
+endif()
+
 enable_testing()
 
 add_subdirectory(engine)
