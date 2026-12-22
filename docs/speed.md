@@ -33,6 +33,14 @@ The times from disk say little. Every row ran on another machine, and GitHub's d
 
 GitHub's machines need about a second to load a list with a million hashes. It takes 32 MB of memory. After that, looking up a hash costs less than a millionth of a second, so a long list doesn't slow the scan down.
 
+## With rules
+
+Rules cost little, because ICE reads a file only once for its hash and the rules. On the PC above, the first rules made a scan of the whole disk about 10 seconds longer, and the disk had grown in the meantime too.
+
+Since then, YARA-X runs the rules instead of ICE's own engine. On one core of a Linux machine, both get through about 1,400 MB of programs per second. Rules also skip files over 64 MB now. On a disk with games, films or virtual machines, those are a large part of all the bytes.
+
+YARA-X needs a whole file in memory. That is up to 64 MB for every thread, but only while it checks such a large file.
+
 ## Measure it on your own PC
 
 The first scan brings the files into memory. Compare the second and the third:
@@ -42,3 +50,5 @@ The first scan brings the files into memory. Compare the second and the third:
 .\ice.exe scan C:\Windows\SysWOW64 --threads 1
 .\ice.exe scan C:\Windows\SysWOW64
 ```
+
+Add `--engine ice` to use ICE's own engine, or `--no-builtin-rules` to scan without rules.
