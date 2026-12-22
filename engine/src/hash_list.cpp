@@ -92,6 +92,7 @@ HashList eicar_test_list()
 ScanResult check_hash(const Sha256Digest& hash, std::span<const HashList> lists)
 {
     ScanResult result;
+    result.set_sha256(hash);
     for (const HashList& list : lists) {
         if (list.contains(hash)) {
             result.add({Verdict::malicious, "hash list", "found on the list: " + list.name()});

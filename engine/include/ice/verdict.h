@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "ice/sha256.h"
+
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,9 +34,16 @@ public:
     [[nodiscard]] Verdict verdict() const noexcept { return verdict_; }
     [[nodiscard]] const std::vector<Reason>& reasons() const noexcept { return reasons_; }
 
+    // The exact contents this result is about, or nothing if the file couldn't
+    // be read. A file can change after a scan, and then the result says nothing
+    // about it anymore.
+    void set_sha256(const Sha256Digest& sha256) { sha256_ = sha256; }
+    [[nodiscard]] const std::optional<Sha256Digest>& sha256() const noexcept { return sha256_; }
+
 private:
     Verdict verdict_ = Verdict::clean;
     std::vector<Reason> reasons_;
+    std::optional<Sha256Digest> sha256_;
 };
 
 } // namespace ice

@@ -1,6 +1,8 @@
 add_executable(ice
     cli.h
     main.cpp
+    quarantine_command.cpp
+    quarantine_command.h
     scan_command.cpp
     scan_command.h
 )

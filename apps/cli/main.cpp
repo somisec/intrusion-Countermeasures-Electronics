@@ -2,6 +2,7 @@
 // ice, the command-line scanner.
 
 #include "cli.h"
+#include "quarantine_command.h"
 #include "scan_command.h"
 
 #include "ice/platform/file_hash.h"
@@ -24,16 +25,19 @@ namespace {
 
 constexpr std::string_view usage =
     "Usage:\n"
-    "  ice scan <folder>   Look for known malware in a folder and everything in it\n"
-    "  ice hash <file>     Print the SHA-256 of a file\n"
-    "  ice --version       Print the version\n"
-    "  ice --help          Show this text\n"
+    "  ice scan <folder>                 Look for known malware in a folder\n"
+    "  ice quarantine                    Show the files in quarantine\n"
+    "  ice quarantine restore <number>   Put one of them back\n"
+    "  ice hash <file>                   Print the SHA-256 of a file\n"
+    "  ice --version                     Print the version\n"
+    "  ice --help                        Show this text\n"
     "\n"
     "Options for scan:\n"
-    "  --hashes <file>     A list of known malware, with one SHA-256 per line\n"
-    "  --threads <number>  How many files to check at once. Normally one per\n"
-    "                      processor core. 1 can be faster on an old hard disk\n"
-    "  --show-errors       Show which files couldn't be read, and why";
+    "  --hashes <file>      A list of known malware, with one SHA-256 per line\n"
+    "  --quarantine         Ask to move what the scan finds to quarantine\n"
+    "  --threads <number>   How many files to check at once. Normally as many as your\n"
+    "                       processor can handle. 1 can be faster on an old hard disk\n"
+    "  --show-errors        Show which files couldn't be read, and why";
 
 // Switches the console to UTF-8, so letters like å, ä and ö show up correctly,
 // and puts the old setting back at the end.
@@ -84,6 +88,9 @@ ExitCode run(std::span<wchar_t*> args)
 
     if (command == L"scan") {
         return scan_command(rest);
+    }
+    if (command == L"quarantine") {
+        return quarantine_command(rest);
     }
     if (command == L"hash") {
         return hash_command(rest);
