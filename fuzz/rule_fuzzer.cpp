@@ -23,11 +23,11 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         const ice::RuleSet rules(ice::parse_rules(text, "fuzz.yar"));
 
         const std::unique_ptr<ice::RuleScan> scan = rules.new_scan();
-        scan->start();
+        scan->start(size);
         scan->add(bytes);
         const std::vector<ice::RuleInfo> in_one_piece = scan->finish();
 
-        scan->start();
+        scan->start(size);
         for (std::size_t i = 0; i < size; i += 3) {
             scan->add(bytes.subspan(i, size - i < 3 ? size - i : 3));
         }

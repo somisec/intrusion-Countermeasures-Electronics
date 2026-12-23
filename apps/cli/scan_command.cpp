@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "scan_command.h"
 
+#include "finding.h"
+#include "knowledge_options.h"
 #include "quarantine_command.h"
-#include "trust_command.h"
+#include "wording.h"
 
-#include "ice/builtin_rules.h"
-#include "ice/hash_list.h"
 #include "ice/knowledge.h"
 #include "ice/platform/file_walk.h"
 #include "ice/platform/parallel_scan.h"
@@ -18,20 +18,13 @@
 
 #include <io.h>
 
-#include <algorithm>
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
-#include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -39,85 +32,46 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-constexpr std::uintmax_t largest_rule_file = 16 * 1024 * 1024;
-
 struct Options {
     std::filesystem::path target;
-    std::vector<std::filesystem::path> hash_files;
-    std::vector<std::filesystem::path> rule_files;
-    bool builtin_rules = true;
-    ice::Engine engine = ice::default_engine;
+    KnowledgeOptions knowledge;
     unsigned threads = ice::platform::default_thread_count();
     bool quarantine = false;
     bool show_errors = false;
     bool show_ignored = false;
 };
 
-// PowerShell likes to end a folder with \ and Windows reads \" as a quote that
-// belongs to the path. So "C:\My files\" reaches us as C:\My files"
-std::filesystem::path to_path(std::wstring_view argument)
+unsigned to_thread_count(std::wstring_view word)
 {
-    if (argument.ends_with(L'"')) {
-        argument.remove_suffix(1);
-    }
-    if (argument.find(L'"') != std::wstring_view::npos) {
-        throw WrongUsage("leave out the \\ at the end of the folder and try again");
-    }
-    return argument;
-}
-
-unsigned to_thread_count(std::wstring_view argument)
-{
-    const std::optional<unsigned> number = to_number(argument);
+    const std::optional<unsigned> number = to_number(word);
     if (!number || *number < 1 || *number > 256) {
         throw WrongUsage("--threads needs a number from 1 to 256");
     }
     return *number;
 }
 
-ice::Engine to_engine(std::wstring_view argument)
-{
-    if (argument == L"ice") {
-        return ice::Engine::ice;
-    }
-    if (argument == L"yara-x") {
-        return ice::Engine::yara_x;
-    }
-    throw WrongUsage("--engine needs a name: ice or yara-x");
-}
-
-Options read_options(std::span<wchar_t*> args)
+Options read_options(Arguments arguments)
 {
     Options options;
-    for (std::size_t i = 0; i < args.size(); ++i) {
-        const std::wstring_view argument = args[i];
+    while (!arguments.empty()) {
+        const std::wstring_view word = arguments.next();
 
-        if (argument == L"--hashes" || argument == L"--rules") {
-            ++i; // the next argument is the file
-            if (i == args.size()) {
-                throw WrongUsage(std::format("{} needs a file", ice::platform::to_utf8(argument)));
-            }
-            (argument == L"--hashes" ? options.hash_files : options.rule_files)
-                .push_back(to_path(args[i]));
-        } else if (argument == L"--no-builtin-rules") {
-            options.builtin_rules = false;
-        } else if (argument == L"--engine") {
-            ++i; // the next argument is its name
-            options.engine = to_engine(i < args.size() ? args[i] : L"");
-        } else if (argument == L"--threads") {
-            ++i; // the next argument is the number
-            options.threads = to_thread_count(i < args.size() ? args[i] : L"");
-        } else if (argument == L"--quarantine") {
+        if (read_knowledge_option(word, arguments, options.knowledge)) {
+            continue;
+        }
+        if (word == L"--threads") {
+            options.threads =
+                to_thread_count(arguments.value("--threads needs a number from 1 to 256"));
+        } else if (word == L"--quarantine") {
             options.quarantine = true;
-        } else if (argument == L"--show-errors") {
+        } else if (word == L"--show-errors") {
             options.show_errors = true;
-        } else if (argument == L"--show-ignored") {
+        } else if (word == L"--show-ignored") {
             options.show_ignored = true;
-        } else if (argument.starts_with(L"--")) {
-            throw WrongUsage(
-                std::format("there is no option {}", ice::platform::to_utf8(argument)));
+        } else if (word.starts_with(L"--")) {
+            throw WrongUsage(std::format("there is no option {}", ice::platform::to_utf8(word)));
         } else if (options.target.empty()) {
-            options.target = to_path(argument);
+            options.target = to_path(word);
         } else {
             throw WrongUsage("scan takes one folder or file. Put quotes around a path with spaces");
         }
@@ -127,62 +81,6 @@ Options read_options(std::span<wchar_t*> args)
         throw WrongUsage("scan needs a folder or a file");
     }
     return options;
-}
-
-std::vector<ice::HashList> load_hash_lists(const std::vector<std::filesystem::path>& files)
-{
-    std::vector<ice::HashList> lists;
-    lists.push_back(ice::eicar_test_list());
-
-    for (const std::filesystem::path& file : files) {
-        std::ifstream input(file, std::ios::binary);
-        if (!input) {
-            throw std::runtime_error(
-                std::format("can't open the hash list {}", ice::platform::to_display(file)));
-        }
-        const ice::HashList& list = lists.emplace_back(
-            ice::read_hash_list(input, ice::platform::to_display(file.filename())));
-        print_line(stdout, std::format("Loaded {} from {}.", count(list.size(), "hash", "hashes"),
-                                       list.name()));
-    }
-    return lists;
-}
-
-std::unique_ptr<const ice::RuleEngine> load_rules(const Options& options)
-{
-    std::vector<ice::RuleFile> files;
-    if (options.builtin_rules) {
-        files = ice::builtin_rules(options.engine);
-        if (ice::has_yara_x && options.engine == ice::Engine::ice) {
-            print_line(stdout, "ICE's own engine leaves out the built-in rules that need YARA-X.");
-        }
-    }
-    const std::size_t builtin = files.size();
-    for (const std::filesystem::path& path : options.rule_files) {
-        // Reading a huge file by mistake would fill the memory.
-        std::error_code error;
-        const std::uintmax_t size = std::filesystem::file_size(path, error);
-        std::ifstream file(path, std::ios::binary);
-        if (error || !file) {
-            throw std::runtime_error(
-                std::format("can't open the rules in {}", ice::platform::to_display(path)));
-        }
-        if (size > largest_rule_file) {
-            throw std::runtime_error(std::format("{} is too large for a file with rules",
-                                                 ice::platform::to_display(path)));
-        }
-        files.push_back({ice::platform::to_display(path.filename()),
-                         {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()}});
-    }
-
-    std::unique_ptr<const ice::RuleEngine> engine = ice::load_rules(files, options.engine);
-    for (std::size_t i = builtin; i < files.size(); ++i) {
-        const auto rules = std::ranges::count(engine->rules(), i, &ice::RuleInfo::file);
-        print_line(stdout, std::format("Loaded {} from {}.",
-                                       count(static_cast<std::uint64_t>(rules), "rule", "rules"),
-                                       files[i].name));
-    }
-    return engine;
 }
 
 // Shows how far the scan is, on one line that keeps changing. It stays quiet
@@ -235,19 +133,6 @@ std::string size_text(std::uint64_t bytes)
 void print_error(std::string_view message)
 {
     print_line(stdout, std::format("error: {}", message));
-}
-
-void print_finding(const ice::platform::FoundFile& file, const ice::ScanResult& result)
-{
-    const bool ignored = !result.dismissed_because().empty();
-    print_line(stdout, std::format("{}: {}", ignored ? "ignored" : ice::to_string(result.verdict()),
-                                   ice::platform::to_display(file.path)));
-    for (const ice::Reason& reason : result.reasons()) {
-        print_line(stdout, std::format("    {}: {}", reason.source, reason.detail));
-    }
-    if (ignored) {
-        print_line(stdout, std::format("    but {}", result.dismissed_because()));
-    }
 }
 
 // Everything the summary at the end needs to know.
@@ -326,15 +211,12 @@ void print_summary(const Totals& totals, const Options& options)
 
 } // namespace
 
-ExitCode scan_command(std::span<wchar_t*> args)
+ExitCode scan_command(Arguments arguments)
 {
-    const Options options = read_options(args);
-    const ice::Knowledge knowledge{load_hash_lists(options.hash_files), trusted_files().read(),
-                                   load_rules(options)};
-    if (options.hash_files.empty()) {
-        print_line(stdout, "ICE finds much more with a list of known malware. Add one with "
-                           "--hashes.");
-    }
+    const Options options = read_options(std::move(arguments));
+    ice::Knowledge knowledge = load_knowledge(
+        options.knowledge, [](const std::string& message) { print_line(stdout, message); });
+    knowledge.trusted = trusted_files().read();
 
     // The scan can use every processor core. This lets other programs go first,
     // so the PC stays pleasant to use in the meantime.
@@ -365,17 +247,15 @@ ExitCode scan_command(std::span<wchar_t*> args)
                 const bool malicious = result.verdict() == ice::Verdict::malicious;
                 ++(malicious ? totals.malicious : totals.suspicious);
                 progress.clear();
-                print_finding(file, result);
-                if (options.quarantine && malicious && result.sha256()) {
-                    const auto reason = std::ranges::find(result.reasons(), result.verdict(),
-                                                          &ice::Reason::verdict);
-                    findings.push_back({file.path, *result.sha256(), reason->detail});
+                print_line(stdout, describe(file.path, result));
+                if (options.quarantine && malicious) {
+                    findings.push_back(to_finding(file.path, result));
                 }
             } else if (!result.dismissed_because().empty()) {
                 ++totals.ignored;
                 if (options.show_ignored) {
                     progress.clear();
-                    print_finding(file, result);
+                    print_line(stdout, describe(file.path, result));
                 }
             }
         }

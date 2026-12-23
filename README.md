@@ -2,11 +2,11 @@
 
 A free, open-source antivirus for Windows 11, written in C++. The name comes from cyberpunk fiction such as Neuromancer and Cyberpunk 2077, where ICE guards computers against intruders.
 
-**Status: version 0.1 is out, and stage 2 is on its way.** ICE can scan a folder, recognise known malware by its hash, find suspicious code with rules and move malware to quarantine. It can't scan in real time yet, and it doesn't come with a list of known malware. Keep Microsoft Defender turned on.
+**Status: version 0.1 is out, and stage 2 is on its way.** ICE can scan a folder, recognise known malware by its hash, find suspicious code with rules, move malware to quarantine and check new files in the background. It can't stop a file from being opened yet, and it doesn't come with a list of known malware. Keep Microsoft Defender turned on.
 
 ## Get it
 
-Download the zip file from the newest [release](https://github.com/somisec/intrusion-Countermeasures-Electronics/releases) and unpack it. ICE is a single file, `ice.exe`, and doesn't need an installer.
+Download the zip file from the newest [release](https://github.com/somisec/intrusion-Countermeasures-Electronics/releases) and unpack it. ICE doesn't need an installer. You use `ice.exe`, and it starts `ice-watch.exe` when it should work in the background.
 
 It isn't signed yet, so your browser or Windows may warn you about it. With Smart App Control turned on, Windows blocks it.
 
@@ -18,6 +18,25 @@ It isn't signed yet, so your browser or Windows may warn you about it. With Smar
 ```
 
 Scanning only reads files. It never changes, moves or deletes anything, unless you add `--quarantine` and answer the question with yes. It uses the whole processor, but lets other programs go first. See [docs/speed.md](docs/speed.md) for how fast it is.
+
+### In the background
+
+```powershell
+.\ice.exe start
+.\ice.exe stop
+```
+
+The first command lets ICE check every new or changed file in your own folder, such as `C:\Users\me`, from now on. It also starts when you sign in to Windows. The second command ends all of that.
+
+While it runs, there is an ice cube next to the clock, maybe behind the little arrow. When ICE finds something, you get a message, and the ice cube gets a dot: red for malware, yellow for something suspicious. Click on it to see the files. ICE asks before it moves malware to quarantine.
+
+`start` takes the same options as a scan, and other folders if you want. This uses a [list of known malware](#lists-of-known-malware) and also watches a second drive:
+
+```powershell
+.\ice.exe start C:\Users\me D:\ --hashes full_sha256.txt
+```
+
+ICE checks a file about a second after its last change. So it can't stop somebody who opens the file right away, and it doesn't look at files that were there before. A scan does that. [docs/background.md](docs/background.md) explains how it works, how little memory it needs and what it misses.
 
 ### Quarantine
 
@@ -40,6 +59,13 @@ mkdir C:\ice-test
 Set-Content C:\ice-test\fake-virus.txt "pretend this is a virus"
 .\ice.exe hash C:\ice-test\fake-virus.txt | Set-Content C:\ice-test\my-list.txt
 .\ice.exe scan C:\ice-test --hashes C:\ice-test\my-list.txt
+```
+
+And this shows it in the background. A few seconds after the copy, there should be a message:
+
+```powershell
+.\ice.exe start --hashes C:\ice-test\my-list.txt
+Copy-Item C:\ice-test\fake-virus.txt $HOME\Downloads
 ```
 
 ### Rules
@@ -148,13 +174,15 @@ If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a
 | `engine` | The scan engine. It has no Windows code, so it also builds on Linux |
 | `platform` | Everything that talks to Windows |
 | `apps/cli` | `ice`, the command-line tool |
+| `apps/watch` | `ice-watch`, the program in the background |
+| `apps/common` | What both programs share |
 | `rules` | The [rules](rules/README.md) that come with ICE |
 | `tests` | Automated tests |
 | `fuzz` | Throws random data at the parsers, to find crashes |
 | `third_party` | [YARA-X](https://virustotal.github.io/yara-x/), which runs the rules |
-| `docs` | [How stage 1 works](docs/stage-1.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
+| `docs` | [How stage 1 works](docs/stage-1.md), [in the background](docs/background.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
 
-GitHub Actions builds and tests every push. Each run keeps the finished `ice.exe` under **Artifacts**.
+GitHub Actions builds and tests every push. Each run keeps the finished programs under **Artifacts**.
 
 To make a release, set the new version in `CMakeLists.txt` and `vcpkg.json`, write its text in `docs/releases`, and start the **release** workflow under **Actions**. It makes a draft that you check and publish by hand.
 
@@ -162,4 +190,4 @@ To make a release, set the new version in `CMakeLists.txt` and `vcpkg.json`, wri
 
 GNU General Public License, version 3 or later. See [LICENSE](LICENSE).
 
-`ice.exe` also contains YARA-X and the Rust libraries it needs. Their licences are in `third-party-licences.txt`, next to the program.
+Both programs also contain YARA-X and the Rust libraries it needs. Their licences are in `third-party-licences.txt`, next to them.

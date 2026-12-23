@@ -9,8 +9,10 @@ set(time_to_list_tests DISCOVERY_TIMEOUT 60)
 add_executable(engine_tests
     bounded_queue_test.cpp
     builtin_rules_test.cpp
+    changed_files_test.cpp
     hash_list_test.cpp
     knowledge_test.cpp
+    memory_budget_test.cpp
     pattern_search_test.cpp
     quarantine_record_test.cpp
     rule_test.cpp
@@ -19,7 +21,7 @@ add_executable(engine_tests
 )
 target_link_libraries(engine_tests PRIVATE
     ice_engine ice_rules ice_flags GTest::gtest_main Threads::Threads)
-target_compile_definitions(engine_tests PRIVATE ICE_RULES_FOLDER="${CMAKE_SOURCE_DIR}/rules")
+target_compile_definitions(engine_tests PRIVATE ICE_SOURCE_FOLDER="${CMAKE_SOURCE_DIR}")
 if(ICE_YARA_X)
     target_sources(engine_tests PRIVATE engine_comparison_test.cpp yara_x_rules_test.cpp)
 endif()
@@ -30,6 +32,7 @@ if(WIN32)
         file_hash_test.cpp
         file_scan_test.cpp
         file_walk_test.cpp
+        live_scan_test.cpp
         parallel_scan_test.cpp
         paths_test.cpp
         quarantine_test.cpp
@@ -40,6 +43,14 @@ if(WIN32)
     )
     target_link_libraries(platform_tests PRIVATE ice_platform ice_flags GTest::gtest_main)
     gtest_discover_tests(platform_tests ${time_to_list_tests})
+
+    add_executable(app_tests
+        finding_filter_test.cpp
+        options_test.cpp
+        temp_folder.h
+    )
+    target_link_libraries(app_tests PRIVATE ice_app ice_flags GTest::gtest_main)
+    gtest_discover_tests(app_tests ${time_to_list_tests})
 
     # Run the real program and check what it prints.
     set(data "${CMAKE_CURRENT_SOURCE_DIR}/data")
@@ -94,6 +105,16 @@ if(WIN32)
     add_test(NAME ice.trust_refuses_a_folder COMMAND ice trust "${data}")
     set_tests_properties(ice.trust_refuses_a_folder PROPERTIES PASS_REGULAR_EXPRESSION
         "is a folder. ICE only trusts single files")
+
+    # These two stop before anything runs in the background. watch-in-background.ps1 tests
+    # the rest.
+    add_test(NAME ice.start_explains_an_option_that_does_not_exist COMMAND ice start --quarantine)
+    set_tests_properties(ice.start_explains_an_option_that_does_not_exist PROPERTIES
+        PASS_REGULAR_EXPRESSION "ice: there is no option --quarantine")
+
+    add_test(NAME ice.watch_explains_a_missing_folder COMMAND ice watch "${data}/no-such-folder")
+    set_tests_properties(ice.watch_explains_a_missing_folder PROPERTIES PASS_REGULAR_EXPRESSION
+        "ice: there is no folder .+no-such-folder")
 
     add_test(NAME ice.scan_uses_the_given_number_of_threads COMMAND ice scan "${data}" --threads 3)
     set_tests_properties(ice.scan_uses_the_given_number_of_threads PROPERTIES

@@ -58,8 +58,10 @@ public:
     RuleScan(const RuleScan&) = delete;
     RuleScan& operator=(const RuleScan&) = delete;
 
-    // Call this before every file. It forgets everything about the last one.
-    virtual void start() = 0;
+    // Call this before every file. It forgets everything about the last one. `size`
+    // is how large the file is, as far as anybody knows. If the engine needs memory
+    // for the file, this waits until there is enough.
+    virtual void start(std::uint64_t size) = 0;
 
     // Takes the next piece of the file. The pieces can have any size.
     virtual void add(std::span<const std::uint8_t> piece) = 0;

@@ -30,7 +30,8 @@ protected:
             write(name, i % 100 == 0 ? "bad" : "good");
         }
         knowledge_.malware.emplace_back(
-            "test list", std::vector{ice::platform::hash_file(in_folder(L"0/0.txt"))});
+            "test list",
+            std::vector{ice::start_of(ice::platform::hash_file(in_folder(L"0/0.txt")))});
     }
 
     // How often each file was reported, and with which verdict.

@@ -53,4 +53,11 @@ private:
     UniqueHandle handle_;
 };
 
+// Opens a file to read it. Other programs can still read, write, rename and delete it.
+// Only one thing has to wait until ICE closes it: putting another file in its place.
+[[nodiscard]] OpenFile open_for_reading(const std::filesystem::path& path);
+
+// Files are read in blocks of this size, so a huge file doesn't fill the memory.
+inline constexpr std::size_t size_of_block = 1024 * 1024;
+
 } // namespace ice::platform

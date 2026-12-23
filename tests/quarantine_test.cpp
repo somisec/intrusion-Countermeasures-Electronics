@@ -23,12 +23,6 @@ namespace {
 using ice::platform::hash_file;
 using ice::platform::Quarantine;
 
-// Wine, which runs these tests on Linux, does a few things differently.
-bool on_wine()
-{
-    return GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
-}
-
 bool is_there(const std::filesystem::path& path)
 {
     return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
@@ -118,14 +112,13 @@ TEST_F(QuarantineTest, KeepsTimesAndAttributes)
     quarantine_.restore(add(path));
 
     EXPECT_EQ(std::filesystem::last_write_time(path), old_time);
-    EXPECT_EQ(GetFileAttributesW(path.c_str()), old_attributes);
+    // A USB stick marks everything as new with the "archive" attribute.
+    EXPECT_EQ(GetFileAttributesW(path.c_str()) | FILE_ATTRIBUTE_ARCHIVE,
+              old_attributes | FILE_ATTRIBUTE_ARCHIVE);
 }
 
 TEST_F(QuarantineTest, TakesAReadOnlyFile)
 {
-    if (on_wine()) {
-        GTEST_SKIP() << "Wine can't delete read-only files this way";
-    }
     const std::filesystem::path path = write(L"locked.txt", "abc");
     SetFileAttributesW(path.c_str(), FILE_ATTRIBUTE_READONLY);
 
@@ -133,7 +126,7 @@ TEST_F(QuarantineTest, TakesAReadOnlyFile)
     EXPECT_FALSE(is_there(path));
 
     quarantine_.restore(number);
-    EXPECT_EQ(GetFileAttributesW(path.c_str()), static_cast<DWORD>(FILE_ATTRIBUTE_READONLY));
+    EXPECT_NE(GetFileAttributesW(path.c_str()) & FILE_ATTRIBUTE_READONLY, 0U);
     SetFileAttributesW(path.c_str(), FILE_ATTRIBUTE_NORMAL); // so the test can clean up
 }
 

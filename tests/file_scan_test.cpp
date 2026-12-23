@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/platform/file_scan.h"
 
+#include "ice/platform/file_hash.h"
+
 #include "temp_folder.h"
 
 #include <gtest/gtest.h>
@@ -23,7 +25,8 @@ protected:
     {
         // Pretend that a file with the text "abc" is malware.
         knowledge_.malware.emplace_back(
-            "test list", std::vector{ice::platform::hash_file(write(L"abc.txt", "abc"))});
+            "test list",
+            std::vector{ice::start_of(ice::platform::hash_file(write(L"abc.txt", "abc")))});
     }
 
     [[nodiscard]] ice::ScanResult scan(const std::filesystem::path& path) const
@@ -46,13 +49,14 @@ TEST_F(ScanFile, RecognisesMalwareUnderAnotherName)
 // Attackers use files from Windows too, so those end up on lists of malware.
 TEST_F(ScanFile, DismissesAGenuineWindowsFile)
 {
-    if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr) {
+    if (on_wine()) {
         GTEST_SKIP() << "only real Windows has signed system files";
     }
     std::array<wchar_t, MAX_PATH> system{};
     ASSERT_NE(GetSystemDirectoryW(system.data(), static_cast<UINT>(system.size())), 0U);
     const std::filesystem::path path = std::wstring(system.data()) + L"\\cryptext.dll";
-    knowledge_.malware.emplace_back("a wrong list", std::vector{ice::platform::hash_file(path)});
+    knowledge_.malware.emplace_back("a wrong list",
+                                    std::vector{ice::start_of(ice::platform::hash_file(path))});
 
     const ice::ScanResult result = scan(path);
 
@@ -73,6 +77,16 @@ TEST_F(ScanFile, DoesNotCallAnUnreadableFileClean)
 
     EXPECT_EQ(result.verdict(), Verdict::error);
     ASSERT_EQ(result.reasons().size(), 1U);
+}
+
+TEST_F(ScanFile, GivesUpOnAFileThatIsTooLarge)
+{
+    const std::filesystem::path path = write(L"ten.txt", "0123456789");
+
+    EXPECT_EQ(FileScanner(knowledge_).scan(path, 10).verdict(), Verdict::clean);
+    const ice::ScanResult result = FileScanner(knowledge_).scan(path, 9);
+    EXPECT_EQ(result.verdict(), Verdict::error);
+    EXPECT_FALSE(result.sha256().has_value());
 }
 
 // Both look at the same contents, because the file is only read once.
@@ -121,7 +135,7 @@ public:
 private:
     class Scan : public ice::RuleScan {
     public:
-        void start() override {}
+        void start(std::uint64_t) override {}
         void add(std::span<const std::uint8_t>) override {}
         [[nodiscard]] std::vector<ice::RuleInfo> finish() override
         {

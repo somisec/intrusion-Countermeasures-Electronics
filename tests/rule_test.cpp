@@ -21,7 +21,7 @@ using ice::Verdict;
 // The names of the rules that match a text.
 std::vector<std::string> matches(ice::RuleScan& scan, std::string_view text)
 {
-    scan.start();
+    scan.start(text.size());
     scan.add(std::vector<std::uint8_t>(text.begin(), text.end()));
     std::vector<std::string> names;
     for (const ice::RuleInfo& rule : scan.finish()) {
@@ -218,10 +218,11 @@ TEST_P(EveryEngine, SkipsHugeFiles)
     const auto rules =
         load({{"test.yar", "rule a { strings: $a = \"abc\" condition: $a and filesize > 2 }"}});
     const std::unique_ptr<ice::RuleScan> scan = rules->new_scan();
-    const auto finds_it_in_a_file_with = [&scan](std::uint64_t size) {
+    // A file can grow while ICE reads it, so the size at the start can be wrong.
+    const auto finds_it_in_a_file_with = [&scan](std::uint64_t size, std::uint64_t at_the_start) {
         const std::vector<std::uint8_t> text{'a', 'b', 'c'};
         const std::vector<std::uint8_t> blanks(1024 * 1024, ' ');
-        scan->start();
+        scan->start(at_the_start);
         scan->add(text);
         for (std::uint64_t left = size - text.size(); left > 0;) {
             const std::uint64_t count = std::min<std::uint64_t>(left, blanks.size());
@@ -231,9 +232,12 @@ TEST_P(EveryEngine, SkipsHugeFiles)
         return !scan->finish().empty();
     };
 
-    EXPECT_TRUE(finds_it_in_a_file_with(ice::largest_file_for_rules));
-    EXPECT_FALSE(finds_it_in_a_file_with(ice::largest_file_for_rules + 1));
-    EXPECT_TRUE(finds_it_in_a_file_with(3));
+    constexpr std::uint64_t limit = ice::largest_file_for_rules;
+    EXPECT_TRUE(finds_it_in_a_file_with(limit, limit));
+    EXPECT_TRUE(finds_it_in_a_file_with(limit, 3));
+    EXPECT_FALSE(finds_it_in_a_file_with(limit + 1, limit + 1));
+    EXPECT_FALSE(finds_it_in_a_file_with(limit + 1, 3));
+    EXPECT_TRUE(finds_it_in_a_file_with(3, 3));
 }
 
 TEST_P(EveryEngine, KnowsWhatTheRulesSayAboutThemselves)
@@ -251,7 +255,7 @@ TEST_P(EveryEngine, KnowsWhatTheRulesSayAboutThemselves)
     EXPECT_EQ(rules->rules(), expected);
 
     const std::unique_ptr<ice::RuleScan> scan = rules->new_scan();
-    scan->start();
+    scan->start(0);
     EXPECT_EQ(scan->finish(), expected);
 }
 

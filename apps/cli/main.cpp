@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ice, the command-line scanner.
 
+#include "arguments.h"
 #include "cli.h"
 #include "quarantine_command.h"
 #include "scan_command.h"
 #include "trust_command.h"
+#include "watch_command.h"
 
 #include "ice/platform/file_hash.h"
 #include "ice/platform/paths.h"
@@ -13,20 +15,23 @@
 
 #include <windows.h>
 
-#include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <format>
-#include <span>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace {
 
 constexpr std::string_view usage =
     "Usage:\n"
     "  ice scan <folder>                 Look for known malware in a folder\n"
+    "  ice start                         Check new and changed files in the background\n"
+    "  ice stop                          Stop that\n"
+    "  ice watch                         Do the same in this window, until you press Ctrl+C\n"
     "  ice quarantine                    Show the files in quarantine\n"
     "  ice quarantine restore <number>   Put one of them back\n"
     "  ice trust <file>                  Don't report this file anymore\n"
@@ -35,17 +40,23 @@ constexpr std::string_view usage =
     "  ice --version                     Print the version\n"
     "  ice --help                        Show this text\n"
     "\n"
-    "Options for scan:\n"
+    "Options for scan, start and watch:\n"
     "  --hashes <file>      A list of known malware, with one SHA-256 per line\n"
     "  --rules <file>       More rules, written in the YARA language\n"
     "  --no-builtin-rules   Don't use the rules that come with ICE\n"
     "  --engine <name>      Run the rules with \"yara-x\", or with \"ice\" for our own engine,\n"
     "                       which knows less of the language\n"
+    "\n"
+    "Options for scan:\n"
     "  --quarantine         Ask to move what the scan finds to quarantine\n"
     "  --threads <number>   How many files to check at once. Normally as many as your\n"
     "                       processor can handle. 1 can be faster on an old hard disk\n"
     "  --show-errors        Show which files couldn't be checked, and why\n"
-    "  --show-ignored       Show which files are on a list but don't count, and why";
+    "  --show-ignored       Show which files are on a list but don't count, and why\n"
+    "\n"
+    "Options for start and watch:\n"
+    "  <folder>             What to check instead of your own folder. There can be several\n"
+    "  --show-all           Show every file that gets checked. Only for watch";
 
 // Switches the console to UTF-8, so letters like å, ä and ö show up correctly,
 // and puts the old setting back at the end.
@@ -67,13 +78,13 @@ private:
     UINT previous_;
 };
 
-ExitCode hash_command(std::span<wchar_t*> args)
+ExitCode hash_command(Arguments arguments)
 {
-    if (args.size() != 1) {
-        throw WrongUsage("hash needs one file. Put quotes around a path with spaces");
+    constexpr const char* explanation = "hash needs one file. Put quotes around a path with spaces";
+    const std::filesystem::path path = ice::platform::to_long_path(arguments.value(explanation));
+    if (!arguments.empty()) {
+        throw WrongUsage(explanation);
     }
-
-    const std::filesystem::path path = ice::platform::to_long_path(args[0]);
     std::error_code ignored; // if this check fails, hash_file reports the real problem
     if (std::filesystem::is_directory(path, ignored)) {
         throw std::runtime_error(
@@ -84,27 +95,33 @@ ExitCode hash_command(std::span<wchar_t*> args)
     return ExitCode::ok;
 }
 
-ExitCode run(std::span<wchar_t*> args)
+ExitCode run(Arguments arguments)
 {
-    // args[0] is the name of the program itself.
-    if (args.size() < 2) {
+    if (arguments.empty()) {
         print_line(stderr, usage);
         return ExitCode::wrong_usage;
     }
-    const std::wstring_view command = args[1];
-    const std::span<wchar_t*> rest = args.subspan(2);
-
+    const std::wstring command = arguments.next();
     if (command == L"scan") {
-        return scan_command(rest);
+        return scan_command(std::move(arguments));
+    }
+    if (command == L"start") {
+        return start_command(std::move(arguments));
+    }
+    if (command == L"stop") {
+        return stop_command(std::move(arguments));
+    }
+    if (command == L"watch") {
+        return watch_command(std::move(arguments));
     }
     if (command == L"quarantine") {
-        return quarantine_command(rest);
+        return quarantine_command(std::move(arguments));
     }
     if (command == L"trust") {
-        return trust_command(rest);
+        return trust_command(std::move(arguments));
     }
     if (command == L"hash") {
-        return hash_command(rest);
+        return hash_command(std::move(arguments));
     }
     if (command == L"--version") {
         print_line(stdout, "ice " ICE_VERSION);
@@ -128,7 +145,8 @@ int wmain(int argc, wchar_t** argv)
 
     const Utf8Console console;
     try {
-        return static_cast<int>(run(std::span(argv, static_cast<std::size_t>(argc))));
+        // argv[0] is the name of the program itself.
+        return static_cast<int>(run(Arguments({argv + 1, argv + argc})));
     } catch (const WrongUsage& error) {
         print_line(stderr, std::format("ice: {}\n\n{}", error.what(), usage));
         return static_cast<int>(ExitCode::wrong_usage);

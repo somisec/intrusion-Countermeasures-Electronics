@@ -45,7 +45,7 @@ jobs:
           }
           $folder = "ice-$version-windows-x64"
           New-Item -ItemType Directory $folder | Out-Null
-          Copy-Item $ice, README.md, LICENSE $folder
+          Copy-Item build/windows/apps/cli/Release/*.exe, README.md, LICENSE $folder
           python third_party/yara-x/licences.py "$folder/third-party-licences.txt"
           if ($LASTEXITCODE -ne 0) { throw 'The licences of the libraries are not complete' }
           Compress-Archive $folder "$folder.zip"

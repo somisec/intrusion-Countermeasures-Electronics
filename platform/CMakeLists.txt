@@ -1,8 +1,11 @@
 # Everything that talks to Windows lives here.
 add_library(ice_platform STATIC
+    include/ice/platform/background.h
+    include/ice/platform/clock.h
     include/ice/platform/file_hash.h
     include/ice/platform/file_scan.h
     include/ice/platform/file_walk.h
+    include/ice/platform/live_scan.h
     include/ice/platform/parallel_scan.h
     include/ice/platform/paths.h
     include/ice/platform/quarantine.h
@@ -10,9 +13,16 @@ add_library(ice_platform STATIC
     include/ice/platform/text.h
     include/ice/platform/trusted_files.h
     include/ice/platform/windows_error.h
+    src/background.cpp
+    src/clock.cpp
     src/file_hash.cpp
     src/file_scan.cpp
     src/file_walk.cpp
+    src/folder_contents.cpp
+    src/folder_contents.h
+    src/folder_watch.cpp
+    src/folder_watch.h
+    src/live_scan.cpp
     src/open_file.cpp
     src/open_file.h
     src/parallel_scan.cpp
@@ -30,5 +40,5 @@ target_include_directories(ice_platform PUBLIC include)
 target_compile_definitions(ice_platform PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(ice_platform
     PUBLIC ice_engine
-    PRIVATE ice_flags bcrypt crypt32 ole32 shell32 uuid wintrust
+    PRIVATE ice_flags advapi32 bcrypt crypt32 ole32 shell32 shlwapi user32 uuid wintrust
 )

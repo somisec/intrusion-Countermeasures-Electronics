@@ -114,10 +114,36 @@ bool OpenFile::try_remove() noexcept
         return true;
     }
 
-    // USB sticks often have a simpler file system that only knows the old way.
+    // USB sticks often have a simpler file system that only knows the old way. That
+    // refuses to delete read-only files, so this takes the mark away first.
+    const UniqueHandle attributes(
+        ReOpenFile(handle_.get(), FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES,
+                   FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0));
+    FILE_BASIC_INFO info{};
+    GetFileInformationByHandleEx(attributes.get(), FileBasicInfo, &info, sizeof(info));
+    const bool read_only = (info.FileAttributes & FILE_ATTRIBUTE_READONLY) != 0;
+    const auto set_attributes = [&attributes](DWORD value) {
+        FILE_BASIC_INFO change{}; // 0 means "leave this one as it is"
+        change.FileAttributes = value;
+        SetFileInformationByHandle(attributes.get(), FileBasicInfo, &change, sizeof(change));
+    };
+    if (read_only) {
+        set_attributes(FILE_ATTRIBUTE_NORMAL);
+    }
     FILE_DISPOSITION_INFO old_way{TRUE};
-    return SetFileInformationByHandle(handle_.get(), FileDispositionInfo, &old_way,
-                                      sizeof(old_way)) != FALSE;
+    if (SetFileInformationByHandle(handle_.get(), FileDispositionInfo, &old_way, sizeof(old_way))) {
+        return true;
+    }
+    if (read_only) {
+        set_attributes(info.FileAttributes);
+    }
+    return false;
+}
+
+OpenFile open_for_reading(const std::filesystem::path& path)
+{
+    return {path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            OPEN_EXISTING};
 }
 
 } // namespace ice::platform

@@ -3,8 +3,10 @@
 add_library(ice_engine STATIC
     include/ice/bounded_queue.h
     include/ice/byte_io.h
+    include/ice/changed_files.h
     include/ice/hash_list.h
     include/ice/knowledge.h
+    include/ice/memory_budget.h
     include/ice/pattern.h
     include/ice/pattern_search.h
     include/ice/quarantine_record.h
@@ -15,6 +17,7 @@ add_library(ice_engine STATIC
     include/ice/sha256.h
     include/ice/verdict.h
     src/byte_io.cpp
+    src/changed_files.cpp
     src/hash_list.cpp
     src/knowledge.cpp
     src/pattern_search.cpp

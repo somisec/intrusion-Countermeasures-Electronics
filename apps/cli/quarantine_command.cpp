@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "quarantine_command.h"
 
+#include "wording.h"
+
 #include "ice/platform/paths.h"
 #include "ice/platform/quarantine.h"
 
@@ -27,21 +29,6 @@ bool user_says_yes()
         answer.pop_back();
     }
     return answer == "y" || answer == "Y" || answer == "yes" || answer == "Yes" || answer == "YES";
-}
-
-// Windows counts time in steps of 100 nanoseconds since the year 1601.
-std::string local_time(std::uint64_t windows_time)
-{
-    const FILETIME steps{static_cast<DWORD>(windows_time & 0xFFFFFFFF),
-                         static_cast<DWORD>(windows_time >> 32)};
-    SYSTEMTIME utc{};
-    SYSTEMTIME local{};
-    if (!FileTimeToSystemTime(&steps, &utc) ||
-        !SystemTimeToTzSpecificLocalTime(nullptr, &utc, &local)) {
-        return "unknown time    ";
-    }
-    return std::format("{:04}-{:02}-{:02} {:02}:{:02}", local.wYear, local.wMonth, local.wDay,
-                       local.wHour, local.wMinute);
 }
 
 ExitCode show_quarantine()
@@ -116,14 +103,14 @@ void offer_quarantine(const std::vector<Finding>& findings)
     print_line(stdout, "\nSee what is in quarantine with: ice quarantine");
 }
 
-ExitCode quarantine_command(std::span<wchar_t*> args)
+ExitCode quarantine_command(Arguments arguments)
 {
-    if (args.empty()) {
+    if (arguments.empty()) {
         return show_quarantine();
     }
-    if (std::wstring_view(args[0]) == L"restore" && args.size() == 2) {
-        const std::optional<unsigned> number = to_number(args[1]);
-        if (number) {
+    if (arguments.next() == L"restore" && !arguments.empty()) {
+        const std::optional<unsigned> number = to_number(arguments.next());
+        if (number && arguments.empty()) {
             return restore(*number);
         }
     }

@@ -13,7 +13,7 @@ A test VM is a separate Windows 11 that runs in a window. Later stages work with
 ## Check it
 
 1. On GitHub, open the newest run under **Actions** and download `ice` under **Artifacts**.
-2. Copy `ice.exe` into the VM and run `ice.exe hash C:\Windows\explorer.exe`. It doesn't need an installer.
+2. Copy the folder into the VM and run `ice.exe hash C:\Windows\explorer.exe`. It doesn't need an installer.
 3. Go back to the `clean` snapshot. `ice.exe` should be gone.
 
 If Windows blocks `ice.exe` because it isn't signed yet, turn off Smart App Control in the VM: **Windows Security > App & browser control > Smart App Control settings**. Then take the snapshot again.

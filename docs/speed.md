@@ -1,4 +1,4 @@
-# Speed
+# Speed and memory
 
 `ice scan` checks several files at the same time: as many as the processor can handle. On a PC with 16 logical processors, that makes it five times faster once the files are in memory.
 
@@ -31,7 +31,7 @@ The times from disk say little. Every row ran on another machine, and GitHub's d
 
 ## With a full malware list
 
-GitHub's machines need about a second to load a list with a million hashes. It takes 32 MB of memory. After that, looking up a hash costs less than a millionth of a second, so a long list doesn't slow the scan down.
+GitHub's machines need about a second to load a list with a million hashes. After that, looking up a hash costs less than a millionth of a second, so a long list doesn't slow the scan down.
 
 ## With rules
 
@@ -39,7 +39,20 @@ Rules cost little, because ICE reads a file only once for its hash and the rules
 
 Since then, YARA-X runs the rules instead of ICE's own engine. On one core of a Linux machine, both get through about 1,400 MB of programs per second. Rules also skip files over 64 MB now. On a disk with games, films or virtual machines, those are a large part of all the bytes.
 
-YARA-X needs a whole file in memory. That is up to 64 MB for every thread, but only while it checks such a large file.
+## Memory
+
+YARA-X needs a whole file in memory. At first, every thread had its own large file, and a scan of the PC above took up to 0.7 GB. Now all threads share 128 MB for files over 4 MB. If that is used up, a thread waits for the others.
+
+| With 16 threads | Before | Now |
+| --- | --- | --- |
+| 16 files of 62 MB at the same time | 813 MB | 175 MB |
+| 76,867 ordinary files | 720 MB | 230 MB |
+
+These numbers come from Linux, where Wine ran ICE. On GitHub's Windows machine, the 16 large files need about 160 MB.
+
+A list with a million hashes takes 12 MB instead of 32. ICE only keeps the first 12 of 32 bytes. The chance that a harmless file has the same start as a hash on the list is still only 1 in 10^22.
+
+In the background, ICE needs about 20 MB. [In the background](background.md) has more about that.
 
 ## Measure it on your own PC
 

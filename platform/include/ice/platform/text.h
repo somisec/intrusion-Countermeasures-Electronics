@@ -10,4 +10,7 @@ namespace ice::platform {
 // Broken characters become U+FFFD, so a malformed file name can't stop a scan.
 [[nodiscard]] std::string to_utf8(std::wstring_view text);
 
+// The opposite, for Windows functions that show a text.
+[[nodiscard]] std::wstring to_utf16(std::string_view text);
+
 } // namespace ice::platform

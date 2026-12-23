@@ -22,14 +22,14 @@ std::string_view trim(std::string_view text)
     return text.substr(first, last - first + 1);
 }
 
-std::vector<Sha256Digest> read_hashes(std::istream& input, const std::string& name)
+std::vector<HashStart> read_hashes(std::istream& input, const std::string& name)
 {
     // The hash of a file with nothing in it. Such a file can't do harm, but its
     // hash sometimes ends up on a list, and then every empty file is reported.
     const Sha256Digest empty_file =
         parse_sha256("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855").value();
 
-    std::vector<Sha256Digest> hashes;
+    std::vector<HashStart> hashes;
     std::string line;
     for (std::size_t line_number = 1; std::getline(input, line); ++line_number) {
         std::string_view text = line;
@@ -64,7 +64,7 @@ std::vector<Sha256Digest> read_hashes(std::istream& input, const std::string& na
                                      ": this is not a SHA-256 hash");
         }
         if (*hash != empty_file) {
-            hashes.push_back(*hash);
+            hashes.push_back(start_of(*hash));
         }
     }
 
@@ -76,7 +76,14 @@ std::vector<Sha256Digest> read_hashes(std::istream& input, const std::string& na
 
 } // namespace
 
-HashList::HashList(std::string name, std::vector<Sha256Digest> hashes)
+HashStart start_of(const Sha256Digest& hash)
+{
+    HashStart start;
+    std::copy_n(hash.begin(), start.size(), start.begin());
+    return start;
+}
+
+HashList::HashList(std::string name, std::vector<HashStart> hashes)
     : name_(std::move(name)), hashes_(std::move(hashes))
 {
     std::ranges::sort(hashes_);
@@ -87,12 +94,12 @@ HashList::HashList(std::string name, std::vector<Sha256Digest> hashes)
 
 bool HashList::contains(const Sha256Digest& hash) const
 {
-    return std::ranges::binary_search(hashes_, hash);
+    return std::ranges::binary_search(hashes_, start_of(hash));
 }
 
 HashList read_hash_list(std::istream& input, std::string name)
 {
-    std::vector<Sha256Digest> hashes = read_hashes(input, name);
+    std::vector<HashStart> hashes = read_hashes(input, name);
     if (hashes.empty()) {
         throw std::runtime_error(name + " has no hashes in it");
     }
@@ -101,15 +108,15 @@ HashList read_hash_list(std::istream& input, std::string name)
 
 HashList read_trusted_list(std::istream& input, std::string name)
 {
-    std::vector<Sha256Digest> hashes = read_hashes(input, name);
+    std::vector<HashStart> hashes = read_hashes(input, name);
     return {std::move(name), std::move(hashes)};
 }
 
 HashList eicar_test_list()
 {
-    return {
-        "EICAR test file (harmless)",
-        {parse_sha256("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f").value()}};
+    const Sha256Digest hash =
+        parse_sha256("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f").value();
+    return {"EICAR test file (harmless)", {start_of(hash)}};
 }
 
 } // namespace ice

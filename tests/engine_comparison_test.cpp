@@ -216,7 +216,7 @@ private:
 
 std::vector<std::string> names_of_matches(ice::RuleScan& scan, const Bytes& file)
 {
-    scan.start();
+    scan.start(file.size());
     scan.add(file);
     std::vector<std::string> names;
     for (const ice::RuleInfo& rule : scan.finish()) {

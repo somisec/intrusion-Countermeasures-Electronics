@@ -149,7 +149,7 @@ class RuleSet::Scan final : public RuleScan {
 public:
     explicit Scan(const RuleSet& rules);
 
-    void start() override;
+    void start(std::uint64_t size) override;
     void add(std::span<const std::uint8_t> piece) override;
     [[nodiscard]] std::vector<RuleInfo> finish() override;
 
@@ -195,7 +195,7 @@ RuleSet::Scan::Scan(const RuleSet& rules)
 {
 }
 
-void RuleSet::Scan::start()
+void RuleSet::Scan::start(std::uint64_t /*size*/) // it never keeps the whole file
 {
     scan_.start();
     std::ranges::fill(counts_, 0U);

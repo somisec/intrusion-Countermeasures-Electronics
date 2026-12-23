@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// ice-watch, the program that checks new and changed files in the background. `ice start`
+// and `ice stop` control it.
+
+#include "arguments.h"
+#include "finding.h"
+#include "finding_filter.h"
+#include "findings_file.h"
+#include "inbox.h"
+#include "knowledge_options.h"
+#include "tray_window.h"
+#include "watch_options.h"
+#include "wording.h"
+
+#include "ice/knowledge.h"
+#include "ice/platform/background.h"
+#include "ice/platform/live_scan.h"
+#include "ice/platform/paths.h"
+#include "ice/platform/text.h"
+#include "ice/verdict.h"
+
+#include <windows.h>
+
+#include <atomic>
+#include <cstdint>
+#include <exception>
+#include <filesystem>
+#include <format>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+namespace {
+
+WatchOptions read_options()
+{
+    WatchOptions options;
+    Arguments arguments(ice::platform::background_options());
+    while (!arguments.empty()) {
+        if (!read_watch_option(arguments.next(), arguments, options)) {
+            throw std::runtime_error("The saved options don't work with this version of ICE");
+        }
+    }
+    return options;
+}
+
+// Everything that ICE has in memory should make room first when other programs need it.
+// That includes the files that it reads: Windows keeps those in memory for a while, and
+// they shouldn't push out the ones that the user works with.
+void let_others_have_the_memory()
+{
+    MEMORY_PRIORITY_INFORMATION low{MEMORY_PRIORITY_LOW};
+    SetProcessInformation(GetCurrentProcess(), ProcessMemoryPriority, &low, sizeof(low));
+}
+
+// ICE needs some memory only while it starts. Windows can use that for other programs.
+void give_back_memory()
+{
+    HEAP_OPTIMIZE_RESOURCES_INFORMATION all_of_it{};
+    all_of_it.Version = HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION;
+    HeapSetInformation(nullptr, HeapOptimizeResources, &all_of_it, sizeof(all_of_it));
+    SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
+}
+
+void run()
+{
+    let_others_have_the_memory();
+    const WatchOptions options = read_options();
+    const ice::Knowledge knowledge = load_knowledge(options.knowledge, [](const std::string&) {});
+
+    Inbox inbox;
+    FindingFilter filter(trusted_files());
+    FindingsFile findings_file(ice::platform::user_data_folder() / L"findings.txt");
+    std::atomic<std::uint64_t> checked_files = 0;
+
+    // The scan calls these two from its own threads.
+    const auto on_result = [&](const std::filesystem::path& path, const ice::ScanResult& result) {
+        if (result.verdict() != ice::Verdict::error) {
+            ++checked_files;
+        }
+        if (filter.is_news(path, result)) {
+            findings_file.add(describe(path, result));
+            inbox.add(to_finding(path, result));
+        }
+    };
+    const auto on_problem = [&](const std::string& message) {
+        findings_file.add(std::format("problem: {}", message));
+        inbox.add_problem(message);
+    };
+
+    const ice::platform::LiveScan live_scan(folders_to_watch(options), knowledge, on_result,
+                                            on_problem, {});
+    give_back_memory();
+    // `ice start` waits for this window, because now everything works.
+    TrayWindow window({inbox, filter, findings_file, checked_files});
+    window.run();
+}
+
+void show_text(const std::string& text, UINT kind)
+{
+    MessageBoxW(nullptr, ice::platform::to_utf16(text).c_str(), L"ICE", MB_OK | kind);
+}
+
+} // namespace
+
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
+{
+    // From here on, Windows only loads DLLs from its own folder. A linker flag in
+    // CMakeLists.txt does the same for the DLLs that ICE needs to start.
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+
+    // One ICE is enough. The mutex stays open until this program ends.
+    CreateMutexW(nullptr, FALSE, L"Local\\ICE background watcher");
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        show_text("ICE is already running. Look for the ice cube next to the clock.",
+                  MB_ICONINFORMATION);
+        return 0;
+    }
+
+    try {
+        run();
+        return 0;
+    } catch (const std::exception& error) {
+        show_text(std::format("ICE can't check your files in the background: {}", error.what()),
+                  MB_ICONERROR);
+        return 1;
+    }
+}

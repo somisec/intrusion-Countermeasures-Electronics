@@ -3,26 +3,49 @@
 
 #include "ice/platform/paths.h"
 #include "ice/platform/signature.h"
+#include "open_file.h"
+#include "sha256_stream.h"
 
-#include <cstdint>
+#include <cstddef>
 #include <exception>
+#include <format>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace ice::platform {
-
 FileScanner::FileScanner(const Knowledge& knowledge)
-    : knowledge_(knowledge), rules_(knowledge.rules->new_scan())
+    : knowledge_(knowledge), rules_(knowledge.rules->new_scan()), block_(size_of_block)
 {
 }
 
-ScanResult FileScanner::scan(const std::filesystem::path& path)
+Sha256Digest FileScanner::read(const std::filesystem::path& path, std::uint64_t largest_size)
+{
+    // The file is only read once, for its hash and the rules. That is faster, and nobody
+    // can change it in between. It gets closed again before the rules do their work,
+    // because until then, no other program can put a new version in its place.
+    OpenFile file = open_for_reading(path);
+    rules_->start(file.size());
+    Sha256Stream sha256;
+    std::uint64_t size = 0;
+    while (const std::size_t count = file.read(block_)) {
+        size += count;
+        if (size > largest_size) {
+            throw std::runtime_error(std::format("{} is too large", to_display(path)));
+        }
+        const auto block = std::span(block_).first(count);
+        sha256.update(block);
+        rules_->add(block);
+    }
+    return sha256.finish();
+}
+
+ScanResult FileScanner::scan(const std::filesystem::path& path, std::uint64_t largest_size)
 {
     try {
-        rules_->start();
-        const Sha256Digest hash =
-            hasher_.hash(path, [this](std::span<const std::uint8_t> block) { rules_->add(block); });
+        const Sha256Digest hash = read(path, largest_size);
+
         std::vector<RuleInfo> matches;
         std::string problem;
         try {

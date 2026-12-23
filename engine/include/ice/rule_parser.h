@@ -11,15 +11,15 @@ namespace ice {
 
 // Reads rules in the YARA language, which most security tools understand:
 //
-//     rule reverse_shell {
+//     rule bad_address {
 //         meta:
-//             description = "A command that gives somebody else control"
+//             description = "An address that belongs to an attacker"
 //             ice_verdict = "suspicious"     // or "malicious"
 //         strings:
-//             $bash = "bash -i >& /dev/tcp/" nocase
+//             $address = "evil.example.com" nocase
 //             $program = { 4D 5A ?? 00 [2] 4? }
 //         condition:
-//             $bash or ($program at 0 and filesize < 100KB)
+//             $address and $program at 0 and filesize < 100KB
 //     }
 //
 // This covers the most common part of the language. Regular expressions, loops,
