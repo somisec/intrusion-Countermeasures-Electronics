@@ -192,8 +192,8 @@ jobs:
         run: |
           $folder = "$env:RUNNER_TEMP\planted"
           New-Item -ItemType Directory -Force $folder | Out-Null
-          Copy-Item build/windows/apps/cli/Release/ice.exe, build/windows/tests/Release/platform_tests.exe $folder
-          foreach ($name in 'bcrypt', 'crypt32', 'wintrust') {
+          Copy-Item build/windows/apps/cli/Release/*.exe, build/windows/tests/Release/platform_tests.exe $folder
+          foreach ($name in 'bcrypt', 'comctl32', 'crypt32', 'wintrust') {
             Set-Content "$folder\$name.dll" 'not a real DLL'
           }
           function Test-Start($program, $option) {
@@ -205,6 +205,10 @@ jobs:
           }
           if (Test-Start platform_tests.exe --gtest_list_tests) { throw "The fakes don't work" }
           if (-not (Test-Start ice.exe --version)) { throw "ICE looked at a planted DLL" }
+          # This one never ends, unless something goes wrong.
+          $process = Start-Process "$folder\ice-watch.exe" -PassThru
+          if ($process.WaitForExit(10000)) { throw "ICE in the background looked at a planted DLL" }
+          $process.Kill()
 
       # The full list of MalwareBazaar has about a million hashes. This one is made
       # up, because the real one may not be copied.
@@ -227,6 +231,31 @@ jobs:
           }
           $output
           exit 0
+
+      # YARA-X needs a whole file in memory, so all threads together have a limit for that.
+      # These files are almost as large as the rules allow.
+      - name: Scan large files with 16 threads and little memory
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $ice = (Resolve-Path build/windows/apps/cli/Release/ice.exe).Path
+          $folder = "$env:RUNNER_TEMP\large"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          $contents = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(62MB)
+          foreach ($i in 1..16) { [System.IO.File]::WriteAllBytes("$folder\$i.bin", $contents) }
+          $scan = Start-Process $ice scan, $folder, --threads, 16 -PassThru -NoNewWindow
+          $most = 0
+          while (-not $scan.HasExited) {
+            $scan.Refresh()
+            $most = [Math]::Max($most, $scan.PeakWorkingSet64)
+            Start-Sleep -Milliseconds 20
+          }
+          "ICE needed up to {0:N0} MB" -f ($most / 1MB)
+          if ($most -lt 100MB -or $most -gt 250MB) { throw 'Expected 100 to 250 MB' }
+          Remove-Item $folder -Recurse
+
+      # The list of a million hashes also has the one of a fake virus on it.
+      - name: Watch for new files in the background
+        run: ./tests/watch-in-background.ps1 -IceExe build/windows/apps/cli/Release/ice.exe -Hashes $env:RUNNER_TEMP\million.txt
 
       # The registry files in this folder are always in use.
       - name: Never call a file clean that can't be read
@@ -269,14 +298,14 @@ jobs:
 
       # The licences of the libraries in ice.exe ask for this. The script stops if one
       # of them doesn't fit ICE's own licence.
-      - name: Put ice.exe and the licences together
+      - name: Put the programs and the licences together
         run: |
           New-Item -ItemType Directory ice | Out-Null
-          Copy-Item build/windows/apps/cli/Release/ice.exe ice
+          Copy-Item build/windows/apps/cli/Release/*.exe ice
           python third_party/yara-x/licences.py ice/third-party-licences.txt
           Get-ChildItem ice
 
-      - name: Keep ice.exe, ready to copy into the test VM
+      - name: Keep them, ready to copy into the test VM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ice

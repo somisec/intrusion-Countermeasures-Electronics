@@ -7,7 +7,10 @@ add_executable(ice
     scan_command.h
     trust_command.cpp
     trust_command.h
+    watch_command.cpp
+    watch_command.h
 )
+ice_program(ice "ICE antivirus on the command line")
 if(ICE_YARA_X)
     set(version "${PROJECT_VERSION} with YARA-X ${YARA_X_VERSION}")
 else()
@@ -15,10 +18,3 @@ else()
 endif()
 target_compile_definitions(ice PRIVATE ICE_VERSION="${version}")
 target_link_libraries(ice PRIVATE ice_app ice_flags)
-
-# People often start a program from their Downloads folder, and Windows would look
-# for its DLLs there first. Malware could plant a fake wintrust.dll and make every
-# signature look genuine. With this flag, ICE only uses the DLLs from System32.
-if(MSVC)
-    target_link_options(ice PRIVATE /DEPENDENTLOADFLAG:0x800)
-endif()

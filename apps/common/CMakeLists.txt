@@ -1,11 +1,15 @@
-# What ice.exe shares with the program that will run in the background.
+# What ice.exe and ice-watch.exe share.
 add_library(ice_app STATIC
     arguments.cpp
     arguments.h
     finding.cpp
     finding.h
+    finding_filter.cpp
+    finding_filter.h
     knowledge_options.cpp
     knowledge_options.h
+    watch_options.cpp
+    watch_options.h
     wording.cpp
     wording.h
 )

@@ -44,6 +44,14 @@ if(WIN32)
     target_link_libraries(platform_tests PRIVATE ice_platform ice_flags GTest::gtest_main)
     gtest_discover_tests(platform_tests ${time_to_list_tests})
 
+    add_executable(app_tests
+        finding_filter_test.cpp
+        options_test.cpp
+        temp_folder.h
+    )
+    target_link_libraries(app_tests PRIVATE ice_app ice_flags GTest::gtest_main)
+    gtest_discover_tests(app_tests ${time_to_list_tests})
+
     # Run the real program and check what it prints.
     set(data "${CMAKE_CURRENT_SOURCE_DIR}/data")
 
@@ -97,6 +105,16 @@ if(WIN32)
     add_test(NAME ice.trust_refuses_a_folder COMMAND ice trust "${data}")
     set_tests_properties(ice.trust_refuses_a_folder PROPERTIES PASS_REGULAR_EXPRESSION
         "is a folder. ICE only trusts single files")
+
+    # These two stop before anything runs in the background. watch-in-background.ps1 tests
+    # the rest.
+    add_test(NAME ice.start_explains_an_option_that_does_not_exist COMMAND ice start --quarantine)
+    set_tests_properties(ice.start_explains_an_option_that_does_not_exist PROPERTIES
+        PASS_REGULAR_EXPRESSION "ice: there is no option --quarantine")
+
+    add_test(NAME ice.watch_explains_a_missing_folder COMMAND ice watch "${data}/no-such-folder")
+    set_tests_properties(ice.watch_explains_a_missing_folder PROPERTIES PASS_REGULAR_EXPRESSION
+        "ice: there is no folder .+no-such-folder")
 
     add_test(NAME ice.scan_uses_the_given_number_of_threads COMMAND ice scan "${data}" --threads 3)
     set_tests_properties(ice.scan_uses_the_given_number_of_threads PROPERTIES

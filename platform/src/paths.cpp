@@ -34,6 +34,15 @@ bool is_invisible(wchar_t character)
            (character >= 0x2066 && character <= 0x2069);
 }
 
+// One of the folders that Windows knows by a name. Empty if it doesn't exist.
+std::filesystem::path known_folder(const KNOWNFOLDERID& id)
+{
+    PWSTR text = nullptr;
+    const HRESULT result = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, nullptr, &text);
+    const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owner(text, &CoTaskMemFree);
+    return SUCCEEDED(result) ? std::filesystem::path(text) : std::filesystem::path();
+}
+
 } // namespace
 
 std::filesystem::path to_long_path(const std::filesystem::path& path)
@@ -71,16 +80,42 @@ std::string to_display(const std::filesystem::path& path)
     return to_utf8(text);
 }
 
+bool is_inside(const std::filesystem::path& path, const std::filesystem::path& folder)
+{
+    const std::wstring_view whole = path.native();
+    const std::wstring_view start = folder.native();
+    return whole.size() >= start.size() &&
+           (whole.size() == start.size() || start.ends_with(L'\\') ||
+            whole[start.size()] == L'\\') &&
+           CompareStringOrdinal(whole.data(), static_cast<int>(start.size()), start.data(),
+                                static_cast<int>(start.size()), TRUE) == CSTR_EQUAL;
+}
+
 std::filesystem::path user_data_folder()
 {
-    PWSTR text = nullptr;
-    const HRESULT result =
-        SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &text);
-    const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owner(text, &CoTaskMemFree);
-    if (FAILED(result)) {
+    const std::filesystem::path folder = known_folder(FOLDERID_LocalAppData);
+    if (folder.empty()) {
         throw std::runtime_error("Windows can't tell where your app data folder is");
     }
-    return std::filesystem::path(text) / L"ICE";
+    return folder / L"ICE";
+}
+
+std::vector<std::filesystem::path> user_folders()
+{
+    std::vector<std::filesystem::path> folders;
+    for (const KNOWNFOLDERID& id :
+         {FOLDERID_Profile, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads,
+          FOLDERID_Pictures, FOLDERID_Music, FOLDERID_Videos, FOLDERID_RoamingAppData,
+          FOLDERID_LocalAppData}) {
+        const std::filesystem::path path = known_folder(id);
+        const auto contains_path = [&path](const std::filesystem::path& folder) {
+            return is_inside(path, folder);
+        };
+        if (!path.empty() && std::ranges::none_of(folders, contains_path)) {
+            folders.push_back(path);
+        }
+    }
+    return folders;
 }
 
 } // namespace ice::platform
