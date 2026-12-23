@@ -296,6 +296,14 @@ jobs:
           if ($wrong) { throw 'A rule reported a harmless file' }
           exit 0
 
+      # Somebody who works on ICE while it runs in the background would hear about it with
+      # every build. This includes everything that the build has made.
+      - name: Scan the source code of ICE without a false alarm
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          ./build/windows/apps/cli/Release/ice.exe scan .
+          if ($LASTEXITCODE -ne 0) { throw "Expected exit code 0, but got $LASTEXITCODE" }
+
       # The licences of the libraries in ice.exe ask for this. The script stops if one
       # of them doesn't fit ICE's own licence.
       - name: Put the programs and the licences together
