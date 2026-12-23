@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "wording.h"
+
+#include "ice/platform/paths.h"
+
+#include <windows.h>
+
+#include <cstddef>
+#include <format>
+
+std::string with_commas(std::uint64_t number)
+{
+    std::string text = std::to_string(number);
+    for (std::size_t end = text.size(); end > 3;) {
+        end -= 3;
+        text.insert(end, 1, ',');
+    }
+    return text;
+}
+
+std::string count(std::uint64_t number, std::string_view one, std::string_view many)
+{
+    return std::format("{} {}", with_commas(number), number == 1 ? one : many);
+}
+
+std::string local_time(std::uint64_t windows_time)
+{
+    // Steps of 100 nanoseconds since the year 1601.
+    const FILETIME steps{static_cast<DWORD>(windows_time & 0xFFFFFFFF),
+                         static_cast<DWORD>(windows_time >> 32)};
+    SYSTEMTIME utc{};
+    SYSTEMTIME local{};
+    if (!FileTimeToSystemTime(&steps, &utc) ||
+        !SystemTimeToTzSpecificLocalTime(nullptr, &utc, &local)) {
+        return "unknown time    ";
+    }
+    return std::format("{:04}-{:02}-{:02} {:02}:{:02}", local.wYear, local.wMonth, local.wDay,
+                       local.wHour, local.wMinute);
+}
+
+std::string describe(const std::filesystem::path& path, const ice::ScanResult& result)
+{
+    const bool ignored = !result.dismissed_because().empty();
+    std::string text = std::format("{}: {}", ignored ? "ignored" : ice::to_string(result.verdict()),
+                                   ice::platform::to_display(path));
+    for (const ice::Reason& reason : result.reasons()) {
+        text += std::format("\n    {}: {}", reason.source, reason.detail);
+    }
+    if (ignored) {
+        text += std::format("\n    but {}", result.dismissed_because());
+    }
+    return text;
+}

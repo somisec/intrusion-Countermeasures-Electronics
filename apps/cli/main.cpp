@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ice, the command-line scanner.
 
+#include "arguments.h"
 #include "cli.h"
 #include "quarantine_command.h"
 #include "scan_command.h"
@@ -13,14 +14,14 @@
 
 #include <windows.h>
 
-#include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <format>
-#include <span>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace {
 
@@ -67,13 +68,13 @@ private:
     UINT previous_;
 };
 
-ExitCode hash_command(std::span<wchar_t*> args)
+ExitCode hash_command(Arguments arguments)
 {
-    if (args.size() != 1) {
-        throw WrongUsage("hash needs one file. Put quotes around a path with spaces");
+    constexpr const char* explanation = "hash needs one file. Put quotes around a path with spaces";
+    const std::filesystem::path path = ice::platform::to_long_path(arguments.value(explanation));
+    if (!arguments.empty()) {
+        throw WrongUsage(explanation);
     }
-
-    const std::filesystem::path path = ice::platform::to_long_path(args[0]);
     std::error_code ignored; // if this check fails, hash_file reports the real problem
     if (std::filesystem::is_directory(path, ignored)) {
         throw std::runtime_error(
@@ -84,27 +85,24 @@ ExitCode hash_command(std::span<wchar_t*> args)
     return ExitCode::ok;
 }
 
-ExitCode run(std::span<wchar_t*> args)
+ExitCode run(Arguments arguments)
 {
-    // args[0] is the name of the program itself.
-    if (args.size() < 2) {
+    if (arguments.empty()) {
         print_line(stderr, usage);
         return ExitCode::wrong_usage;
     }
-    const std::wstring_view command = args[1];
-    const std::span<wchar_t*> rest = args.subspan(2);
-
+    const std::wstring command = arguments.next();
     if (command == L"scan") {
-        return scan_command(rest);
+        return scan_command(std::move(arguments));
     }
     if (command == L"quarantine") {
-        return quarantine_command(rest);
+        return quarantine_command(std::move(arguments));
     }
     if (command == L"trust") {
-        return trust_command(rest);
+        return trust_command(std::move(arguments));
     }
     if (command == L"hash") {
-        return hash_command(rest);
+        return hash_command(std::move(arguments));
     }
     if (command == L"--version") {
         print_line(stdout, "ice " ICE_VERSION);
@@ -128,7 +126,8 @@ int wmain(int argc, wchar_t** argv)
 
     const Utf8Console console;
     try {
-        return static_cast<int>(run(std::span(argv, static_cast<std::size_t>(argc))));
+        // argv[0] is the name of the program itself.
+        return static_cast<int>(run(Arguments({argv + 1, argv + argc})));
     } catch (const WrongUsage& error) {
         print_line(stderr, std::format("ice: {}\n\n{}", error.what(), usage));
         return static_cast<int>(ExitCode::wrong_usage);

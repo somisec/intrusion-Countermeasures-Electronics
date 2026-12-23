@@ -54,6 +54,7 @@ add_subdirectory(rules)
 # fuzzing. Everything else is Windows only.
 if(WIN32)
     add_subdirectory(platform)
+    add_subdirectory(apps/common)
     add_subdirectory(apps/cli)
 endif()
 

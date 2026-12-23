@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "trust_command.h"
 
+#include "knowledge_options.h"
+#include "wording.h"
+
 #include "ice/platform/paths.h"
 
 #include <cstddef>
@@ -12,16 +15,11 @@
 using ice::platform::to_display;
 using ice::platform::TrustedFiles;
 
-TrustedFiles trusted_files()
-{
-    return TrustedFiles(ice::platform::user_data_folder() / L"trusted.txt");
-}
-
-ExitCode trust_command(std::span<wchar_t*> args)
+ExitCode trust_command(Arguments arguments)
 {
     TrustedFiles trusted = trusted_files();
 
-    if (args.empty()) {
+    if (arguments.empty()) {
         const std::size_t number = trusted.read().size();
         if (number == 0) {
             print_line(stdout, "You haven't marked any file as trusted.");
@@ -33,11 +31,11 @@ ExitCode trust_command(std::span<wchar_t*> args)
         }
         return ExitCode::ok;
     }
-    if (args.size() != 1) {
+
+    const std::filesystem::path path = ice::platform::to_long_path(arguments.next());
+    if (!arguments.empty()) {
         throw WrongUsage("trust needs one file. Put quotes around a path with spaces");
     }
-
-    const std::filesystem::path path = ice::platform::to_long_path(args[0]);
     std::error_code ignored; // if this check fails, add() reports the real problem
     if (std::filesystem::is_directory(path, ignored)) {
         throw std::runtime_error(std::format("{} is a folder. ICE only trusts single files, "
