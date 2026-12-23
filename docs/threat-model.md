@@ -34,12 +34,12 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 ## What it can't stop
 
 - **Malware that already has administrator rights.** It can shut the service down. Windows only protects a service against that for members of the Microsoft Virus Initiative.
-- **The first moment of a new file.** Until stage 5, the scanner sees a file just after it was written, so it can't stop someone from opening it right away.
+- **The first moment of a new file.** Until stage 5, the scanner sees a file just after it was written, so it can't stop someone from opening it right away. [In the background](background.md) lists what else it misses there.
 - **Code that hides from the rules.** Rules only see what a file contains in plain text. They know a few tricks, such as the name of a function that is glued together from pieces. But code that is packed, encrypted or disguised in a new way gets past them. Stage 3 works on that.
 - **Files over 64 MB.** Rules don't look at those, and attackers know that scanners have such a limit. Some fill their malware up with zeros for that reason. A scan says how many files were too large.
 - **Data hidden behind a file.** A Windows file can carry extra, invisible contents, called alternate data streams. ICE doesn't scan those yet.
 - **Files that exist only in the cloud.** Reading one would download it, so a scan skips it and says how many it skipped.
-- **Programs that run as the same user.** They can change or delete the files in quarantine and put themselves on the list of trusted files, just like the user can. When the service comes, only the service may change those.
+- **Programs that run as the same user.** They can stop ICE in the background, change or delete the files in quarantine and put themselves on the list of trusted files, just like the user can. When the service comes, only the service may do that.
 - **Special permissions.** A restored file gets its contents, times and attributes back, and the note that it was downloaded. Special access rights are lost.
 - **Attacks below Windows,** such as on firmware or hardware.
 

@@ -17,7 +17,7 @@ flowchart LR
 | SHA-256 from Windows itself | Home-made cryptography is easy to get wrong. The tests check it against the official NIST examples |
 | A queue with a limit | Files are found faster than they are read. Without a limit, the queue would grow with the size of the disk |
 | One thread for each logical processor | More threads didn't make it faster. See [speed](speed.md) |
-| A sorted array for the hashes | A million hashes take 32 MB. A `std::unordered_set` needed about twice as much. It finds a hash faster, but reading a file takes far longer than either |
+| A sorted array for the hashes | A million hashes take 12 MB, because ICE only keeps the first 12 of 32 bytes. A `std::unordered_set` needs more than twice as much. It finds a hash faster, but reading a file takes far longer than either |
 | Its own walk through the folders | `std::filesystem` stops at the first problem and can't tell which files exist only in the cloud |
 
 ## How a file gets into quarantine
