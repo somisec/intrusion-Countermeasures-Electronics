@@ -38,6 +38,18 @@ While it runs, there is an ice cube next to the clock, maybe behind the little a
 
 ICE checks a file about a second after its last change. So it can't stop somebody who opens the file right away, and it doesn't look at files that were there before. A scan does that. [docs/background.md](docs/background.md) explains how it works, how little memory it needs and what it misses.
 
+### Next to Defender
+
+Keep Microsoft Defender turned on. If it already blocks a file, ICE tells you so and leaves that file alone.
+
+Defender also checks every file that ICE opens. That's why it keeps the processor busy during the first scan of a whole PC. If you want to work in the meantime, let ICE check fewer files at once:
+
+```powershell
+.\ice.exe scan C:\ --threads 4
+```
+
+Defender remembers files for a while, so the next scan can be much faster. [docs/speed.md](docs/speed.md) has the numbers.
+
 ### Quarantine
 
 ```powershell
@@ -165,7 +177,7 @@ A folder itself can't be trusted, because malware could hide in it later.
    (Get-FileHash C:\Windows\explorer.exe).Hash
    ```
 
-If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a normal PowerShell and not the Developer PowerShell. If it can't find Rust, open a new window after installing it.
+If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a normal PowerShell and not the Developer PowerShell. If it can't find Rust, open a new window after installing it. If the linker can't open `ice-watch.exe`, ICE still runs in the background. Stop it with `.\ice.exe stop`.
 
 ## What is where
 
