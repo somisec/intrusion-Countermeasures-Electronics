@@ -35,8 +35,7 @@ class Signature : public TempFolder {
 protected:
     void SetUp() override
     {
-        // Wine, which runs these tests on Linux, has its own files without signatures.
-        if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr) {
+        if (on_wine()) {
             GTEST_SKIP() << "only real Windows has signed system files";
         }
     }

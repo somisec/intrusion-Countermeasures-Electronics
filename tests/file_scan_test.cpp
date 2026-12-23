@@ -49,7 +49,7 @@ TEST_F(ScanFile, RecognisesMalwareUnderAnotherName)
 // Attackers use files from Windows too, so those end up on lists of malware.
 TEST_F(ScanFile, DismissesAGenuineWindowsFile)
 {
-    if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr) {
+    if (on_wine()) {
         GTEST_SKIP() << "only real Windows has signed system files";
     }
     std::array<wchar_t, MAX_PATH> system{};
@@ -77,6 +77,16 @@ TEST_F(ScanFile, DoesNotCallAnUnreadableFileClean)
 
     EXPECT_EQ(result.verdict(), Verdict::error);
     ASSERT_EQ(result.reasons().size(), 1U);
+}
+
+TEST_F(ScanFile, GivesUpOnAFileThatIsTooLarge)
+{
+    const std::filesystem::path path = write(L"ten.txt", "0123456789");
+
+    EXPECT_EQ(FileScanner(knowledge_).scan(path, 10).verdict(), Verdict::clean);
+    const ice::ScanResult result = FileScanner(knowledge_).scan(path, 9);
+    EXPECT_EQ(result.verdict(), Verdict::error);
+    EXPECT_FALSE(result.sha256().has_value());
 }
 
 // Both look at the same contents, because the file is only read once.

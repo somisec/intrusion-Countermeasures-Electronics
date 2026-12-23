@@ -23,12 +23,6 @@ namespace {
 using ice::platform::hash_file;
 using ice::platform::Quarantine;
 
-// Wine, which runs these tests on Linux, does a few things differently.
-bool on_wine()
-{
-    return GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
-}
-
 bool is_there(const std::filesystem::path& path)
 {
     return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;

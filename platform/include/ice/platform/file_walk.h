@@ -44,8 +44,6 @@ public:
     [[nodiscard]] std::uint64_t online_only_files() const noexcept { return online_only_files_; }
 
 private:
-    void read_folder(const std::filesystem::path& folder);
-
     std::vector<std::filesystem::path> folders_; // still to be opened
     std::vector<FoundFile> files_;               // found, but not handed out yet
     std::vector<std::string> unreadable_folders_;

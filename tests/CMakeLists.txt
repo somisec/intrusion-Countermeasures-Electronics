@@ -9,6 +9,7 @@ set(time_to_list_tests DISCOVERY_TIMEOUT 60)
 add_executable(engine_tests
     bounded_queue_test.cpp
     builtin_rules_test.cpp
+    changed_files_test.cpp
     hash_list_test.cpp
     knowledge_test.cpp
     memory_budget_test.cpp
@@ -31,6 +32,7 @@ if(WIN32)
         file_hash_test.cpp
         file_scan_test.cpp
         file_walk_test.cpp
+        live_scan_test.cpp
         parallel_scan_test.cpp
         paths_test.cpp
         quarantine_test.cpp

@@ -2,6 +2,7 @@
 #include "ice/platform/quarantine.h"
 
 #include "ice/byte_io.h"
+#include "ice/platform/clock.h"
 #include "ice/platform/file_walk.h"
 #include "ice/platform/paths.h"
 #include "ice/platform/text.h"
@@ -151,13 +152,6 @@ void refuse_windows_files(const OpenFile& file, const std::filesystem::path& pat
     }
 }
 
-std::uint64_t time_now()
-{
-    FILETIME now{};
-    GetSystemTimeAsFileTime(&now);
-    return (static_cast<std::uint64_t>(now.dwHighDateTime) << 32) | now.dwLowDateTime;
-}
-
 void make_folder(const std::filesystem::path& folder)
 {
     CreateDirectoryW(folder.parent_path().c_str(), nullptr); // both may exist already
@@ -273,7 +267,7 @@ unsigned Quarantine::add(const std::filesystem::path& path, const Sha256Digest& 
     record.sha256 = expected;
     record.size = original.size();
     record.reason = reason;
-    record.moved_at = time_now();
+    record.moved_at = windows_time();
     record.created_at = static_cast<std::uint64_t>(info.CreationTime.QuadPart);
     record.changed_at = static_cast<std::uint64_t>(info.LastWriteTime.QuadPart);
     record.attributes = info.FileAttributes;
