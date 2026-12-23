@@ -5,6 +5,7 @@ add_library(ice_engine STATIC
     include/ice/byte_io.h
     include/ice/hash_list.h
     include/ice/knowledge.h
+    include/ice/memory_budget.h
     include/ice/pattern.h
     include/ice/pattern_search.h
     include/ice/quarantine_record.h

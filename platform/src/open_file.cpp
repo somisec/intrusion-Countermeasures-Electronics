@@ -120,4 +120,10 @@ bool OpenFile::try_remove() noexcept
                                       sizeof(old_way)) != FALSE;
 }
 
+OpenFile open_for_reading(const std::filesystem::path& path)
+{
+    return {path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            OPEN_EXISTING};
+}
+
 } // namespace ice::platform

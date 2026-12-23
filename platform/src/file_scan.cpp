@@ -3,8 +3,10 @@
 
 #include "ice/platform/paths.h"
 #include "ice/platform/signature.h"
+#include "open_file.h"
+#include "sha256_stream.h"
 
-#include <cstdint>
+#include <cstddef>
 #include <exception>
 #include <span>
 #include <string>
@@ -13,16 +15,25 @@
 namespace ice::platform {
 
 FileScanner::FileScanner(const Knowledge& knowledge)
-    : knowledge_(knowledge), rules_(knowledge.rules->new_scan())
+    : knowledge_(knowledge), rules_(knowledge.rules->new_scan()), block_(size_of_block)
 {
 }
 
 ScanResult FileScanner::scan(const std::filesystem::path& path)
 {
     try {
-        rules_->start();
-        const Sha256Digest hash =
-            hasher_.hash(path, [this](std::span<const std::uint8_t> block) { rules_->add(block); });
+        // The file is only read once, for its hash and the rules. That is faster, and
+        // nobody can change it in between.
+        OpenFile file = open_for_reading(path);
+        rules_->start(file.size());
+        Sha256Stream sha256;
+        while (const std::size_t count = file.read(block_)) {
+            const auto block = std::span(block_).first(count);
+            sha256.update(block);
+            rules_->add(block);
+        }
+        const Sha256Digest hash = sha256.finish();
+
         std::vector<RuleInfo> matches;
         std::string problem;
         try {

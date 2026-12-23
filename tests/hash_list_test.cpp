@@ -123,12 +123,14 @@ TEST(HashList, FindsEveryHashOnALongList)
     };
     std::vector<ice::Sha256Digest> known(10'000);
     std::vector<ice::Sha256Digest> unknown(10'000);
+    std::vector<ice::HashStart> starts;
     for (std::size_t i = 0; i < known.size(); ++i) {
         known[i] = random_hash();
         unknown[i] = random_hash();
+        starts.push_back(ice::start_of(known[i]));
     }
 
-    const ice::HashList list("long list", known);
+    const ice::HashList list("long list", starts);
 
     EXPECT_EQ(list.size(), known.size());
     for (std::size_t i = 0; i < known.size(); ++i) {

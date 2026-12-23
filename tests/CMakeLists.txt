@@ -11,6 +11,7 @@ add_executable(engine_tests
     builtin_rules_test.cpp
     hash_list_test.cpp
     knowledge_test.cpp
+    memory_budget_test.cpp
     pattern_search_test.cpp
     quarantine_record_test.cpp
     rule_test.cpp

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/platform/file_scan.h"
 
+#include "ice/platform/file_hash.h"
+
 #include "temp_folder.h"
 
 #include <gtest/gtest.h>
@@ -23,7 +25,8 @@ protected:
     {
         // Pretend that a file with the text "abc" is malware.
         knowledge_.malware.emplace_back(
-            "test list", std::vector{ice::platform::hash_file(write(L"abc.txt", "abc"))});
+            "test list",
+            std::vector{ice::start_of(ice::platform::hash_file(write(L"abc.txt", "abc")))});
     }
 
     [[nodiscard]] ice::ScanResult scan(const std::filesystem::path& path) const
@@ -52,7 +55,8 @@ TEST_F(ScanFile, DismissesAGenuineWindowsFile)
     std::array<wchar_t, MAX_PATH> system{};
     ASSERT_NE(GetSystemDirectoryW(system.data(), static_cast<UINT>(system.size())), 0U);
     const std::filesystem::path path = std::wstring(system.data()) + L"\\cryptext.dll";
-    knowledge_.malware.emplace_back("a wrong list", std::vector{ice::platform::hash_file(path)});
+    knowledge_.malware.emplace_back("a wrong list",
+                                    std::vector{ice::start_of(ice::platform::hash_file(path))});
 
     const ice::ScanResult result = scan(path);
 
@@ -121,7 +125,7 @@ public:
 private:
     class Scan : public ice::RuleScan {
     public:
-        void start() override {}
+        void start(std::uint64_t) override {}
         void add(std::span<const std::uint8_t>) override {}
         [[nodiscard]] std::vector<ice::RuleInfo> finish() override
         {

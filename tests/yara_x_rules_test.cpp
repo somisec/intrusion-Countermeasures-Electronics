@@ -18,7 +18,7 @@ namespace {
 
 bool matches(ice::RuleScan& scan, std::string_view text)
 {
-    scan.start();
+    scan.start(text.size());
     scan.add(std::vector<std::uint8_t>(text.begin(), text.end()));
     return !scan.finish().empty();
 }
@@ -99,6 +99,29 @@ TEST(YaraX, WorksInManyThreadsAtTheSameTime)
         }
     }
     EXPECT_EQ(right, 8 * 500);
+}
+
+// Together, these files are larger than the memory that the threads may use for them.
+TEST(YaraX, SharesTheMemoryBetweenThreads)
+{
+    const ice::YaraXRules rules({{"test.yar", "rule a { strings: $a = /ab+c/ condition: $a }"}});
+    std::string large(40 * 1024 * 1024, ' ');
+    large.replace(large.size() - 4, 4, "abbc");
+    std::atomic<int> right = 0;
+    {
+        std::vector<std::jthread> threads;
+        for (int i = 0; i < 8; ++i) {
+            threads.emplace_back([&] {
+                const std::unique_ptr<ice::RuleScan> scan = rules.new_scan();
+                for (int k = 0; k < 2; ++k) {
+                    // If reading a file fails halfway, nobody calls finish().
+                    scan->start(large.size());
+                    right += matches(*scan, large) && !matches(*scan, "xab");
+                }
+            });
+        }
+    }
+    EXPECT_EQ(right, 8 * 2);
 }
 
 } // namespace

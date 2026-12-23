@@ -2,11 +2,12 @@
 #pragma once
 
 #include "ice/knowledge.h"
-#include "ice/platform/file_hash.h"
 #include "ice/rule_engine.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <vector>
 
 namespace ice::platform {
 
@@ -23,8 +24,8 @@ public:
 
 private:
     const Knowledge& knowledge_;
-    FileHasher hasher_;
     std::unique_ptr<RuleScan> rules_;
+    std::vector<std::uint8_t> block_; // the part of the file that was just read
 };
 
 } // namespace ice::platform

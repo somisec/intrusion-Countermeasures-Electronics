@@ -24,8 +24,9 @@ protected:
     ice::Sha256Digest unknown_{2};
     std::vector<ice::RuleInfo> rules_{{"odd", "Looks odd", Verdict::suspicious},
                                       {"bad", "", Verdict::malicious}};
-    ice::Knowledge knowledge_{{ice::HashList("empty", {}), ice::HashList("first", {bad_}),
-                               ice::HashList("second", {bad_})}};
+    ice::Knowledge knowledge_{{ice::HashList("empty", {}),
+                               ice::HashList("first", {ice::start_of(bad_)}),
+                               ice::HashList("second", {ice::start_of(bad_)})}};
 };
 
 TEST_F(Judge, FindsNothingInAnUnknownFile)
@@ -60,7 +61,7 @@ TEST_F(Judge, TakesTheWorstRule)
 
 TEST_F(Judge, DismissesEveryFindingInATrustedFile)
 {
-    knowledge_.trusted = ice::HashList("trusted", {bad_});
+    knowledge_.trusted = ice::HashList("trusted", {ice::start_of(bad_)});
 
     const ice::ScanResult trusted = judge(bad_, 2);
     EXPECT_EQ(trusted.verdict(), Verdict::clean);
@@ -73,7 +74,7 @@ TEST_F(Judge, DismissesEveryFindingInATrustedFile)
 // Trusting a file without a finding changes nothing, so there is nothing to show.
 TEST_F(Judge, SaysNothingAboutATrustedFileWithoutAFinding)
 {
-    knowledge_.trusted = ice::HashList("trusted", {unknown_});
+    knowledge_.trusted = ice::HashList("trusted", {ice::start_of(unknown_)});
 
     EXPECT_TRUE(judge(unknown_).dismissed_because().empty());
 }

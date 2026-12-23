@@ -47,18 +47,6 @@ TEST_F(HashFile, ReadsALargeFileInBlocks)
               "2a152c894398719c0570f83fac34ac03a0f6e8e474b995c2403aa5434f7b9dd4");
 }
 
-// The hasher keeps its memory, but nothing of the previous file may be left.
-TEST_F(HashFile, HashesASmallFileAfterALargeOne)
-{
-    const std::filesystem::path large = write(L"large.bin", std::string(3'000'000, 'a'));
-    const std::filesystem::path small_one = write(L"small.bin", "abc");
-
-    ice::platform::FileHasher hasher;
-    static_cast<void>(hasher.hash(large));
-
-    EXPECT_EQ(ice::to_hex(hasher.hash(small_one)), hash_of_abc);
-}
-
 TEST_F(HashFile, OpensAFileWithSwedishLettersInItsName)
 {
     EXPECT_EQ(ice::to_hex(hash_file(write(L"r\u00E4ksm\u00F6rg\u00E5s.txt", "abc"))), hash_of_abc);

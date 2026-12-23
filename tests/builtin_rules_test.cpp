@@ -47,7 +47,7 @@ public:
     // The names of the rules that match a text.
     [[nodiscard]] Names matches(const std::string& text) const
     {
-        scan_->start();
+        scan_->start(text.size());
         scan_->add(std::vector<std::uint8_t>(text.begin(), text.end()));
         Names names;
         for (const ice::RuleInfo& rule : scan_->finish()) {

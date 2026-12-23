@@ -6,7 +6,7 @@ extern "C" {
 #include <yara_x.h>
 }
 
-#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <stdexcept>
@@ -17,8 +17,12 @@ extern "C" {
 namespace ice {
 namespace {
 
-// The memory for a file is used again for the next one, unless it's more than this.
-constexpr std::size_t memory_to_keep = 16 * 1024 * 1024;
+// The contents of large files, for all threads together. Small files don't count: most
+// files are small, and every thread keeps that memory for the next one, because
+// getting new memory for each of them would slow the scan down.
+constexpr std::size_t memory_for_files = 128 * 1024 * 1024;
+constexpr std::size_t small_file = 4 * 1024 * 1024;
+static_assert(memory_for_files >= largest_file_for_rules);
 
 // Every function of YARA-X says whether it worked.
 void check(YRX_RESULT result)
@@ -110,7 +114,8 @@ struct DestroyScanner {
 // Checks files with YARA-X.
 class YaraXRules::Scan final : public RuleScan {
 public:
-    Scan(const YRX_RULES* rules, unsigned seconds_per_file) : seconds_per_file_(seconds_per_file)
+    Scan(const YRX_RULES* rules, unsigned seconds_per_file, MemoryBudget& memory)
+        : seconds_per_file_(seconds_per_file), memory_(memory)
     {
         YRX_SCANNER* scanner = nullptr;
         check(yrx_scanner_create(rules, &scanner));
@@ -121,26 +126,24 @@ public:
         check(yrx_scanner_on_matching_rule(scanner, on_rule, &matches_));
     }
 
-    void start() override
+    void start(std::uint64_t size) override
     {
-        file_.clear();
-        if (file_.capacity() > memory_to_keep) {
-            file_.shrink_to_fit();
+        forget_file(); // reading the last one could have stopped halfway
+        too_large_ = size > largest_file_for_rules;
+        if (!too_large_) {
+            if (size > small_file) {
+                share_ = memory_.take(static_cast<std::size_t>(size));
+            }
+            file_.reserve(static_cast<std::size_t>(size));
         }
-        too_large_ = false;
     }
 
     void add(std::span<const std::uint8_t> piece) override
     {
+        // A file can grow while ICE reads it, so start() doesn't always know this.
         if (too_large_ || piece.size() > largest_file_for_rules - file_.size()) {
             too_large_ = true;
             return;
-        }
-        const std::size_t needed = file_.size() + piece.size();
-        if (needed > file_.capacity()) {
-            // Some room to spare, or a long file would be copied for every piece.
-            file_.reserve(std::max(
-                needed, std::min<std::size_t>(largest_file_for_rules, 2 * file_.capacity())));
         }
         file_.insert(file_.end(), piece.begin(), piece.end());
     }
@@ -151,6 +154,7 @@ public:
             return {};
         }
         const YRX_RESULT result = yrx_scanner_scan(scanner_.get(), file_.data(), file_.size());
+        forget_file(); // other threads may be waiting for the memory
         std::vector<RuleInfo> matches = matches_.take();
         if (result == YRX_SCAN_TIMEOUT) {
             throw std::runtime_error("the rules took longer than " +
@@ -161,15 +165,26 @@ public:
     }
 
 private:
+    void forget_file()
+    {
+        file_.clear();
+        if (file_.capacity() > small_file) {
+            file_ = std::vector<std::uint8_t>(); // clear() alone would keep the memory
+        }
+        share_ = MemoryBudget::Share();
+    }
+
     unsigned seconds_per_file_;
+    MemoryBudget& memory_;
     std::unique_ptr<YRX_SCANNER, DestroyScanner> scanner_;
     std::vector<std::uint8_t> file_; // all of it
+    MemoryBudget::Share share_;      // the memory for a large file
     bool too_large_ = false;
     Collected<std::vector<RuleInfo>> matches_;
 };
 
 YaraXRules::YaraXRules(const std::vector<RuleFile>& files, unsigned seconds_per_file)
-    : seconds_per_file_(seconds_per_file)
+    : seconds_per_file_(seconds_per_file), memory_(memory_for_files)
 {
     // With "include", a rule file could make ICE read any other file on the PC.
     YRX_COMPILER* new_compiler = nullptr;
@@ -207,7 +222,7 @@ YaraXRules::YaraXRules(const std::vector<RuleFile>& files, unsigned seconds_per_
 
 std::unique_ptr<RuleScan> YaraXRules::new_scan() const
 {
-    return std::make_unique<Scan>(rules_.get(), seconds_per_file_);
+    return std::make_unique<Scan>(rules_.get(), seconds_per_file_, memory_);
 }
 
 void YaraXRules::Destroy::operator()(YRX_RULES* rules) const noexcept
