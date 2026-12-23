@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "watch_command.h"
 
+#include "finding.h"
 #include "finding_filter.h"
 #include "knowledge_options.h"
 #include "watch_options.h"
@@ -95,7 +96,7 @@ ExitCode watch_command(Arguments arguments)
     std::uint64_t found = 0;
     // LiveScan never calls these two at the same time.
     const auto on_result = [&](const std::filesystem::path& path, const ice::ScanResult& result) {
-        if (result.verdict() != ice::Verdict::error) {
+        if (result.verdict() != ice::Verdict::error && !is_blocked(result)) {
             ++checked;
         }
         const bool news = filter.is_news(path, result);

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "finding_filter.h"
 
+#include "finding.h"
+
 #include "ice/platform/file_hash.h"
 #include "temp_folder.h"
 
 #include <gtest/gtest.h>
 
+#include <stdexcept>
 #include <string>
 
 namespace {
@@ -68,6 +71,24 @@ TEST_F(FindingFilterTest, ReadsTheNewestListOfTrustedFiles)
     trusted_.add(path);
 
     EXPECT_FALSE(filter_.is_news(path, result));
+}
+
+// Nobody can move such a file to quarantine, because ICE never saw what is in it.
+TEST_F(FindingFilterTest, KnowsFilesThatAnotherAntivirusBlocks)
+{
+    ice::ScanResult blocked;
+    blocked.add({Verdict::malicious, "another antivirus", "it blocks this file"});
+
+    EXPECT_TRUE(is_blocked(blocked));
+    EXPECT_TRUE(filter_.is_news(file_, blocked));
+    EXPECT_FALSE(filter_.is_news(file_, blocked));
+    EXPECT_THROW(static_cast<void>(to_finding(file_, blocked)), std::logic_error);
+
+    EXPECT_FALSE(is_blocked(result(Verdict::malicious)));
+    EXPECT_FALSE(is_blocked(result(Verdict::clean)));
+    ice::ScanResult unreadable;
+    unreadable.add({Verdict::error, "file reader", "somebody else uses this file"});
+    EXPECT_FALSE(is_blocked(unreadable));
 }
 
 TEST_F(FindingFilterTest, SaysMoreIfTheListOfTrustedFilesIsDamaged)

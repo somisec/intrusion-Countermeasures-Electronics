@@ -16,5 +16,8 @@ struct Finding {
     std::string reason; // the worst one, in plain words
 };
 
-// Throws std::logic_error if there is no finding in the result.
+// Another antivirus blocks this file. ICE knows that it's bad, but can't read or move it.
+[[nodiscard]] bool is_blocked(const ice::ScanResult& result);
+
+// Throws std::logic_error if there is no finding in the result, or if the file is blocked.
 [[nodiscard]] Finding to_finding(const std::filesystem::path& path, const ice::ScanResult& result);

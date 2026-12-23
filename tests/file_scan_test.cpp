@@ -2,6 +2,7 @@
 #include "ice/platform/file_scan.h"
 
 #include "ice/platform/file_hash.h"
+#include "ice/platform/windows_error.h"
 
 #include "temp_folder.h"
 
@@ -77,6 +78,27 @@ TEST_F(ScanFile, DoesNotCallAnUnreadableFileClean)
 
     EXPECT_EQ(result.verdict(), Verdict::error);
     ASSERT_EQ(result.reasons().size(), 1U);
+}
+
+// With Defender on the same PC, Windows refuses to open the files that Defender knows.
+// That's the best reason of all to report them.
+TEST(ResultWithoutContents, IsMaliciousIfAnotherAntivirusBlocksTheFile)
+{
+    for (const auto code : {static_cast<std::uint32_t>(ERROR_VIRUS_INFECTED),
+                            static_cast<std::uint32_t>(ERROR_VIRUS_DELETED)}) {
+        const ice::ScanResult result =
+            ice::platform::result_without_contents({"can't open shell.php", code});
+
+        EXPECT_EQ(result.verdict(), Verdict::malicious);
+        EXPECT_FALSE(result.sha256().has_value());
+        ASSERT_EQ(result.reasons().size(), 1U);
+        EXPECT_EQ(result.reasons()[0].source, "another antivirus");
+    }
+
+    const ice::ScanResult in_use =
+        ice::platform::result_without_contents({"can't open log.txt", ERROR_SHARING_VIOLATION});
+    EXPECT_EQ(in_use.verdict(), Verdict::error);
+    EXPECT_TRUE(in_use.reasons()[0].detail.starts_with("can't open log.txt: "));
 }
 
 TEST_F(ScanFile, GivesUpOnAFileThatIsTooLarge)
