@@ -304,6 +304,11 @@ jobs:
           ./build/windows/apps/cli/Release/ice.exe scan .
           if ($LASTEXITCODE -ne 0) { throw "Expected exit code 0, but got $LASTEXITCODE" }
 
+      # Almost every PC with Windows has Defender. This comes last, because it turns on the
+      # parts of Defender that GitHub has turned off.
+      - name: Let ICE and Defender meet
+        run: ./tests/next-to-defender.ps1 -IceExe build/windows/apps/cli/Release/ice.exe
+
       # The licences of the libraries in ice.exe ask for this. The script stops if one
       # of them doesn't fit ICE's own licence.
       - name: Put the programs and the licences together

@@ -3,6 +3,7 @@
 
 #include "ice/platform/paths.h"
 #include "ice/platform/signature.h"
+#include "ice/platform/windows_error.h"
 #include "open_file.h"
 #include "sha256_stream.h"
 
@@ -15,6 +16,19 @@
 #include <vector>
 
 namespace ice::platform {
+
+ScanResult result_without_contents(const WindowsError& error)
+{
+    ScanResult result;
+    if (error.code() == ERROR_VIRUS_INFECTED || error.code() == ERROR_VIRUS_DELETED) {
+        result.add({Verdict::malicious, "another antivirus",
+                    "it blocks this file, because it found malware or unwanted software in it"});
+    } else {
+        result.add({Verdict::error, "file reader", error.what()});
+    }
+    return result;
+}
+
 FileScanner::FileScanner(const Knowledge& knowledge)
     : knowledge_(knowledge), rules_(knowledge.rules->new_scan()), block_(size_of_block)
 {
@@ -66,6 +80,8 @@ ScanResult FileScanner::scan(const std::filesystem::path& path, std::uint64_t la
             result.add({Verdict::error, "rules", problem});
         }
         return result;
+    } catch (const WindowsError& error) {
+        return result_without_contents(error);
     } catch (const std::exception& error) {
         ScanResult result;
         result.add({Verdict::error, "file reader", error.what()});

@@ -14,6 +14,15 @@
 
 namespace ice::platform {
 
+class WindowsError;
+
+// What a scan says about a file that Windows doesn't let ICE read. Mostly, that's an
+// error. But if another antivirus blocks the file, that's a finding: ICE must not call it
+// a file that couldn't be checked, and leave it at that.
+//
+// The result has no hash, so nobody can move this file to quarantine or trust it.
+[[nodiscard]] ScanResult result_without_contents(const WindowsError& error);
+
 // Scans one file after another. Every thread needs its own.
 class FileScanner {
 public:
@@ -22,7 +31,8 @@ public:
 
     // If the file can't be read, or the rules don't get through it in time, the
     // result says "error" with the reason, so nobody mistakes it for a clean file.
-    // If there is a finding in a genuine part of Windows, it is dismissed.
+    // A file that another antivirus blocks is malicious. If there is a finding in a
+    // genuine part of Windows, it is dismissed.
     //
     // It gives up on files over `largest_size`. A file can also grow over this size in the
     // meantime: malware could write to a file faster than ICE reads it, and keep it busy

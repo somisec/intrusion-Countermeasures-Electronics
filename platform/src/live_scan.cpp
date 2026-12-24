@@ -453,9 +453,10 @@ void LiveScan::Worker::scan(const std::filesystem::path& path, std::uint64_t siz
     }
     const ScanResult result = scanner_->scan(path, settings_.largest_file);
     last_scan_ = Clock::now();
-    if (!result.sha256()) {
+    if (result.verdict() == Verdict::error && !result.sha256()) {
         // It couldn't be read. Many files only exist for a moment. Others are in use,
-        // and most programs don't need that for long.
+        // and most programs don't need that for long. If another antivirus blocks the
+        // file, there is a verdict, and trying again would only wake that program up.
         if (look_at(path).kind != PathInfo::Kind::file || changed_.try_again(path, last_scan_)) {
             return;
         }

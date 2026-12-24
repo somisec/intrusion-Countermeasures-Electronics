@@ -141,6 +141,7 @@ struct Totals {
     std::uint64_t checked_bytes = 0;
     std::uint64_t malicious = 0;
     std::uint64_t suspicious = 0;
+    std::uint64_t blocked = 0; // by another antivirus
     std::uint64_t ignored = 0;
     std::uint64_t unreadable = 0;
     std::uint64_t online_only = 0;
@@ -161,8 +162,17 @@ void print_summary(const Totals& totals, const Options& options)
     }
     print_line(stdout, first_line + '.');
 
+    if (totals.blocked > 0) {
+        const bool one = totals.blocked == 1;
+        print_line(stdout,
+                   std::format("Another antivirus, such as Defender, already blocks {}. ICE can't "
+                               "open {}, so remove {} there.",
+                               count(totals.blocked, "malicious file", "malicious files"),
+                               one ? "it" : "them", one ? "it" : "them"));
+    }
     if (totals.malicious == 0 && totals.suspicious == 0) {
-        print_line(stdout, "Found no known malware.");
+        print_line(stdout, totals.blocked > 0 ? "Found no other known malware."
+                                              : "Found no known malware.");
     } else {
         std::string found;
         if (totals.malicious > 0) {
@@ -237,6 +247,10 @@ ExitCode scan_command(Arguments arguments)
                 progress.clear();
                 print_error(result.reasons().front().detail);
             }
+        } else if (is_blocked(result)) {
+            ++totals.blocked;
+            progress.clear();
+            print_line(stdout, describe(file.path, result));
         } else {
             ++totals.checked;
             totals.checked_bytes += file.size;
@@ -276,7 +290,7 @@ ExitCode scan_command(Arguments arguments)
     print_summary(totals, options);
     offer_quarantine(findings);
 
-    if (totals.malicious > 0 || totals.suspicious > 0) {
+    if (totals.malicious > 0 || totals.suspicious > 0 || totals.blocked > 0) {
         return ExitCode::malware_found;
     }
     return totals.unreadable > 0 ? ExitCode::incomplete : ExitCode::ok;

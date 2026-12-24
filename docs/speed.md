@@ -29,6 +29,23 @@ More threads than the processor can run don't help. That's why ICE uses one for 
 
 The times from disk say little. Every row ran on another machine, and GitHub's disks differ more than the threads do.
 
+## Next to Defender
+
+Defender checks a file before another program can open it. This is a scan of Git, 9,547 files with 459 MB, on GitHub's machine with 2 logical processors, 23 December 2026. The files were already in memory.
+
+| | Time | Processor time of ICE | Processor time of Defender |
+| --- | --- | --- | --- |
+| Without Defender | 1.4 s | 2.2 s | None |
+| With Defender, first scan | 94.9 s | 4.9 s | 148.7 s |
+| Second scan | 3.5 s | 2.8 s | 3.3 s |
+| Third scan | 2.2 s | 2.7 s | 0.7 s |
+
+So Defender decides how long the first scan takes, and then it remembers the files.
+
+The PC with 16 logical processors shows the same. On 23 December 2026, a scan of the whole disk with 651,808 files (258.9 GB) took 657 seconds. ICE needed 78 MB of memory and up to 10% of the processor, but Defender up to 90%. Version 0.1 had needed 408 seconds for 547,046 files. ICE itself hasn't become slower since then: without Defender, the last three versions need the same time for the same files.
+
+Every thread of ICE waits until Defender has checked its file. With fewer threads, such as `--threads 4`, Defender has less to do at the same time, and the PC stays free for other work.
+
 ## With a full malware list
 
 GitHub's machines need about a second to load a list with a million hashes. After that, looking up a hash costs less than a millionth of a second, so a long list doesn't slow the scan down.

@@ -22,7 +22,9 @@ flowchart LR
 | Its own program, `ice-watch.exe` | It has no console window. It runs with the rights of the user and `ice start` refuses to run as administrator, because ICE reads files that nobody can trust |
 | Files up to 256 MB | A virtual disk changes all the time, and reading all of it takes minutes |
 
-ICE writes everything it finds to `%LOCALAPPDATA%\ICE\findings.txt`. Its options and the entry that starts it with Windows are in the registry of the current user, and `ice stop` removes both.
+ICE writes everything it finds to `%LOCALAPPDATA%\ICE\findings.txt`. If another antivirus, such as Defender, already blocks a file, that's the only place where ICE mentions it. The other program shows its own message, and a second one wouldn't help.
+
+The options for the background and the entry that starts ICE with Windows are in the registry of the current user, and `ice stop` removes both.
 
 ## When too much happens at once
 
@@ -39,8 +41,10 @@ Such a search takes breaks that are as long as the work, so other programs get t
 | Memory while nothing happens | About 20 MB. The list is 12 MB of that |
 | Memory while it checks a file | Up to 64 MB more, for less than a second |
 | Processor time while nothing happens | None |
-| Time until it finds a new file | 1.2 to 1.4 seconds |
-| The same while other programs keep the processor busy | 1.6 seconds |
+| Time until it finds a new file | 1.2 to 1.4 seconds, also next to Defender |
+| The same while other programs keep the processor busy | 1.6 seconds, or 1.8 next to Defender |
+
+With a short list, ICE needs 8 MB. Task Manager shows even less, because it only counts what is in RAM at the moment: 3 to 5 MB on a real PC.
 
 Thirty seconds after the last check, ICE gives back the memory for scanning. When other programs need memory, Windows takes it from ICE first.
 

@@ -75,12 +75,16 @@ void run()
 
     // The scan calls these two from its own threads.
     const auto on_result = [&](const std::filesystem::path& path, const ice::ScanResult& result) {
-        if (result.verdict() != ice::Verdict::error) {
+        if (result.verdict() != ice::Verdict::error && !is_blocked(result)) {
             ++checked_files;
         }
         if (filter.is_news(path, result)) {
             findings_file.add(describe(path, result));
-            inbox.add(to_finding(path, result));
+            // The program that blocks a file also tells the user about it, so a second
+            // message from ICE wouldn't help anybody.
+            if (!is_blocked(result)) {
+                inbox.add(to_finding(path, result));
+            }
         }
     };
     const auto on_problem = [&](const std::string& message) {

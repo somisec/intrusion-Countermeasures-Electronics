@@ -4,6 +4,11 @@
 #include <algorithm>
 #include <stdexcept>
 
+bool is_blocked(const ice::ScanResult& result)
+{
+    return result.verdict() == ice::Verdict::malicious && !result.sha256();
+}
+
 Finding to_finding(const std::filesystem::path& path, const ice::ScanResult& result)
 {
     const auto reason =
