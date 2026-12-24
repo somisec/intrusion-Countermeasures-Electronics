@@ -27,7 +27,8 @@ public:
     // The user sees the name when a file is on the list.
     HashList(std::string name, std::vector<HashStart> hashes);
 
-    [[nodiscard]] bool contains(const Sha256Digest& hash) const;
+    [[nodiscard]] bool contains(const Sha256Digest& hash) const { return contains(start_of(hash)); }
+    [[nodiscard]] bool contains(const HashStart& start) const;
     [[nodiscard]] std::size_t size() const noexcept { return hashes_.size(); }
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
 

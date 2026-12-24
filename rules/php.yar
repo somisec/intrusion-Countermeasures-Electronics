@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // PHP code that attackers leave behind on a web server, so they can come back.
+//
+// Anybody can make a file larger, for example with a long comment. So a sign that is
+// clear enough counts in files of any size. Weak signs only count together, and only in
+// small files: a large one can have both without any connection.
 
 rule php_web_shell {
     meta:
@@ -29,34 +33,19 @@ rule php_web_shell {
         $assert1 = "ass\x65rt($_GET" nocase
         $assert2 = "ass\x65rt($_POST" nocase
         $assert3 = "ass\x65rt($_REQUEST" nocase
-        // In PHP, text between backticks is a command as well.
-        $backtick1 = "`$_G\x45T["
-        $backtick2 = "`$_P\x4FST["
-        $backtick3 = "`$_R\x45QUEST["
+        // In PHP, text between backticks is a command as well. Many explanations also put
+        // code between backticks, so these look at what comes before.
+        $backtick1 = "=`$_G\x45T["
+        $backtick2 = "=`$_P\x4FST["
+        $backtick3 = "=`$_R\x45QUEST["
+        $backtick4 = "= `$_G\x45T["
+        $backtick5 = "= `$_P\x4FST["
+        $backtick6 = "= `$_R\x45QUEST["
+        $backtick7 = "echo `$_G\x45T["
+        $backtick8 = "echo `$_P\x4FST["
+        $backtick9 = "echo `$_R\x45QUEST["
     condition:
-        filesize < 10MB and any of them
-}
-
-// The same with a step in between: one line takes the command from the web page,
-// and another one runs it. A large program can have both parts without any
-// connection, so this rule only looks at small files.
-rule php_command_from_web_page {
-    meta:
-        description = "PHP code that takes a command from a web page and runs it"
-    strings:
-        $input1 = "$_G\x45T['cmd']"
-        $input2 = "$_G\x45T[\"cmd\"]"
-        $input3 = "$_P\x4FST['cmd']"
-        $input4 = "$_P\x4FST[\"cmd\"]"
-        $input5 = "$_R\x45QUEST['cmd']"
-        $input6 = "$_R\x45QUEST[\"cmd\"]"
-        $run1 = "syst\x65m($cmd" nocase
-        $run2 = "ex\x65c($cmd" nocase
-        $run3 = "passthr\x75($cmd" nocase
-        $run4 = "pop\x65n($cmd" nocase
-        $run5 = "proc_op\x65n($cmd" nocase
-    condition:
-        filesize < 20KB and any of ($input*) and any of ($run*)
+        any of them
 }
 
 rule php_hidden_code {
@@ -69,19 +58,19 @@ rule php_hidden_code {
         $rot13 = "\x65val(str_rot13(" nocase
         $assert = "ass\x65rt(base64_decode(" nocase
     condition:
-        filesize < 10MB and any of them
+        any of them
 }
 
 rule php_reverse_shell {
     meta:
         description = "PHP code that gives somebody else control of the server"
     strings:
+        // From the best-known one. Most of the others are copies of it.
+        $known = "uname -a; w; id; /bin/sh \x2Di"
         $connect = "fsockop\x65n(" nocase
         $run = "proc_op\x65n(" nocase
         $shell1 = "/bin/sh \x2Di"
         $shell2 = "/bin/bash \x2Di"
-        // Sends everything the command prints to the other side.
-        $redirect = "<&3 >&3 2\x3E&3"
     condition:
-        filesize < 10MB and $connect and ($redirect or ($run and any of ($shell*)))
+        $known or (filesize < 10MB and $connect and $run and any of ($shell*))
 }

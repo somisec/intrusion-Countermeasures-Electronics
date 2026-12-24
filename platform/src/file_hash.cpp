@@ -22,4 +22,11 @@ Sha256Digest hash_file(const std::filesystem::path& path)
     return sha256.finish();
 }
 
+Sha256Digest hash_bytes(std::span<const std::uint8_t> bytes)
+{
+    Sha256Stream sha256;
+    sha256.update(bytes);
+    return sha256.finish();
+}
+
 } // namespace ice::platform

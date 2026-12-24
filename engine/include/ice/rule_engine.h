@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -45,12 +46,17 @@ struct RuleInfo {
     bool operator==(const RuleInfo&) const = default;
 };
 
-// Rules only look at files up to this size. Nearly every larger one is a film, a
-// backup or a virtual disk. A virtual disk holds thousands of files, so pieces of
-// completely unrelated ones could add up to a finding.
-inline constexpr std::uint64_t largest_file_for_rules = 64 * 1024 * 1024;
+// The rules need far too long for a file. No normal file does that, but somebody can make
+// one on purpose, because nobody knows what comes after the slow part.
+class RulesTooSlow : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
 
 // Checks one file after another against the rules. Every thread needs its own.
+//
+// A file can have any size. With a limit, an attacker would only have to add enough
+// useless bytes to a file, and no rule would look at it anymore.
 class RuleScan {
 public:
     RuleScan() = default;
@@ -66,10 +72,10 @@ public:
     // Takes the next piece of the file. The pieces can have any size.
     virtual void add(std::span<const std::uint8_t> piece) = 0;
 
-    // Call this at the end of the file. Gives the rules that match it, and none
-    // for a file that is too large for rules.
+    // Call this at the end of the file. Gives the rules that match it.
     //
-    // Throws std::runtime_error if the engine couldn't finish its work.
+    // Throws std::runtime_error if the engine couldn't finish its work, and nothing
+    // matched until then. If the only reason is the time, that's RulesTooSlow.
     [[nodiscard]] virtual std::vector<RuleInfo> finish() = 0;
 };
 

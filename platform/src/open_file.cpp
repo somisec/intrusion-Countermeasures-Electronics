@@ -43,9 +43,11 @@ void OpenFile::write(std::span<const std::uint8_t> data)
     }
 }
 
-void OpenFile::go_to_start()
+void OpenFile::go_to(std::uint64_t offset)
 {
-    if (!SetFilePointerEx(handle_.get(), LARGE_INTEGER{}, nullptr, FILE_BEGIN)) {
+    LARGE_INTEGER place{};
+    place.QuadPart = static_cast<LONGLONG>(offset);
+    if (!SetFilePointerEx(handle_.get(), place, nullptr, FILE_BEGIN)) {
         fail("read");
     }
 }

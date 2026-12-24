@@ -8,11 +8,16 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -142,8 +147,136 @@ TEST_F(ScanFile, FindsAStringBetweenTwoBlocks)
               Verdict::clean);
 }
 
+// The simplest way to hide something from an antivirus: make the file huge, because many of
+// them only look at the first megabytes. ICE has no such limit.
+TEST_F(ScanFile, FindsSomethingInABlownUpFile)
+{
+    knowledge_.rules =
+        ice::load_rules({{"test.yar", "rule marker { strings: $m = \"find me\" condition: $m }"}});
+    constexpr std::uintmax_t huge = 200 * 1024 * 1024;
+
+    const std::filesystem::path at_the_start = write(L"1.bin", "find me");
+    resize(at_the_start, huge);
+    EXPECT_EQ(scan(at_the_start).verdict(), Verdict::suspicious);
+
+    const std::filesystem::path at_the_end = write(L"2.bin", "");
+    resize(at_the_end, huge);
+    EXPECT_EQ(scan(at_the_end).verdict(), Verdict::clean);
+    std::ofstream(at_the_end, std::ios::binary | std::ios::app) << "find me";
+    EXPECT_EQ(scan(at_the_end).verdict(), Verdict::suspicious);
+}
+
+// The start of a disk that VirtualBox has made, with something on it that a rule finds.
+std::string virtual_disk()
+{
+    std::string start = "<<< Oracle VM VirtualBox Disk Image >>>\n";
+    start.resize(64);
+    return start + "\x7F\x10\xDA\xBE" + "find me";
+}
+
+// What is on such a disk can only run inside the virtual machine.
+TEST_F(ScanFile, LeavesOutTheRulesForALargeVirtualDisk)
+{
+    knowledge_.rules =
+        ice::load_rules({{"test.yar", "rule marker { strings: $m = \"find me\" condition: $m }"}});
+    const std::filesystem::path disk = write(L"kali.vdi", virtual_disk());
+    EXPECT_EQ(scan(disk).verdict(), Verdict::suspicious); // it isn't large
+
+    resize(disk, 65 * 1024 * 1024);
+    const ice::ScanResult result = scan(disk);
+    EXPECT_EQ(result.verdict(), Verdict::clean);
+    EXPECT_TRUE(result.rules_left_out());
+    EXPECT_TRUE(result.sha256().has_value());
+
+    // The lists still count.
+    knowledge_.malware.emplace_back("a list", std::vector{ice::start_of(*result.sha256())});
+    EXPECT_EQ(scan(disk).verdict(), Verdict::malicious);
+
+    // Both the name and the contents have to fit.
+    const std::filesystem::path page = in_folder(L"kali.php");
+    std::filesystem::rename(disk, page);
+    EXPECT_EQ(scan(page).reasons().size(), 2U);
+    EXPECT_FALSE(scan(page).rules_left_out());
+}
+
+class ScanInSteps : public ScanFile {
+protected:
+    // Calls `between` after every step that wasn't the last one.
+    template <typename Between>
+    [[nodiscard]] ice::ScanResult scan_in_steps(const std::filesystem::path& path,
+                                                Between between) const
+    {
+        FileScanner scanner(knowledge_);
+        scanner.start(path);
+        while (true) {
+            if (std::optional<ice::ScanResult> result = scanner.go_on()) {
+                return *std::move(result);
+            }
+            between();
+        }
+    }
+};
+
+TEST_F(ScanInSteps, SaysTheSameAsAnyOtherScan)
+{
+    knowledge_.rules =
+        ice::load_rules({{"test.yar", "rule marker { strings: $m = \"find me\" condition: $m }"}});
+    constexpr std::size_t step = 8 * 1024 * 1024;
+
+    for (const std::size_t size :
+         {std::size_t{0}, std::size_t{1}, step - 1, step, step + 1, 2 * step, 9 * step + 12345}) {
+        std::string text(size, '.');
+        for (std::size_t place = step - 4; place + 7 <= size; place += step) {
+            text.replace(place, 7, "find me"); // in two steps
+        }
+        const std::filesystem::path path = write(L"file.bin", text);
+
+        int steps = 1;
+        const ice::ScanResult result = scan_in_steps(path, [&steps] { ++steps; });
+        EXPECT_EQ(result.sha256(), ice::platform::hash_file(path)) << size;
+        EXPECT_EQ(result.verdict(), scan(path).verdict()) << size;
+        EXPECT_EQ(result.verdict(), size > step + 1 ? Verdict::suspicious : Verdict::clean) << size;
+        EXPECT_EQ(steps, size / step + 1) << size;
+    }
+}
+
+TEST_F(ScanInSteps, NoticesAnotherFileInTheSamePlace)
+{
+    const std::filesystem::path path = write(L"file.bin", std::string(20 * 1024 * 1024, '.'));
+    const std::filesystem::path other = write(L"other.bin", std::string(20 * 1024 * 1024, ':'));
+    const ice::ScanResult result = scan_in_steps(path, [&path, &other] {
+        std::filesystem::remove(path);
+        MoveFileW(other.c_str(), path.c_str());
+    });
+
+    EXPECT_EQ(result.verdict(), Verdict::error);
+    EXPECT_FALSE(result.sha256().has_value());
+}
+
+// Between two steps, other programs can do everything with the file.
+TEST_F(ScanInSteps, DoesNotHoldOnToTheFile)
+{
+    const std::filesystem::path path = write(L"file.bin", std::string(20 * 1024 * 1024, '.'));
+    const ice::ScanResult result = scan_in_steps(path, [&path] {
+        const HANDLE alone = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE | DELETE, 0,
+                                         nullptr, OPEN_EXISTING, 0, nullptr);
+        EXPECT_NE(alone, INVALID_HANDLE_VALUE);
+        CloseHandle(alone);
+    });
+    EXPECT_EQ(result.verdict(), Verdict::clean);
+}
+
+TEST_F(ScanInSteps, SaysWhenTheFileCannotBeRead)
+{
+    EXPECT_EQ(scan_in_steps(in_folder(L"missing.txt"), [] {}).verdict(), Verdict::error);
+
+    const std::filesystem::path path = write(L"file.bin", std::string(20 * 1024 * 1024, '.'));
+    const ice::ScanResult result = scan_in_steps(path, [&path] { std::filesystem::remove(path); });
+    EXPECT_EQ(result.verdict(), Verdict::error);
+}
+
 // An engine that never gets through a file.
-class SlowEngine : public ice::RuleEngine {
+template <typename Error> class BrokenEngine : public ice::RuleEngine {
 public:
     [[nodiscard]] const std::vector<ice::RuleInfo>& rules() const noexcept override
     {
@@ -161,7 +294,7 @@ private:
         void add(std::span<const std::uint8_t>) override {}
         [[nodiscard]] std::vector<ice::RuleInfo> finish() override
         {
-            throw std::runtime_error("the rules took too long");
+            throw Error("the rules didn't get through");
         }
     };
     std::vector<ice::RuleInfo> rules_;
@@ -169,16 +302,28 @@ private:
 
 TEST_F(ScanFile, DoesNotCallAFileCleanWithoutTheRules)
 {
-    knowledge_.rules = std::make_unique<SlowEngine>();
+    knowledge_.rules = std::make_unique<BrokenEngine<std::runtime_error>>();
 
     const ice::ScanResult unknown = scan(write(L"unknown.txt", "unknown"));
     EXPECT_EQ(unknown.verdict(), Verdict::error);
     ASSERT_EQ(unknown.reasons().size(), 1U);
-    EXPECT_NE(unknown.reasons()[0].detail.find("unknown.txt: the rules took too long"),
+    EXPECT_NE(unknown.reasons()[0].detail.find("unknown.txt: the rules didn't get through"),
               std::string::npos);
 
     // The list of malware still counts.
     EXPECT_EQ(scan(in_folder(L"abc.txt")).verdict(), Verdict::malicious);
+}
+
+// Normal files never need that long. So this is a trick, and the user has to know about it.
+TEST_F(ScanFile, ReportsAFileThatIsMadeToTakeForever)
+{
+    knowledge_.rules = std::make_unique<BrokenEngine<ice::RulesTooSlow>>();
+
+    const ice::ScanResult result = scan(write(L"unknown.txt", "unknown"));
+    EXPECT_EQ(result.verdict(), Verdict::suspicious);
+    ASSERT_EQ(result.reasons().size(), 1U);
+    EXPECT_NE(result.reasons()[0].detail.find("the rules didn't get through"), std::string::npos);
+    EXPECT_TRUE(result.sha256().has_value()); // so the user can trust the file
 }
 
 TEST_F(ScanFile, StartsAgainForEveryFile)

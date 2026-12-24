@@ -24,7 +24,8 @@ public:
     // Fills the buffer as far as possible. Gives 0 at the end of the file.
     [[nodiscard]] std::size_t read(std::span<std::uint8_t> buffer);
     void write(std::span<const std::uint8_t> data);
-    void go_to_start();
+    void go_to_start() { go_to(0); }
+    void go_to(std::uint64_t offset);
 
     // Waits until everything is really on the disk.
     void flush();

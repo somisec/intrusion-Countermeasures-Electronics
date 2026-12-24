@@ -92,9 +92,9 @@ HashList::HashList(std::string name, std::vector<HashStart> hashes)
     hashes_.shrink_to_fit(); // a growing vector keeps room for more
 }
 
-bool HashList::contains(const Sha256Digest& hash) const
+bool HashList::contains(const HashStart& start) const
 {
-    return std::ranges::binary_search(hashes_, start_of(hash));
+    return std::ranges::binary_search(hashes_, start);
 }
 
 HashList read_hash_list(std::istream& input, std::string name)

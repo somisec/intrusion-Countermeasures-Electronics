@@ -5,9 +5,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <random>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -68,16 +72,117 @@ TEST(YaraX, HasNoModulesThatReadFileFormats)
     }
 }
 
+// The names of all rules that match. The file comes in parts of this size.
+std::vector<std::string> names(ice::RuleScan& scan, std::string_view file, std::size_t part)
+{
+    const std::vector<std::uint8_t> bytes(file.begin(), file.end());
+    scan.start(bytes.size());
+    for (std::size_t i = 0; i < bytes.size(); i += part) {
+        scan.add(std::span(bytes).subspan(i, std::min(part, bytes.size() - i)));
+    }
+    std::vector<std::string> names;
+    for (const ice::RuleInfo& rule : scan.finish()) {
+        names.push_back(rule.name);
+    }
+    return names;
+}
+
+// These numbers are tiny, so a short file has many borders between two pieces.
+constexpr ice::YaraXRules::Settings tiny_pieces{
+    .seconds_per_file = 60, .largest_whole_file = 60, .piece = 50, .overlap = 20};
+
+TEST(YaraXInPieces, FindsTextsOnEveryBorder)
+{
+    const ice::YaraXRules rules(
+        {{"test.yar", "rule text { strings: $a = \"twenty letters long.\" condition: $a }"
+                      "rule pattern { strings: $a = /tw[a-z]+ [a-z]+ l.{2}g/ condition: $a }"
+                      "rule once { strings: $a = \"twenty\" condition: #a == 1 }"}},
+        tiny_pieces);
+    const std::unique_ptr<ice::RuleScan> scan = rules.new_scan();
+    const std::vector<std::string> all{"text", "pattern", "once"};
+
+    for (std::size_t place = 0; place < 200; ++place) {
+        const std::string file =
+            std::string(place, '.') + "twenty letters long." + std::string(200 - place, '.');
+        for (const std::size_t part : {1U, 7U, 50U, 64U, 1000U}) {
+            ASSERT_EQ(names(*scan, file, part), all) << place << ' ' << part;
+        }
+    }
+}
+
+// Whether a file is checked in pieces or not, the rules have to find the same.
+TEST(YaraXInPieces, FindsTheSameAsInOnePiece)
+{
+    const std::vector<ice::RuleFile> files{
+        {"test.yar", "rule every { strings: $a = \"ab\" $b = \"bc\" $c = \"cd\" "
+                     "condition: all of them }"
+                     "rule order { strings: $a = \"aba\" $b = \"dcd\" condition: @a[1] < @b[1] }"
+                     "rule count { strings: $a = \"a\" $b = /b+/ condition: #a > #b + 3 }"
+                     "rule gap { strings: $a = { 61 62 [2-9] 63 64 } condition: $a }"
+                     "rule place { strings: $a = /c.d/ condition: $a in (80..120) }"}};
+    const ice::YaraXRules whole(files);
+    const ice::YaraXRules pieces(files, tiny_pieces);
+    const std::unique_ptr<ice::RuleScan> scan_whole = whole.new_scan();
+    const std::unique_ptr<ice::RuleScan> scan_pieces = pieces.new_scan();
+
+    std::mt19937 random(1);
+    std::size_t found = 0;
+    for (int i = 0; i < 5000; ++i) {
+        std::string file(random() % 250, ' ');
+        std::ranges::generate(file, [&random] { return "abcd...."[random() % 8]; });
+        const std::vector<std::string> expected = names(*scan_whole, file, 1000);
+        ASSERT_EQ(names(*scan_pieces, file, 1 + random() % 90), expected) << file;
+        found += expected.size();
+    }
+    EXPECT_GT(found, 1000U);
+    EXPECT_LT(found, 24000U);
+}
+
+TEST(YaraXInPieces, ForgetsAFileThatCouldNotBeRead)
+{
+    const ice::YaraXRules rules(
+        {{"test.yar", "rule a { strings: $a = \"abc\" $b = \"xyz\" condition: $a and $b }"}},
+        tiny_pieces);
+    const std::unique_ptr<ice::RuleScan> scan = rules.new_scan();
+    const std::string first = std::string(100, '.') + "abc" + std::string(100, '.');
+    const std::string second = std::string(100, '.') + "xyz" + std::string(100, '.');
+
+    // Somebody takes out the USB stick here, so nobody calls finish().
+    scan->start(first.size());
+    scan->add(std::vector<std::uint8_t>(first.begin(), first.end()));
+
+    EXPECT_FALSE(matches(*scan, second));
+    EXPECT_FALSE(matches(*scan, first));
+    EXPECT_TRUE(matches(*scan, first + second));
+}
+
+// A file must not be able to hide something behind a part that takes forever.
+TEST(YaraXInPieces, StillReportsWhatItFoundWhenTheTimeIsUp)
+{
+    const ice::YaraXRules rules(
+        {{"test.yar", "rule slow { strings: $a = /abc(a|b|c){0,2000}x/ condition: $a }"
+                      "rule text { strings: $a = \"text\" condition: $a }"}},
+        {.seconds_per_file = 1, .largest_whole_file = 1000, .piece = 5000, .overlap = 1000});
+    const std::unique_ptr<ice::RuleScan> scan = rules.new_scan();
+    std::string slow;
+    while (slow.size() < 3'000'000) {
+        slow += "abc";
+    }
+
+    EXPECT_THROW(static_cast<void>(matches(*scan, slow)), ice::RulesTooSlow);
+    EXPECT_TRUE(matches(*scan, "text" + slow));
+    EXPECT_FALSE(matches(*scan, "abc")); // the next file gets its own time
+}
+
 TEST(YaraX, StopsWhenTheTimeForAFileIsUp)
 {
     const ice::YaraXRules rules(
         {{"slow.yar", "rule slow { condition: for any i in (0..filesize) : "
                       "(for any j in (0..filesize) : (uint8(i) + uint8(j) == 1)) }"}},
-        1);
+        {.seconds_per_file = 1});
     const std::unique_ptr<ice::RuleScan> scan = rules.new_scan();
 
-    EXPECT_THROW(static_cast<void>(matches(*scan, std::string(1'000'000, 'a'))),
-                 std::runtime_error);
+    EXPECT_THROW(static_cast<void>(matches(*scan, std::string(1'000'000, 'a'))), ice::RulesTooSlow);
 
     // The next file gets its own time.
     EXPECT_TRUE(matches(*scan, std::string_view("\0\1", 2)));

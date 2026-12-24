@@ -34,9 +34,13 @@ public:
     struct Settings {
         ChangedFiles::Settings files;
 
-        // Larger files are left to a full scan. A virtual disk changes all the time, and
-        // reading all of it takes minutes.
-        std::uint64_t largest_file = 256 * 1024 * 1024;
+        // ICE checks a file over this size in small steps, so the others don't have to wait.
+        // It only starts when no other program is writing to the file anymore.
+        std::uint64_t large_file = 64 * 1024 * 1024;
+
+        // Files over this size are left to a full scan. Windows can't start a program that is
+        // larger, and reading a huge virtual disk after every change would take minutes.
+        std::uint64_t largest_file = 4ULL * 1024 * 1024 * 1024;
 
         // How long it collects changes before it looks at them. That way, the PC doesn't
         // have to wake up for every single one.

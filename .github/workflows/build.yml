@@ -127,21 +127,41 @@ jobs:
           if (-not ($output -match 'php_web_shell')) { throw "The rule didn't find it" }
           exit 0
 
-      # The same code on a virtual disk. ICE only checks the hash of such a huge file,
-      # and says so.
+      # Many scanners only look at the start of a file, or leave out large ones. So attackers
+      # add hundreds of megabytes that do nothing.
+      - name: Find the same code in a blown-up file
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $folder = "$env:RUNNER_TEMP\blown-up"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          $file = [System.IO.File]::OpenWrite("$folder\page.php")
+          $file.SetLength(1GB)
+          $file.Seek(0, 'End') | Out-Null
+          $file.Write([System.IO.File]::ReadAllBytes("$env:RUNNER_TEMP\write-up\notes.md"))
+          $file.Close()
+          $output = ./build/windows/apps/cli/Release/ice.exe scan $folder
+          if ($LASTEXITCODE -ne 3) { throw "Expected exit code 3, but got $LASTEXITCODE" }
+          $output
+          if (-not ($output -match 'php_web_shell')) { throw "The rule didn't find it" }
+          Remove-Item $folder -Recurse
+          exit 0
+
+      # What is on the disk of a virtual machine can only run in there. ICE only checks the
+      # hash of such a huge file, and says so.
       - name: Leave virtual disks to the hash lists
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
           $folder = "$env:RUNNER_TEMP\disk"
           New-Item -ItemType Directory -Force $folder | Out-Null
-          Copy-Item "$env:RUNNER_TEMP\write-up\notes.md" "$folder\kali.vdi"
           $disk = [System.IO.File]::OpenWrite("$folder\kali.vdi")
+          $disk.Write([byte[]] (@(0) * 64 + 0x7F, 0x10, 0xDA, 0xBE)) # like VirtualBox
+          $disk.Write([System.IO.File]::ReadAllBytes("$env:RUNNER_TEMP\write-up\notes.md"))
           $disk.SetLength(70MB)
           $disk.Close()
           $output = ./build/windows/apps/cli/Release/ice.exe scan $folder
           if ($LASTEXITCODE -ne 0) { throw "Expected exit code 0, but got $LASTEXITCODE" }
           $output
-          if (-not ($output -match 'Only compared the hash of 1 file')) { throw "ICE didn't say so" }
+          if (-not ($output -match 'Only compared the hash of 1 disk')) { throw "ICE didn't say so" }
           exit 0
 
       # Both rule engines have to say the same about real files as well. With only one
@@ -232,8 +252,8 @@ jobs:
           $output
           exit 0
 
-      # YARA-X needs a whole file in memory, so all threads together have a limit for that.
-      # These files are almost as large as the rules allow.
+      # YARA-X gets files up to 64 MB in one piece, so all threads together have a limit for
+      # that memory. Larger files come in small pieces.
       - name: Scan large files with 16 threads and little memory
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
@@ -242,6 +262,12 @@ jobs:
           New-Item -ItemType Directory -Force $folder | Out-Null
           $contents = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(62MB)
           foreach ($i in 1..16) { [System.IO.File]::WriteAllBytes("$folder\$i.bin", $contents) }
+          foreach ($i in 1..4) {
+            $file = [System.IO.File]::OpenWrite("$folder\huge-$i.bin")
+            $file.Write($contents)
+            $file.SetLength(500MB)
+            $file.Close()
+          }
           $scan = Start-Process $ice scan, $folder, --threads, 16 -PassThru -NoNewWindow
           $most = 0
           while (-not $scan.HasExited) {
@@ -265,19 +291,22 @@ jobs:
           if ($LASTEXITCODE -ne 4) { throw "Expected exit code 4, but got $LASTEXITCODE" }
           exit 0
 
-      # The first scan waits for the disk. The others get the same files from
-      # memory, so they show how fast ICE itself is: with YARA-X, with its own
-      # engine and without any rules.
-      - name: Scan the Windows drivers four times, without a false alarm
+      # The first scan waits for the disk, and the second one leaves out what hasn't
+      # changed. The others get the same files from memory, so they show how fast ICE itself
+      # is: with YARA-X, with its own engine and without any rules.
+      - name: Scan the Windows drivers five times, without a false alarm
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
           $ice = (Resolve-Path build/windows/apps/cli/Release/ice.exe).Path
-          foreach ($options in @(), @(), @('--engine', 'ice'), @('--no-builtin-rules')) {
+          foreach ($options in @(), @(), @('--all'), @('--engine', 'ice'), @('--no-builtin-rules')) {
             "== ice scan $options"
             & $ice scan C:\Windows\System32\drivers @options
             if ($LASTEXITCODE -notin 0, 4) { throw "Expected exit code 0 or 4, but got $LASTEXITCODE" }
           }
           exit 0
+
+      - name: Only read what has changed
+        run: ./tests/scan-again.ps1 -IceExe build/windows/apps/cli/Release/ice.exe
 
       # These folders are full of scripts, manuals and tools for developers. If a
       # rule is too broad, this is where it shows.

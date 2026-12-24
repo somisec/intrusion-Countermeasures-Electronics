@@ -1,4 +1,4 @@
-# Every parser gets a fuzzer. Run this one for ten minutes on Linux:
+# Every parser gets a fuzzer. Run the one for rules for ten minutes on Linux:
 #
 #     cmake --preset linux-fuzz
 #     cmake --build --preset linux-fuzz
@@ -7,6 +7,8 @@
 #
 # It starts with the real rules and saves everything interesting in build/corpus.
 # If it finds a crash, it saves the input that caused it.
-add_executable(rule_fuzzer rule_fuzzer.cpp)
-target_link_libraries(rule_fuzzer PRIVATE ice_engine ice_flags)
-target_link_options(rule_fuzzer PRIVATE -fsanitize=fuzzer)
+foreach(name IN ITEMS rule_fuzzer checked_files_fuzzer)
+    add_executable(${name} ${name}.cpp)
+    target_link_libraries(${name} PRIVATE ice_engine ice_flags)
+    target_link_options(${name} PRIVATE -fsanitize=fuzzer)
+endforeach()

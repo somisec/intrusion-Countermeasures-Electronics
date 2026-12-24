@@ -12,7 +12,7 @@
 | 4 | 0.6 s |
 | 16 | 0.4 s |
 
-The whole disk of the same PC, with 547,046 files (258.2 GB), took 408 seconds. That is 633 MB per second, with a list of 1.2 million hashes and Microsoft Defender running at the same time. The next scan took about 30 seconds less.
+The whole disk of the same PC, with 547,046 files (258.2 GB), took 408 seconds. That is 633 MB per second, with a list of 1.2 million hashes and Microsoft Defender running at the same time.
 
 ## On GitHub's Windows machines with 2 logical processors
 
@@ -31,20 +31,33 @@ The times from disk say little. Every row ran on another machine, and GitHub's d
 
 ## Next to Defender
 
-Defender checks a file before another program can open it. This is a scan of Git, 9,547 files with 459 MB, on GitHub's machine with 2 logical processors, 23 December 2026. The files were already in memory.
+Defender checks a file before another program can open it. This is a scan of Git, 9,547 files with 459 MB, on GitHub's machine with 2 logical processors, 24 December 2026. The files were already in memory.
 
 | | Time | Processor time of ICE | Processor time of Defender |
 | --- | --- | --- | --- |
-| Without Defender | 1.4 s | 2.2 s | None |
-| With Defender, first scan | 94.9 s | 4.9 s | 148.7 s |
-| Second scan | 3.5 s | 2.8 s | 3.3 s |
-| Third scan | 2.2 s | 2.7 s | 0.7 s |
+| Without Defender | 1.9 s | 3.2 s | None |
+| With Defender, first scan | 53.2 s | 4.7 s | 93.0 s |
+| Next scan | 0.4 s | 0.7 s | None |
 
-So Defender decides how long the first scan takes, and then it remembers the files.
-
-The PC with 16 logical processors shows the same. On 23 December 2026, a scan of the whole disk with 651,808 files (258.9 GB) took 657 seconds. ICE needed 78 MB of memory and up to 10% of the processor, but Defender up to 90%. Version 0.1 had needed 408 seconds for 547,046 files. ICE itself hasn't become slower since then: without Defender, the last three versions need the same time for the same files.
+So Defender decides how long the first scan takes. The PC with 16 logical processors shows the same. On 23 December 2026, a scan of the whole disk with 651,808 files (258.9 GB) took 657 seconds. ICE needed 78 MB of memory and up to 10% of the processor, but Defender up to 90%.
 
 Every thread of ICE waits until Defender has checked its file. With fewer threads, such as `--threads 4`, Defender has less to do at the same time, and the PC stays free for other work.
+
+## The next scan
+
+ICE remembers clean files, and doesn't open them again until they change. It only asks Windows for the number of the last change of each file, and for that, Defender has nothing to check. This is what 650,000 small files need on the same machine from GitHub:
+
+| | Time | Processor time of ICE | Processor time of Defender |
+| --- | --- | --- | --- |
+| First scan | 169.2 s | 206.4 s | None, it was turned off |
+| Next scan | 25.3 s | 42.3 s | The same |
+| Next scan, next to Defender | 55.1 s | 56.4 s | 1.1 s |
+
+It doesn't matter how large the files are. For all of them together, the list takes 16.5 MB on the disk, and ICE needs up to 38 MB of memory.
+
+A few files are read every time: those that another program can write to at that moment, and those that changed less than a minute before the scan. In `C:\Windows\System32`, that was 201 of 21,550 files.
+
+ICE has to lock a file for a very short moment to find out whether somebody can write to it. It never does that with a file that has just changed. Without this rule, a program that wrote to its log all the time couldn't open it in 1,911 of 20,000 attempts. With it, that never happened.
 
 ## With a full malware list
 
@@ -54,18 +67,20 @@ GitHub's machines need about a second to load a list with a million hashes. Afte
 
 Rules cost little, because ICE reads a file only once for its hash and the rules. On the PC above, the first rules made a scan of the whole disk about 10 seconds longer, and the disk had grown in the meantime too.
 
-Since then, YARA-X runs the rules instead of ICE's own engine. On one core of a Linux machine, both get through about 1,400 MB of programs per second. Rules also skip files over 64 MB now. On a disk with games, films or virtual machines, those are a large part of all the bytes.
+Since then, YARA-X runs the rules instead of ICE's own engine. On one core of a Linux machine, both get through about 1,400 MB of programs per second.
+
+The rules check files of any size. One file with 1 GB takes a core about a second, or up to three seconds if there are only zeros in it. Files that somebody made to be as slow as possible still get through with 4 MB per second or more. The disks of virtual machines are left out, because the two on the PC above alone have about 100 GB.
 
 ## Memory
 
-YARA-X needs a whole file in memory. At first, every thread had its own large file, and a scan of the PC above took up to 0.7 GB. Now all threads share 128 MB for files over 4 MB. If that is used up, a thread waits for the others.
+YARA-X would like to have a whole file in memory. At first, every thread had its own large file, and a scan of the PC above took up to 0.7 GB. Now all threads share 128 MB for files over 4 MB. If that is used up, a thread waits for the others. Files over 64 MB come in pieces of 4 MB, so they don't need more.
 
 | With 16 threads | Before | Now |
 | --- | --- | --- |
 | 16 files of 62 MB at the same time | 813 MB | 175 MB |
 | 76,867 ordinary files | 720 MB | 230 MB |
 
-These numbers come from Linux, where Wine ran ICE. On GitHub's Windows machine, the 16 large files need about 160 MB.
+These numbers come from Linux, where Wine ran ICE. On GitHub's Windows machine, the 16 large files and four more with 500 MB each need 172 MB.
 
 A list with a million hashes takes 12 MB instead of 32. ICE only keeps the first 12 of 32 bytes. The chance that a harmless file has the same start as a hash on the list is still only 1 in 10^22.
 
@@ -73,12 +88,12 @@ In the background, ICE needs about 20 MB. [In the background](background.md) has
 
 ## Measure it on your own PC
 
-The first scan brings the files into memory. Compare the second and the third:
+The first scan brings the files into memory. Compare the second and the third. Without `--all`, they wouldn't read the files again:
 
 ```powershell
 .\ice.exe scan C:\Windows\SysWOW64
-.\ice.exe scan C:\Windows\SysWOW64 --threads 1
-.\ice.exe scan C:\Windows\SysWOW64
+.\ice.exe scan C:\Windows\SysWOW64 --all --threads 1
+.\ice.exe scan C:\Windows\SysWOW64 --all
 ```
 
 Add `--engine ice` to use ICE's own engine, or `--no-builtin-rules` to scan without rules.
