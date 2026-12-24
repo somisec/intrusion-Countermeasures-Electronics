@@ -291,19 +291,22 @@ jobs:
           if ($LASTEXITCODE -ne 4) { throw "Expected exit code 4, but got $LASTEXITCODE" }
           exit 0
 
-      # The first scan waits for the disk. The others get the same files from
-      # memory, so they show how fast ICE itself is: with YARA-X, with its own
-      # engine and without any rules.
-      - name: Scan the Windows drivers four times, without a false alarm
+      # The first scan waits for the disk, and the second one leaves out what hasn't
+      # changed. The others get the same files from memory, so they show how fast ICE itself
+      # is: with YARA-X, with its own engine and without any rules.
+      - name: Scan the Windows drivers five times, without a false alarm
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
           $ice = (Resolve-Path build/windows/apps/cli/Release/ice.exe).Path
-          foreach ($options in @(), @(), @('--engine', 'ice'), @('--no-builtin-rules')) {
+          foreach ($options in @(), @(), @('--all'), @('--engine', 'ice'), @('--no-builtin-rules')) {
             "== ice scan $options"
             & $ice scan C:\Windows\System32\drivers @options
             if ($LASTEXITCODE -notin 0, 4) { throw "Expected exit code 0 or 4, but got $LASTEXITCODE" }
           }
           exit 0
+
+      - name: Only read what has changed
+        run: ./tests/scan-again.ps1 -IceExe build/windows/apps/cli/Release/ice.exe
 
       # These folders are full of scripts, manuals and tools for developers. If a
       # rule is too broad, this is where it shows.

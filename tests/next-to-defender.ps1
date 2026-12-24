@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Lets ICE and Microsoft Defender meet, as they do on almost every PC. Defender must not
 # take a file of ICE for malware, because it would remove that file from the PC of
-# everybody who downloads or builds ICE. And if Defender blocks a file, ICE has to say so.
+# everybody who downloads or builds ICE. If Defender blocks a file, ICE has to say so. And
+# ICE shouldn't keep Defender busy by opening files that haven't changed.
 #
 # Nothing in here is real malware. The script is for GitHub's machines, because it changes
 # the settings of Defender.
@@ -74,4 +75,17 @@ Move-Item C:\box-2 "$HOME\box-2" # Defender only looks at a file when somebody o
 Wait-Until { (Test-Path $findings) -and (Get-Content $findings) -match 'another antivirus: ' } 'ICE wrote that down'
 Get-Content $findings
 & $ice stop
+
+'== How much work ICE makes for Defender'
+$folder = "$env:ProgramFiles\PowerShell"
+foreach ($options in @('--all'), @()) {
+    "ice scan ""$folder"" $options"
+    $before = (Get-Process MsMpEng).TotalProcessorTime
+    $output = & $ice scan $folder @options
+    $output
+    $seconds = ((Get-Process MsMpEng).TotalProcessorTime - $before).TotalSeconds
+    "Defender needed {0:N1} seconds of processor time" -f $seconds
+}
+if (-not ($output -match "^Another .+ haven't changed")) { throw 'ICE has read everything again' }
+if ($seconds -gt 5) { throw 'Defender still had to work' }
 Set-MpPreference -DisableRealtimeMonitoring $true

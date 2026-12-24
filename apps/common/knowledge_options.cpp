@@ -4,7 +4,9 @@
 #include "wording.h"
 
 #include "ice/builtin_rules.h"
+#include "ice/byte_io.h"
 #include "ice/hash_list.h"
+#include "ice/platform/file_hash.h"
 #include "ice/platform/paths.h"
 #include "ice/platform/text.h"
 
@@ -14,7 +16,6 @@
 #include <format>
 #include <fstream>
 #include <iterator>
-#include <memory>
 #include <stdexcept>
 #include <system_error>
 
@@ -55,7 +56,19 @@ std::vector<ice::HashList> load_hash_lists(const std::vector<std::filesystem::pa
     return lists;
 }
 
-std::unique_ptr<const ice::RuleEngine> load_rules(const KnowledgeOptions& options, const Tell& tell)
+// The hash of the engine and of everything in the files with rules.
+ice::Sha256Digest id_of(const std::vector<ice::RuleFile>& files, ice::Engine engine)
+{
+    ice::ByteWriter all;
+    all.number32(static_cast<std::uint32_t>(engine));
+    for (const ice::RuleFile& file : files) {
+        all.number64(file.text.size()); // so nobody can move text from one file to the next
+        all.bytes({reinterpret_cast<const std::uint8_t*>(file.text.data()), file.text.size()});
+    }
+    return ice::platform::hash_bytes(all.result());
+}
+
+void load_rules(const KnowledgeOptions& options, const Tell& tell, ice::Knowledge& knowledge)
 {
     std::vector<ice::RuleFile> files;
     if (options.builtin_rules) {
@@ -81,13 +94,13 @@ std::unique_ptr<const ice::RuleEngine> load_rules(const KnowledgeOptions& option
                          {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()}});
     }
 
-    std::unique_ptr<const ice::RuleEngine> engine = ice::load_rules(files, options.engine);
+    knowledge.rules = ice::load_rules(files, options.engine);
+    knowledge.rules_id = id_of(files, options.engine);
     for (std::size_t i = builtin; i < files.size(); ++i) {
-        const auto rules = std::ranges::count(engine->rules(), i, &ice::RuleInfo::file);
+        const auto rules = std::ranges::count(knowledge.rules->rules(), i, &ice::RuleInfo::file);
         tell(std::format("Loaded {} from {}.",
                          count(static_cast<std::uint64_t>(rules), "rule", "rules"), files[i].name));
     }
-    return engine;
 }
 
 } // namespace
@@ -112,7 +125,7 @@ ice::Knowledge load_knowledge(const KnowledgeOptions& options, const Tell& tell)
 {
     ice::Knowledge knowledge;
     knowledge.malware = load_hash_lists(options.hash_files, tell);
-    knowledge.rules = load_rules(options, tell);
+    load_rules(options, tell, knowledge);
     if (options.hash_files.empty()) {
         tell("ICE finds much more with a list of known malware. Add one with --hashes.");
     }

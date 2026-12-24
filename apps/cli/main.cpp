@@ -49,6 +49,8 @@ constexpr std::string_view usage =
     "\n"
     "Options for scan:\n"
     "  --quarantine         Ask to move what the scan finds to quarantine\n"
+    "  --all                Check all files. Normally, a scan leaves out clean files that\n"
+    "                       haven't changed since the last one\n"
     "  --threads <number>   How many files to check at once. Normally as many as your\n"
     "                       processor can handle. 1 can be faster on an old hard disk\n"
     "  --show-errors        Show which files couldn't be checked, and why\n"

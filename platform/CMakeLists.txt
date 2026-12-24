@@ -1,6 +1,7 @@
 # Everything that talks to Windows lives here.
 add_library(ice_platform STATIC
     include/ice/platform/background.h
+    include/ice/platform/checked_files_store.h
     include/ice/platform/clock.h
     include/ice/platform/file_hash.h
     include/ice/platform/file_scan.h
@@ -14,6 +15,7 @@ add_library(ice_platform STATIC
     include/ice/platform/trusted_files.h
     include/ice/platform/windows_error.h
     src/background.cpp
+    src/checked_files_store.cpp
     src/clock.cpp
     src/file_hash.cpp
     src/file_scan.cpp

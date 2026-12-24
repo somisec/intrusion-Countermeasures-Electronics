@@ -10,6 +10,7 @@ add_executable(engine_tests
     bounded_queue_test.cpp
     builtin_rules_test.cpp
     changed_files_test.cpp
+    checked_files_test.cpp
     hash_list_test.cpp
     knowledge_test.cpp
     memory_budget_test.cpp
@@ -30,6 +31,7 @@ gtest_discover_tests(engine_tests ${time_to_list_tests})
 
 if(WIN32)
     add_executable(platform_tests
+        checked_files_store_test.cpp
         file_hash_test.cpp
         file_scan_test.cpp
         file_walk_test.cpp
@@ -41,6 +43,7 @@ if(WIN32)
         temp_folder.h
         text_test.cpp
         trusted_files_test.cpp
+        unchanged_files_test.cpp
     )
     target_link_libraries(platform_tests PRIVATE ice_platform ice_flags GTest::gtest_main)
     gtest_discover_tests(platform_tests ${time_to_list_tests})
@@ -117,11 +120,13 @@ if(WIN32)
     set_tests_properties(ice.watch_explains_a_missing_folder PROPERTIES PASS_REGULAR_EXPRESSION
         "ice: there is no folder .+no-such-folder")
 
-    add_test(NAME ice.scan_uses_the_given_number_of_threads COMMAND ice scan "${data}" --threads 3)
+    # ICE remembers clean files, so the second run wouldn't read them without --all.
+    add_test(NAME ice.scan_uses_the_given_number_of_threads
+        COMMAND ice scan "${data}" --all --threads 3)
     set_tests_properties(ice.scan_uses_the_given_number_of_threads PROPERTIES
         PASS_REGULAR_EXPRESSION "Checked 3 files .+ with 3 threads")
 
-    add_test(NAME ice.scan_finds_nothing_without_a_list COMMAND ice scan "${data}")
+    add_test(NAME ice.scan_finds_nothing_without_a_list COMMAND ice scan "${data}" --all)
     set_tests_properties(ice.scan_finds_nothing_without_a_list PROPERTIES PASS_REGULAR_EXPRESSION
         "Checked 3 files .+Found no known malware")
 endif()

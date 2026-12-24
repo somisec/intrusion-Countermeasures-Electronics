@@ -4,6 +4,7 @@ add_library(ice_engine STATIC
     include/ice/bounded_queue.h
     include/ice/byte_io.h
     include/ice/changed_files.h
+    include/ice/checked_files.h
     include/ice/hash_list.h
     include/ice/knowledge.h
     include/ice/memory_budget.h
@@ -19,6 +20,7 @@ add_library(ice_engine STATIC
     include/ice/virtual_disk.h
     src/byte_io.cpp
     src/changed_files.cpp
+    src/checked_files.cpp
     src/hash_list.cpp
     src/knowledge.cpp
     src/pattern_search.cpp

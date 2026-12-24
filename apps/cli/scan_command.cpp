@@ -4,6 +4,7 @@
 #include "finding.h"
 #include "knowledge_options.h"
 #include "quarantine_command.h"
+#include "remembered_files.h"
 #include "wording.h"
 
 #include "ice/knowledge.h"
@@ -36,6 +37,7 @@ struct Options {
     KnowledgeOptions knowledge;
     unsigned threads = ice::platform::default_thread_count();
     bool quarantine = false;
+    bool check_all = false;
     bool show_errors = false;
     bool show_ignored = false;
 };
@@ -63,6 +65,8 @@ Options read_options(Arguments arguments)
                 to_thread_count(arguments.value("--threads needs a number from 1 to 256"));
         } else if (word == L"--quarantine") {
             options.quarantine = true;
+        } else if (word == L"--all") {
+            options.check_all = true;
         } else if (word == L"--show-errors") {
             options.show_errors = true;
         } else if (word == L"--show-ignored") {
@@ -138,6 +142,7 @@ void print_error(std::string_view message)
 struct Totals {
     std::uint64_t checked = 0;
     std::uint64_t checked_bytes = 0;
+    std::uint64_t unchanged = 0; // clean the last time
     std::uint64_t malicious = 0;
     std::uint64_t suspicious = 0;
     std::uint64_t blocked = 0; // by another antivirus
@@ -160,6 +165,13 @@ void print_summary(const Totals& totals, const Options& options)
         first_line += std::format(", {:.0f} MB per second", megabytes / totals.seconds);
     }
     print_line(stdout, first_line + '.');
+    if (totals.unchanged > 0) {
+        print_line(stdout,
+                   std::format("Another {} changed since the last scan, so ICE didn't read {} "
+                               "again. Add --all to do that.",
+                               count(totals.unchanged, "file hasn't", "files haven't"),
+                               totals.unchanged == 1 ? "it" : "them"));
+    }
 
     if (totals.blocked > 0) {
         const bool one = totals.blocked == 1;
@@ -234,6 +246,9 @@ ExitCode scan_command(Arguments arguments)
 
     const Clock::time_point start = Clock::now();
     ice::platform::FileWalker files(options.target);
+    // If somebody asks about a single file, ICE always reads it.
+    const bool check_all = options.check_all || !std::filesystem::is_directory(options.target);
+    RememberedFiles remembered(knowledge, options.target, check_all);
     ProgressLine progress;
     Totals totals;
     std::vector<Finding> findings;
@@ -244,7 +259,9 @@ ExitCode scan_command(Arguments arguments)
         if (result.rules_left_out()) {
             ++totals.virtual_disks;
         }
-        if (result.verdict() == ice::Verdict::error) {
+        if (result.unchanged()) {
+            ++totals.unchanged;
+        } else if (result.verdict() == ice::Verdict::error) {
             ++totals.unreadable;
             if (options.show_errors) {
                 progress.clear();
@@ -273,10 +290,11 @@ ExitCode scan_command(Arguments arguments)
                 }
             }
         }
-        progress.show(totals.checked);
+        progress.show(totals.checked + totals.unchanged);
     };
-    ice::platform::scan_files(files, knowledge, options.threads, on_result);
+    ice::platform::scan_files(files, knowledge, options.threads, on_result, remembered.files());
     progress.clear();
+    remembered.save();
 
     if (options.show_errors) {
         for (const std::string& message : files.unreadable_folders()) {
@@ -288,6 +306,15 @@ ExitCode scan_command(Arguments arguments)
     totals.threads = options.threads;
     totals.seconds = std::chrono::duration<double>(Clock::now() - start).count();
     print_summary(totals, options);
+    if (remembered.started_from_nothing()) {
+        print_line(stdout, "ICE remembers the clean files. The next scan only reads what is new "
+                           "or has changed, so it's much faster.");
+    }
+    if (!check_all && remembered.needs_count_of_changes()) {
+        print_line(stdout, "ICE can't remember the clean files on this drive, because Windows "
+                           "doesn't count the changes there. The README explains how to turn "
+                           "that on.");
+    }
     offer_quarantine(findings);
 
     if (totals.malicious > 0 || totals.suspicious > 0 || totals.blocked > 0) {

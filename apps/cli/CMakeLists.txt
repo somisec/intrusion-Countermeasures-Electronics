@@ -3,6 +3,8 @@ add_executable(ice
     main.cpp
     quarantine_command.cpp
     quarantine_command.h
+    remembered_files.cpp
+    remembered_files.h
     scan_command.cpp
     scan_command.h
     trust_command.cpp

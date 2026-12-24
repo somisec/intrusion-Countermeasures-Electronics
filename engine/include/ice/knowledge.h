@@ -17,6 +17,10 @@ struct Knowledge {
     std::vector<HashList> malware;
     HashList trusted{"trusted files", {}};
     std::unique_ptr<const RuleEngine> rules = load_rules({});
+
+    // Other rules have another one. So somebody who remembers results can see whether they
+    // still count.
+    Sha256Digest rules_id{};
 };
 
 // Decides about a file from its hash and the rules that match it. If the user

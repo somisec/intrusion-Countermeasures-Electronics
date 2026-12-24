@@ -46,4 +46,10 @@ bool is_virtual_disk(std::string_view extension, std::span<const std::uint8_t> s
     });
 }
 
+bool has_name_of_virtual_disk(std::string_view extension) noexcept
+{
+    return std::ranges::any_of(formats,
+                               [&](const Format& format) { return has_name(extension, format); });
+}
+
 } // namespace ice

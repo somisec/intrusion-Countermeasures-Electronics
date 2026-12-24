@@ -24,4 +24,7 @@ inline constexpr std::size_t start_of_virtual_disk = 72;
 [[nodiscard]] bool is_virtual_disk(std::string_view extension,
                                    std::span<const std::uint8_t> start) noexcept;
 
+// Whether the name alone would fit.
+[[nodiscard]] bool has_name_of_virtual_disk(std::string_view extension) noexcept;
+
 } // namespace ice

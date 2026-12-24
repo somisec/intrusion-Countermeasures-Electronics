@@ -19,6 +19,24 @@ It isn't signed yet, so your browser or Windows may warn you about it. With Smar
 
 Scanning only reads files. It never changes, moves or deletes anything, unless you add `--quarantine` and answer the question with yes. It uses the whole processor, but lets other programs go first. See [docs/speed.md](docs/speed.md) for how fast it is.
 
+### The next scan is faster
+
+ICE remembers which files were clean. The next scan only reads what is new or has changed since then, which is a small part of a PC. To read everything again, add `--all`:
+
+```powershell
+.\ice.exe scan C:\ --all
+```
+
+Putting back the date of a file doesn't fool ICE, because Windows also gives every change on a drive a number. ICE reads everything again on its own after 30 days, and when it gets an update or other rules. A new list of malware works right away, also for the files that ICE doesn't read again.
+
+ICE only remembers files on drives that are built into the PC. A USB drive could have been changed on another PC without a trace, so ICE always reads all of it. The same goes for a single file that you ask about.
+
+Windows always counts the changes on drive C:, but not on every other drive. If ICE tells you so, you can turn it on in a PowerShell window that you open as administrator. It works on drives with NTFS and needs 32 MB:
+
+```powershell
+fsutil usn createjournal m=33554432 a=4194304 D:
+```
+
 ### In the background
 
 ```powershell
@@ -48,7 +66,7 @@ Defender also checks every file that ICE opens. That's why it keeps the processo
 .\ice.exe scan C:\ --threads 4
 ```
 
-Defender remembers files for a while, so the next scan can be much faster. [docs/speed.md](docs/speed.md) has the numbers.
+The next scans open hardly any files, so Defender has nothing to do. [docs/speed.md](docs/speed.md) has the numbers.
 
 ### Quarantine
 

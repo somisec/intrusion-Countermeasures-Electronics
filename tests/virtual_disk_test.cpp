@@ -31,6 +31,13 @@ TEST(VirtualDisk, KnowsTheUsualKinds)
     EXPECT_TRUE(check(".vmdk", "KDMV and more"));
     EXPECT_TRUE(check(".qcow2", "QFI\xFB and more"));
     EXPECT_EQ(virtualbox_disk().size(), ice::start_of_virtual_disk);
+
+    for (const char* const name : {".vdi", ".VDI", ".sav", ".vmdk", ".qcow2"}) {
+        EXPECT_TRUE(ice::has_name_of_virtual_disk(name)) << name;
+    }
+    for (const char* const name : {".php", ".vhdx", ".vd", ""}) {
+        EXPECT_FALSE(ice::has_name_of_virtual_disk(name)) << name;
+    }
 }
 
 // The name and the contents both have to fit. PHP, for example, runs its code even if

@@ -57,6 +57,11 @@ public:
     void set_sha256(const Sha256Digest& sha256) { sha256_ = sha256; }
     [[nodiscard]] const std::optional<Sha256Digest>& sha256() const noexcept { return sha256_; }
 
+    // The file was clean the last time, and it hasn't changed since then. So ICE didn't read
+    // it again, and the result has no hash.
+    void set_unchanged() noexcept { unchanged_ = true; }
+    [[nodiscard]] bool unchanged() const noexcept { return unchanged_; }
+
     // Only the hash was checked, because the file is the disk of a virtual machine.
     void set_rules_left_out() noexcept { rules_left_out_ = true; }
     [[nodiscard]] bool rules_left_out() const noexcept { return rules_left_out_; }
@@ -66,6 +71,7 @@ private:
     std::vector<Reason> reasons_;
     std::string dismissed_because_;
     std::optional<Sha256Digest> sha256_;
+    bool unchanged_ = false;
     bool rules_left_out_ = false;
 };
 

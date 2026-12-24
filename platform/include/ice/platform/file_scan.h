@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "ice/checked_files.h"
 #include "ice/knowledge.h"
 #include "ice/rule_engine.h"
 #include "ice/verdict.h"
@@ -27,8 +28,10 @@ class WindowsError;
 // Scans one file after another. Every thread needs its own.
 class FileScanner {
 public:
-    // The knowledge has to stay in memory as long as the scanner is in use.
-    explicit FileScanner(const Knowledge& knowledge);
+    // The knowledge has to stay in memory as long as the scanner is in use, and so does
+    // `checked`. With that, scan() doesn't read files again that were clean and haven't
+    // changed since then. It also adds new clean files.
+    explicit FileScanner(const Knowledge& knowledge, CheckedFiles* checked = nullptr);
     ~FileScanner();
 
     FileScanner(const FileScanner&) = delete;
@@ -58,6 +61,10 @@ private:
     class Contents;
     class Steps;
 
+    [[nodiscard]] const CheckedFiles::File* find_unchanged(const std::filesystem::path& path) const;
+
+    const Knowledge& knowledge_;
+    CheckedFiles* checked_;
     std::vector<std::uint8_t> block_;    // the part of a file that was just read
     std::unique_ptr<Contents> contents_; // what ICE already knows about the current file
     std::unique_ptr<Steps> steps_;       // only while a scan in steps is going on

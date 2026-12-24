@@ -2,6 +2,7 @@
 #include "ice/platform/file_scan.h"
 
 #include "file_state.h"
+#include "ice/platform/clock.h"
 #include "ice/platform/paths.h"
 #include "ice/platform/signature.h"
 #include "ice/platform/text.h"
@@ -27,6 +28,21 @@ constexpr std::uint64_t large_virtual_disk = 64 * 1024 * 1024;
 
 // How much go_on() reads.
 constexpr std::uint64_t bytes_per_step = 8 * 1024 * 1024;
+
+// In the unit of Windows, steps of 100 nanoseconds.
+constexpr std::uint64_t one_minute = 60ULL * 10'000'000;
+
+// Whether ICE can remember a file the way it is now. It can't while some program is able to
+// write to it. And there's no point in it for a file that changed just now: most likely, it
+// will change again soon, and the question could get in the way of whoever writes to it.
+bool is_finished(const OpenFile& file)
+{
+    const auto changed =
+        static_cast<std::uint64_t>(file.times_and_attributes().LastWriteTime.QuadPart);
+    const std::uint64_t now = windows_time();
+    const bool just_now = changed <= now && now - changed < one_minute;
+    return !just_now && !can_somebody_write(file);
+}
 
 std::string extension_of(const std::filesystem::path& path)
 {
@@ -193,18 +209,54 @@ template <typename Work> auto result_of(Work work) -> decltype(work())
 
 } // namespace
 
-FileScanner::FileScanner(const Knowledge& knowledge)
-    : block_(size_of_block), contents_(std::make_unique<Contents>(knowledge))
+FileScanner::FileScanner(const Knowledge& knowledge, CheckedFiles* checked)
+    : knowledge_(knowledge), checked_(checked), block_(size_of_block),
+      contents_(std::make_unique<Contents>(knowledge))
 {
 }
 
 FileScanner::~FileScanner() = default;
 
+// Gives nullptr if ICE has to read the file.
+const CheckedFiles::File* FileScanner::find_unchanged(const std::filesystem::path& path) const
+{
+    if (checked_ == nullptr || !checked_->can_find_files()) {
+        return nullptr;
+    }
+    const std::optional<FileMark> mark = mark_of(path);
+    const CheckedFiles::File* const file = mark ? checked_->find(*mark) : nullptr;
+    if (file == nullptr) {
+        return nullptr; // it's new, or somebody has changed it
+    }
+    // The same file can have a second name, and with that one, the rules have to check it.
+    if (file->rules_left_out && !has_name_of_virtual_disk(extension_of(path))) {
+        return nullptr;
+    }
+    // A new list can have a file on it that was clean before.
+    const bool on_a_list = std::ranges::any_of(
+        knowledge_.malware, [file](const HashList& list) { return list.contains(file->hash); });
+    return on_a_list ? nullptr : file;
+}
+
 ScanResult FileScanner::scan(const std::filesystem::path& path, std::uint64_t largest_size)
 {
     return result_of([&]() -> ScanResult {
+        if (const CheckedFiles::File* const file = find_unchanged(path)) {
+            ScanResult result;
+            result.set_unchanged();
+            if (file->rules_left_out) {
+                result.set_rules_left_out();
+            }
+            return result;
+        }
+
+        std::optional<FileMark> mark;
+        bool remember = false;
         {
             OpenFile file = open_for_reading(path);
+            if (checked_ != nullptr) {
+                mark = mark_of(file);
+            }
             contents_->start(path, file.size());
             while (const std::size_t count = file.read(block_)) {
                 if (contents_->bytes() + count > largest_size) {
@@ -212,8 +264,16 @@ ScanResult FileScanner::scan(const std::filesystem::path& path, std::uint64_t la
                 }
                 contents_->add(std::span(block_).first(count));
             }
+            // Somebody could have changed the file while ICE was reading it.
+            remember = mark && is_finished(file) && mark == mark_of(file);
         }
-        return contents_->result();
+        ScanResult result = contents_->result();
+        if (mark && !result.reasons().empty()) {
+            checked_->forget(*mark);
+        } else if (remember) {
+            checked_->add({*mark, start_of(*result.sha256()), result.rules_left_out()});
+        }
+        return result;
     });
 }
 
