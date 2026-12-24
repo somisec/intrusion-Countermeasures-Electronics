@@ -4,6 +4,7 @@
 #include "ice/memory_budget.h"
 #include "ice/rule_engine.h"
 
+#include <cstddef>
 #include <memory>
 #include <vector>
 
@@ -14,16 +15,34 @@ namespace ice {
 // Runs rules with YARA-X (https://virustotal.github.io/yara-x), which knows the whole
 // YARA language. It is written in Rust, and ICE talks to it through its C API.
 //
-// YARA-X needs a whole file in memory. Rules only look at files up to
-// `largest_file_for_rules`, but with 16 threads that could still be 1 GB. So the
-// threads share a budget, and wait for each other when it is used up.
+// YARA-X would like to have a whole file in memory. For most files, that's fine. With 16
+// threads, it can still be 1 GB, so the threads share a budget, and wait for each other
+// when it is used up.
+//
+// A large file is checked in pieces that overlap a little. The rules still see all of it:
+// one string can be at the start and another one at the end. But some things only work
+// with the whole file in memory, and rules/README.md has a list of them.
 class YaraXRules final : public RuleEngine {
 public:
+    // Only the tests need other numbers.
+    struct Settings {
+        // A rule can be so slow that it would never get through a file. When this time is
+        // up, RuleScan::finish() throws RulesTooSlow. A file in pieces gets one more second
+        // for every 4 MB.
+        unsigned seconds_per_file = 60;
+
+        // Files over this size are checked in pieces.
+        std::size_t largest_whole_file = 64 * 1024 * 1024;
+        std::size_t piece = 4 * 1024 * 1024;
+
+        // Every piece starts with the end of the last one. Without that, nobody would find
+        // a string that lies across the border.
+        std::size_t overlap = 64 * 1024;
+    };
+
     // Throws std::runtime_error with YARA-X's explanation if a file has a mistake.
-    //
-    // A rule can be so slow that it would never get through a large file. When the
-    // time for a file is up, RuleScan::finish() throws an exception.
-    explicit YaraXRules(const std::vector<RuleFile>& files, unsigned seconds_per_file = 60);
+    explicit YaraXRules(const std::vector<RuleFile>& files) : YaraXRules(files, Settings()) {}
+    YaraXRules(const std::vector<RuleFile>& files, const Settings& settings);
 
     [[nodiscard]] const std::vector<RuleInfo>& rules() const noexcept override { return infos_; }
     [[nodiscard]] std::unique_ptr<RuleScan> new_scan() const override;
@@ -34,7 +53,7 @@ private:
     struct Destroy {
         void operator()(YRX_RULES* rules) const noexcept;
     };
-    unsigned seconds_per_file_;
+    Settings settings_;
     std::unique_ptr<YRX_RULES, Destroy> rules_;
     std::vector<RuleInfo> infos_;
     mutable MemoryBudget memory_; // locks itself, so all threads can use it

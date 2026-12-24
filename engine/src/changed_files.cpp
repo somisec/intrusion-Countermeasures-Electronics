@@ -58,9 +58,12 @@ std::optional<ChangedFiles::Item> ChangedFiles::next(Clock::time_point now)
 
 bool ChangedFiles::try_again(const std::filesystem::path& path, Clock::time_point now)
 {
-    const auto file = files_.find(path.native());
+    auto file = files_.find(path.native());
     if (file == files_.end()) {
-        return false; // there was no room to remember it
+        file = remember(path);
+        if (file == files_.end()) {
+            return false;
+        }
     }
     Entry& entry = file->second;
     if (entry.waiting) {

@@ -18,6 +18,7 @@ add_executable(engine_tests
     rule_test.cpp
     sha256_test.cpp
     verdict_test.cpp
+    virtual_disk_test.cpp
 )
 target_link_libraries(engine_tests PRIVATE
     ice_engine ice_rules ice_flags GTest::gtest_main Threads::Threads)

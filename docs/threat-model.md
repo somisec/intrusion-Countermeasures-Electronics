@@ -15,6 +15,7 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 | Someone writing malware | Change a file until no check recognises it | Several kinds of checks, stages 1 to 4 |
 | Someone sending a broken file on purpose | Crash the scanner, or take it over through a bug | Checks before every read, fuzzing, and a sandboxed worker from stage 3. Until then, ICE leaves out the parts of YARA-X that read the inside of files |
 | Someone hiding malware on the PC | Use odd names, very long paths or looping links to keep the scanner away | Open every path in its exact form, don't follow links, and show invisible characters in names |
+| | Add hundreds of megabytes to a file, so that the scanner gives up on it | No size limit. If the rules need far too long for a file, it's suspicious |
 | Someone who shares a file with rules | Crash ICE, fill the memory or read other files with a rule | Limits on everything in a rule file, a time limit for every scanned file, no `include`, and a fuzzer that throws random rules at our own parser |
 | Someone who gets into a library that ICE uses | Put a back door into the next version | The exact version and checksum of every library, no updates without a look at them, and only the parts that ICE needs |
 | Someone who can put a file next to ICE | Plant a fake DLL, for example in the Downloads folder | Load DLLs only from Windows' own folder |
@@ -36,7 +37,7 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 - **Malware that already has administrator rights.** It can shut the service down. Windows only protects a service against that for members of the Microsoft Virus Initiative.
 - **The first moment of a new file.** Until stage 5, the scanner sees a file just after it was written, so it can't stop someone from opening it right away. [In the background](background.md) lists what else it misses there.
 - **Code that hides from the rules.** Rules only see what a file contains in plain text. They know a few tricks, such as the name of a function that is glued together from pieces. But code that is packed, encrypted or disguised in a new way gets past them. Stage 3 works on that.
-- **Files over 64 MB.** Rules don't look at those, and attackers know that scanners have such a limit. Some fill their malware up with zeros for that reason. A scan says how many files were too large.
+- **What is on the disk of a virtual machine.** If a disk from VirtualBox, VMware or QEMU is over 64 MB, ICE only compares its hash, and says so. Somebody can make another file look like such a disk. But its name has to end in `.vdi`, `.sav`, `.vmdk` or `.qcow2` as well, so neither Windows nor a web server would run it.
 - **Data hidden behind a file.** A Windows file can carry extra, invisible contents, called alternate data streams. ICE doesn't scan those yet.
 - **Files that exist only in the cloud.** Reading one would download it, so a scan skips it and says how many it skipped.
 - **Programs that run as the same user.** They can stop ICE in the background, change or delete the files in quarantine and put themselves on the list of trusted files, just like the user can. When the service comes, only the service may do that.

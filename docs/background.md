@@ -20,7 +20,8 @@ flowchart LR
 | Longer and longer pauses | The database of a browser changes all day. ICE checks the same file again after 5 seconds, then after 10, and so on up to 10 minutes |
 | A normal priority for the thread that scans | The first version had a low one. While other programs kept the processor busy, it sometimes took more than three minutes to find a new file. Malware could do that on purpose |
 | Its own program, `ice-watch.exe` | It has no console window. It runs with the rights of the user and `ice start` refuses to run as administrator, because ICE reads files that nobody can trust |
-| Files up to 256 MB | A virtual disk changes all the time, and reading all of it takes minutes |
+| Large files have to wait | ICE checks a file over 64 MB in small steps, so the others don't have to wait for it. And it only starts when nobody writes to the file anymore. Reading a huge download again and again while it grows would be a waste |
+| Nothing over 4 GB | Windows can't start a program that is larger. A virtual disk changes all the time, and reading all of it takes minutes |
 
 ICE writes everything it finds to `%LOCALAPPDATA%\ICE\findings.txt`. If another antivirus, such as Defender, already blocks a file, that's the only place where ICE mentions it. The other program shows its own message, and a second one wouldn't help.
 
@@ -32,14 +33,14 @@ Windows remembers the changes in a folder until ICE asks for them, but only up t
 
 ICE then looks through the whole folder for files that changed in the meantime. It can't rely on the date that everybody sees, because many programs give an unpacked file its old date. So it uses the time of the last change that Windows keeps for itself. That one also moves on when a file or a folder only gets a new name or a new place.
 
-Such a search takes breaks that are as long as the work, so other programs get their turn.
+Such a search takes breaks that are as long as the work, so other programs get their turn. ICE does the same with large files.
 
 ## What it needs
 
 | On GitHub's Windows machine, with a list of a million hashes | |
 | --- | --- |
 | Memory while nothing happens | About 20 MB. The list is 12 MB of that |
-| Memory while it checks a file | Up to 64 MB more, for less than a second |
+| Memory while it checks a file | Up to 64 MB more, for less than a second. A file over 64 MB needs less, because it comes in pieces |
 | Processor time while nothing happens | None |
 | Time until it finds a new file | 1.2 to 1.4 seconds, also next to Defender |
 | The same while other programs keep the processor busy | 1.6 seconds, or 1.8 next to Defender |
@@ -61,7 +62,9 @@ Every row is an automated test, except for the last two.
 | Move a whole folder with malware here | Windows only reports the folder, so ICE looks what is in it |
 | Keep every processor core busy | ICE still finds a new file after two seconds |
 | Lock a file until ICE gives up | It never does. It tries again after a pause of 10 minutes at most |
-| Write to a file faster than ICE can read it | ICE stops after 256 MB and goes on with the other files |
+| Make a file huge, so that ICE gives up on it | ICE checks all of it, up to 4 GB |
+| Keep ICE busy with huge files | The small ones don't have to wait for them |
+| Write to a file faster than ICE can read it | ICE stops after 64 MB and goes on with the other files. It comes back when nobody writes to this one anymore |
 | Fill the memory with thousands of extremely long file names | ICE only remembers about 8 MB of them, and looks for the rest later |
 | Make an empty file, wait for the check, and fill it through a memory mapping | **The attack works.** Windows doesn't report a change like that. A scan of the folder finds the file |
 | Stop ICE, or change its options in the registry | **The attack works.** Every program that runs as the same user may do that, until a service protects ICE |
@@ -71,7 +74,7 @@ Every row is an automated test, except for the last two.
 - **The first second.** Another program can open a new file before ICE has checked it.
 - **Files that were there before.** ICE only looks at changes. A scan checks everything.
 - **Changes while ICE isn't running,** for example before you sign in.
-- **Files over 256 MB,** and files that exist only in the cloud. ICE should notice when Windows downloads one of those, but nobody has tested that with OneDrive yet.
+- **Files over 4 GB,** and files that exist only in the cloud. ICE should notice when Windows downloads one of those, but nobody has tested that with OneDrive yet.
 - **Some lost changes.** If somebody fakes the time of the last change, the search after lost changes doesn't find the file. USB sticks don't have that time at all, so ICE has to rely on the normal date there.
 - **Files that crash ICE.** If a file ever manages to crash YARA-X, ICE is gone until the next start. From stage 3 on, a separate process takes that risk.
 

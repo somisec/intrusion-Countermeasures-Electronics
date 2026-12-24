@@ -213,31 +213,44 @@ TEST_P(EveryEngine, ForgetsThePreviousFile)
     EXPECT_EQ(matches(*scan, ""), nothing);
 }
 
-TEST_P(EveryEngine, SkipsHugeFiles)
+// Attackers fill up a file with useless bytes, and hope that nobody checks large files.
+TEST_P(EveryEngine, FindsTextsAnywhereInAHugeFile)
 {
-    const auto rules =
-        load({{"test.yar", "rule a { strings: $a = \"abc\" condition: $a and filesize > 2 }"}});
+    const auto rules = load({{"test.yar", "rule both { strings: $a = \"abc\" $b = \"xyz\" "
+                                          "condition: $a and $b }"
+                                          "rule start { strings: $a = \"abc\" "
+                                          "condition: $a at 0 }"}});
     const std::unique_ptr<ice::RuleScan> scan = rules->new_scan();
-    // A file can grow while ICE reads it, so the size at the start can be wrong.
-    const auto finds_it_in_a_file_with = [&scan](std::uint64_t size, std::uint64_t at_the_start) {
-        const std::vector<std::uint8_t> text{'a', 'b', 'c'};
-        const std::vector<std::uint8_t> blanks(1024 * 1024, ' ');
-        scan->start(at_the_start);
-        scan->add(text);
-        for (std::uint64_t left = size - text.size(); left > 0;) {
-            const std::uint64_t count = std::min<std::uint64_t>(left, blanks.size());
-            scan->add(std::span(blanks).first(static_cast<std::size_t>(count)));
-            left -= count;
-        }
-        return !scan->finish().empty();
-    };
+    constexpr std::uint64_t megabyte = 1024 * 1024;
+    constexpr std::uint64_t size = 70 * megabyte; // YARA-X checks this in pieces
 
-    constexpr std::uint64_t limit = ice::largest_file_for_rules;
-    EXPECT_TRUE(finds_it_in_a_file_with(limit, limit));
-    EXPECT_TRUE(finds_it_in_a_file_with(limit, 3));
-    EXPECT_FALSE(finds_it_in_a_file_with(limit + 1, limit + 1));
-    EXPECT_FALSE(finds_it_in_a_file_with(limit + 1, 3));
-    EXPECT_TRUE(finds_it_in_a_file_with(3, 3));
+    const auto check = [&](std::uint64_t first, std::uint64_t second, std::uint64_t at_the_start) {
+        std::vector<std::uint8_t> file(size, ' ');
+        std::ranges::copy(std::string("abc"), file.begin() + static_cast<std::ptrdiff_t>(first));
+        std::ranges::copy(std::string("xyz"), file.begin() + static_cast<std::ptrdiff_t>(second));
+        scan->start(at_the_start);
+        for (std::uint64_t i = 0; i < size; i += megabyte) {
+            scan->add(std::span(file).subspan(static_cast<std::size_t>(i), megabyte));
+        }
+        std::vector<std::string> names;
+        for (const ice::RuleInfo& rule : scan->finish()) {
+            names.push_back(rule.name);
+        }
+        return names;
+    };
+    const std::vector<std::string> both{"both"};
+    const std::vector<std::string> both_and_start{"both", "start"};
+
+    EXPECT_EQ(check(0, size - 3, size), both_and_start);
+    EXPECT_EQ(check(size - 3, 0, size), both);
+    EXPECT_EQ(check(4 * megabyte - 1, 30 * megabyte - 2, size), both);
+    // A file can grow while ICE reads it, so the size at the start can be wrong.
+    EXPECT_EQ(check(0, size - 3, 5), both_and_start);
+    EXPECT_EQ(check(64 * megabyte - 1, 5, 6), both);
+
+    // The next file has nothing to do with this one.
+    EXPECT_EQ(matches(*scan, "abc"), std::vector<std::string>{"start"});
+    EXPECT_EQ(matches(*scan, "xyz"), std::vector<std::string>{});
 }
 
 TEST_P(EveryEngine, KnowsWhatTheRulesSayAboutThemselves)

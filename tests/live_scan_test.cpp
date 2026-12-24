@@ -9,17 +9,24 @@
 
 #include <windows.h>
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -89,36 +96,6 @@ protected:
     {
         const std::scoped_lock lock(mutex_);
         return verdicts_.contains(in_folder(name).wstring());
-    }
-
-    // Lets a file or a folder look as if nothing had happened to it since 2012.
-    // Gives false if the system can't do that.
-    static bool make_old(const std::filesystem::path& path)
-    {
-        LARGE_INTEGER time;
-        time.QuadPart = 130'000'000'000'000'000;
-        FILE_BASIC_INFO info{time, time, time, time, 0};
-        const HANDLE handle = open_for_times(path);
-        SetFileInformationByHandle(handle, FileBasicInfo, &info, sizeof(info));
-        CloseHandle(handle);
-        return time_of_last_change(path) == time.QuadPart;
-    }
-
-    // When something last happened to a file, and not only to its contents. It's 0 if the
-    // drive doesn't keep that.
-    static LONGLONG time_of_last_change(const std::filesystem::path& path)
-    {
-        FILE_BASIC_INFO info{};
-        const HANDLE handle = open_for_times(path);
-        GetFileInformationByHandleEx(handle, FileBasicInfo, &info, sizeof(info));
-        CloseHandle(handle);
-        return info.ChangeTime.QuadPart;
-    }
-
-    static HANDLE open_for_times(const std::filesystem::path& path)
-    {
-        return CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, 0, nullptr,
-                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
     }
 
     ice::Knowledge knowledge_;
@@ -201,7 +178,8 @@ TEST_F(LiveScanTest, FindsFilesEvenIfWindowsLosesTheChanges)
 {
     settings_.buffer_size = 32; // too small for even a single one of these names
     write(L"elsewhere/box/one/a-file-with-a-long-name.txt", "bad");
-    const bool knows_all_changes = time_of_last_change(in_folder(L"watched/old.txt")) != 0;
+    // USB sticks don't know when a folder was moved.
+    const bool knows_all_changes = times_of(in_folder(L"watched/old.txt")).ChangeTime.QuadPart != 0;
     bool can_change_times = make_old(in_folder(L"watched/old.txt"));
     for (const std::wstring name : {L"box/one/a-file-with-a-long-name.txt", L"box/one", L"box"}) {
         can_change_times = make_old(in_folder(L"elsewhere/" + name)) && can_change_times;
@@ -212,7 +190,7 @@ TEST_F(LiveScanTest, FindsFilesEvenIfWindowsLosesTheChanges)
               in_folder(L"watched/a-folder-with-a-long-name").c_str());
 
     EXPECT_TRUE(reports(L"watched/a-new-file-with-a-long-name.txt", Verdict::malicious));
-    if (knows_all_changes) { // USB sticks don't know when a folder was moved
+    if (knows_all_changes) {
         EXPECT_TRUE(reports(L"watched/a-folder-with-a-long-name/one/a-file-with-a-long-name.txt",
                             Verdict::malicious));
     }
@@ -241,7 +219,7 @@ class LiveScanMess : public LiveScanTest, public testing::WithParamInterface<std
 
 TEST_P(LiveScanMess, DoesNotConfuseIce)
 {
-    if (GetParam() < 1024 && time_of_last_change(in_folder(L"watched/old.txt")) == 0) {
+    if (GetParam() < 1024 && times_of(in_folder(L"watched/old.txt")).ChangeTime.QuadPart == 0) {
         GTEST_SKIP() << "a USB stick doesn't know when somebody moved a file";
     }
     settings_.buffer_size = GetParam();
@@ -325,7 +303,163 @@ TEST_F(LiveScanTest, ShowsTheRealNameOfAFile)
     EXPECT_TRUE(reports(L"watched/a file with a long name.txt", Verdict::malicious));
 }
 
-TEST_F(LiveScanTest, DoesNotCallALargeFileClean)
+// Everything over ten bytes is a large file in these tests, and every step takes a while.
+class LiveScanOfLargeFiles : public LiveScanTest {
+protected:
+    LiveScanOfLargeFiles()
+    {
+        settings_.large_file = 10;
+        knowledge_.rules = std::make_unique<SlowEngine>(started_);
+        CreateDirectoryW(in_folder(L"elsewhere").c_str(), nullptr);
+    }
+
+    // Makes a file that needs many steps, and waits until ICE has started with it.
+    void start_with_huge_file(const std::wstring& name, std::uintmax_t megabytes)
+    {
+        const std::filesystem::path path = write(L"elsewhere/huge", "");
+        resize(path, megabytes * 1024 * 1024);
+        MoveFileW(path.c_str(), in_folder(name).c_str());
+        for (int i = 0; i < 1000 && !started_; ++i) {
+            Sleep(10);
+        }
+        ASSERT_TRUE(started_);
+    }
+
+    void append(const std::wstring& name, std::string_view text) const
+    {
+        std::ofstream(in_folder(name), std::ios::binary | std::ios::app) << text;
+    }
+
+private:
+    // It reports every file that ends with "bad", and thinks for a moment about every
+    // megabyte.
+    class SlowEngine : public ice::RuleEngine {
+    public:
+        explicit SlowEngine(std::atomic<bool>& started) : started_(started) {}
+        [[nodiscard]] const std::vector<ice::RuleInfo>& rules() const noexcept override
+        {
+            return rules_;
+        }
+        [[nodiscard]] std::unique_ptr<ice::RuleScan> new_scan() const override
+        {
+            return std::make_unique<Scan>(started_);
+        }
+
+    private:
+        class Scan : public ice::RuleScan {
+        public:
+            explicit Scan(std::atomic<bool>& started) : started_(started) {}
+            void start(std::uint64_t) override { end_.clear(); }
+            void add(std::span<const std::uint8_t> piece) override
+            {
+                if (piece.size() == 1024 * 1024) {
+                    started_ = true;
+                    std::this_thread::sleep_for(20ms);
+                }
+                end_.append(piece.begin(), piece.end());
+                end_.erase(0, end_.size() - std::min<std::size_t>(end_.size(), 3));
+            }
+            [[nodiscard]] std::vector<ice::RuleInfo> finish() override
+            {
+                if (end_ != "bad") {
+                    return {};
+                }
+                return {{.name = "bad", .description = "", .verdict = Verdict::suspicious}};
+            }
+
+        private:
+            std::atomic<bool>& started_;
+            std::string end_;
+        };
+        std::atomic<bool>& started_;
+        std::vector<ice::RuleInfo> rules_;
+    };
+
+    std::atomic<bool> started_ = false; // with a huge file
+};
+
+// Nobody has to wait until ICE is done with a huge file.
+TEST_F(LiveScanOfLargeFiles, DoesNotForgetTheSmallOnes)
+{
+    start();
+    start_with_huge_file(L"watched/huge.bin", 200);
+    for (int i = 0; i < 5; ++i) {
+        const std::wstring name = L"watched/" + std::to_wstring(i) + L".txt";
+        write(name, "bad");
+        ASSERT_TRUE(reports(name, Verdict::malicious));
+        ASSERT_FALSE(was_scanned(L"watched/huge.bin"));
+    }
+    EXPECT_TRUE(reports(L"watched/huge.bin", Verdict::clean));
+}
+
+TEST_F(LiveScanOfLargeFiles, ChecksAllOfThem)
+{
+    start();
+    for (int i = 0; i < 250; ++i) {
+        write(L"watched/" + std::to_wstring(i) + L".txt",
+              i % 2 == 0 ? "this one is bad" : "this one is fine");
+    }
+    for (int i = 0; i < 250; ++i) {
+        ASSERT_TRUE(reports(L"watched/" + std::to_wstring(i) + L".txt",
+                            i % 2 == 0 ? Verdict::suspicious : Verdict::clean))
+            << i;
+    }
+}
+
+// A search through a folder can find many more large files than ICE has room for.
+TEST_F(LiveScanOfLargeFiles, FindsThemInAFolderThatWasMovedHere)
+{
+    for (int i = 0; i < 250; ++i) {
+        write(L"elsewhere/box/" + std::to_wstring(i) + L".txt", "this one is bad");
+    }
+    start();
+    MoveFileW(in_folder(L"elsewhere/box").c_str(), in_folder(L"watched/box").c_str());
+
+    for (int i = 0; i < 250; ++i) {
+        ASSERT_TRUE(reports(L"watched/box/" + std::to_wstring(i) + L".txt", Verdict::suspicious))
+            << i;
+    }
+}
+
+// Reading a huge download again and again while it grows would be a waste.
+TEST_F(LiveScanOfLargeFiles, WaitsUntilNobodyWritesToThem)
+{
+    start();
+    const HANDLE file =
+        CreateFileW(in_folder(L"watched/download.bin").c_str(), GENERIC_WRITE,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_NEW, 0, nullptr);
+    ASSERT_NE(file, INVALID_HANDLE_VALUE);
+    DWORD written = 0;
+    WriteFile(file, "the rest of this file is ", 25, &written, nullptr);
+    Sleep(1000);
+    EXPECT_FALSE(was_scanned(L"watched/download.bin"));
+    WriteFile(file, "bad", 3, &written, nullptr);
+    CloseHandle(file);
+
+    EXPECT_TRUE(reports(L"watched/download.bin", Verdict::suspicious));
+}
+
+TEST_F(LiveScanOfLargeFiles, ChecksOneAgainThatChangesInTheMeantime)
+{
+    start();
+    start_with_huge_file(L"watched/huge.bin", 40);
+    append(L"watched/huge.bin", "bad");
+
+    EXPECT_TRUE(reports(L"watched/huge.bin", Verdict::suspicious));
+}
+
+TEST_F(LiveScanOfLargeFiles, StopsInTheMiddleOfOne)
+{
+    start();
+    start_with_huge_file(L"watched/huge.bin", 200);
+    const auto before = std::chrono::steady_clock::now();
+    live_.reset();
+
+    EXPECT_FALSE(was_scanned(L"watched/huge.bin"));
+    EXPECT_LT(std::chrono::steady_clock::now() - before, 5s);
+}
+
+TEST_F(LiveScanTest, DoesNotCallAFileCleanThatIsTooLarge)
 {
     settings_.largest_file = 10;
     start();

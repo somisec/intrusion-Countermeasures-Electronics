@@ -11,7 +11,6 @@
 #include "ice/platform/parallel_scan.h"
 #include "ice/platform/paths.h"
 #include "ice/platform/text.h"
-#include "ice/rule_engine.h"
 #include "ice/verdict.h"
 
 #include <windows.h>
@@ -145,7 +144,7 @@ struct Totals {
     std::uint64_t ignored = 0;
     std::uint64_t unreadable = 0;
     std::uint64_t online_only = 0;
-    std::uint64_t too_large = 0; // for the rules
+    std::uint64_t virtual_disks = 0;
     unsigned threads = 0;
     double seconds = 0;
 };
@@ -206,11 +205,12 @@ void print_summary(const Totals& totals, const Options& options)
                                count(totals.unreadable, "file or folder", "files or folders"),
                                options.show_errors ? "" : " Add --show-errors to see why."));
     }
-    if (totals.too_large > 0) {
-        print_line(stdout, std::format("Only compared the hash of {}, because rules don't look at "
-                                       "files over {} MB.",
-                                       count(totals.too_large, "file", "files"),
-                                       ice::largest_file_for_rules / (1024 * 1024)));
+    if (totals.virtual_disks > 0) {
+        print_line(stdout, std::format("Only compared the hash of {}. To check what is on {}, scan "
+                                       "inside the virtual machine.",
+                                       count(totals.virtual_disks, "disk of a virtual machine",
+                                             "disks of virtual machines"),
+                                       totals.virtual_disks == 1 ? "it" : "them"));
     }
     if (totals.online_only > 0) {
         print_line(stdout, std::format("Skipped {} that exist only in the cloud, because reading "
@@ -241,6 +241,9 @@ ExitCode scan_command(Arguments arguments)
     // scan_files calls this for one file at a time, so it can simply count.
     const auto on_result = [&](const ice::platform::FoundFile& file,
                                const ice::ScanResult& result) {
+        if (result.rules_left_out()) {
+            ++totals.virtual_disks;
+        }
         if (result.verdict() == ice::Verdict::error) {
             ++totals.unreadable;
             if (options.show_errors) {
@@ -254,9 +257,6 @@ ExitCode scan_command(Arguments arguments)
         } else {
             ++totals.checked;
             totals.checked_bytes += file.size;
-            if (file.size > ice::largest_file_for_rules && !knowledge.rules->rules().empty()) {
-                ++totals.too_large;
-            }
             if (result.verdict() != ice::Verdict::clean) {
                 const bool malicious = result.verdict() == ice::Verdict::malicious;
                 ++(malicious ? totals.malicious : totals.suspicious);

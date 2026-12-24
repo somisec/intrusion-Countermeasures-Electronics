@@ -17,6 +17,8 @@ add_library(ice_platform STATIC
     src/clock.cpp
     src/file_hash.cpp
     src/file_scan.cpp
+    src/file_state.cpp
+    src/file_state.h
     src/file_walk.cpp
     src/folder_contents.cpp
     src/folder_contents.h

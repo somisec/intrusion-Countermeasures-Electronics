@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -73,7 +74,55 @@ protected:
         return file;
     }
 
+    // Makes a file longer or shorter. The new part is full of zeros. Windows doesn't have to
+    // write them to the disk, so this is quick even for a huge file.
+    static void resize(const std::filesystem::path& path, std::uint64_t size)
+    {
+        const HANDLE file =
+            CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        LARGE_INTEGER end{};
+        end.QuadPart = static_cast<LONGLONG>(size);
+        EXPECT_TRUE(SetFilePointerEx(file, end, nullptr, FILE_BEGIN));
+        EXPECT_TRUE(SetEndOfFile(file));
+        CloseHandle(file);
+    }
+
+    // All four times of a file or a folder. Windows gives 0 for the time of the last change
+    // if the drive doesn't keep it.
+    [[nodiscard]] static FILE_BASIC_INFO times_of(const std::filesystem::path& path)
+    {
+        FILE_BASIC_INFO times{};
+        const HANDLE handle = open_for_times(path);
+        GetFileInformationByHandleEx(handle, FileBasicInfo, &times, sizeof(times));
+        CloseHandle(handle);
+        return times;
+    }
+
+    static void set_times(const std::filesystem::path& path, FILE_BASIC_INFO times)
+    {
+        const HANDLE handle = open_for_times(path);
+        SetFileInformationByHandle(handle, FileBasicInfo, &times, sizeof(times));
+        CloseHandle(handle);
+    }
+
+    // Lets a file or a folder look as if nothing had happened to it since 2012.
+    // Gives false if the system can't do that.
+    static bool make_old(const std::filesystem::path& path)
+    {
+        LARGE_INTEGER time;
+        time.QuadPart = 130'000'000'000'000'000;
+        set_times(path, {time, time, time, time, 0});
+        return times_of(path).ChangeTime.QuadPart == time.QuadPart;
+    }
+
 private:
+    [[nodiscard]] static HANDLE open_for_times(const std::filesystem::path& path)
+    {
+        return CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    }
+
     // A test with several values has a / in its name.
     [[nodiscard]] static std::string name_of_this_test()
     {

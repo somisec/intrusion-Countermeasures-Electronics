@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/platform/live_scan.h"
 
+#include "file_state.h"
 #include "folder_contents.h"
 #include "folder_watch.h"
 #include "ice/platform/file_scan.h"
 #include "ice/platform/paths.h"
 #include "ice/platform/windows_error.h"
+#include "open_file.h"
 #include "unique_handle.h"
 
 #include <windows.h>
@@ -34,8 +36,13 @@ constexpr std::size_t most_memory_for_news = 4 * 1024 * 1024;
 // Windows counts in steps of 100 nanoseconds.
 constexpr std::uint64_t safety_margin = 3 * 10'000'000;
 
-// Nobody waits for the end of a search, so it takes breaks and lets other programs work.
+// Nobody waits for a search or for a large file, so ICE takes breaks from them and lets other
+// programs work.
 constexpr Clock::duration time_until_break = std::chrono::milliseconds(50);
+
+// So many large files can wait for their turn. When there are more, the others come back
+// later.
+constexpr std::size_t most_large_files = 100;
 
 // Some programs still use short names from the old days, such as SETUPF~1.EXE. Windows
 // then reports a change under that name, but the user should get to see the real one.
@@ -53,6 +60,16 @@ std::filesystem::path real_name(const std::filesystem::path& path)
     }
     name.resize(length);
     return name;
+}
+
+// Whether some program is still writing to a file, for example while it downloads it.
+bool is_being_written(const std::filesystem::path& path)
+{
+    try {
+        return can_somebody_write(open_for_reading(path));
+    } catch (const WindowsError&) {
+        return false; // the scan has the same problem, and reports it
+    }
 }
 
 ScanResult error_result(std::string message)
@@ -119,12 +136,16 @@ private:
     [[nodiscard]] std::optional<Clock::time_point> next_time() const;
 
     [[nodiscard]] bool check_next_file();
-    [[nodiscard]] bool search_a_bit();
+    [[nodiscard]] bool do_a_bit_of_slow_work();
     void search_for_lost_changes();
+    void go_on_with_search();
     void do_a_step(Search& search);
     void open(const FolderContents::Item& folder, Search& search);
     void scan(const std::filesystem::path& path, std::uint64_t size);
+    void add_large_file(const std::filesystem::path& path);
+    void go_on_with_large_file();
 
+    void finish(const std::filesystem::path& path, const ScanResult& result);
     void report(const std::filesystem::path& path, const ScanResult& result);
     void report_problem(const std::string& message);
 
@@ -151,6 +172,9 @@ private:
     Clock::time_point end_of_break_ = Clock::time_point::min();
     std::optional<FileScanner> scanner_;
     Clock::time_point last_scan_;
+    std::deque<std::filesystem::path> large_files_;
+    std::optional<FileScanner> large_file_scanner_; // while ICE checks the first of them
+    bool search_is_next_ = false;
 
     // C++ cleans up in reverse order, so these two have to come last.
     std::vector<std::jthread> threads_;
@@ -236,8 +260,8 @@ void LiveScan::Worker::check_changes()
             }
             // Both of them take a turn, so neither can hold up the other one.
             const bool checked = check_next_file();
-            const bool searched = search_a_bit();
-            busy = checked || searched;
+            const bool worked = do_a_bit_of_slow_work();
+            busy = checked || worked;
         } catch (const std::exception& error) {
             // Most likely, there is no memory left. That can be better in a moment.
             report_problem(error.what());
@@ -315,7 +339,7 @@ std::optional<Clock::time_point> LiveScan::Worker::next_time() const
             consider(folder.next_search);
         }
     }
-    if (!searches_.empty()) {
+    if (!searches_.empty() || !large_files_.empty()) {
         consider(end_of_break_);
     }
     if (scanner_) {
@@ -347,17 +371,38 @@ bool LiveScan::Worker::check_next_file()
     return true;
 }
 
-// Gives false if there is nothing to search, or if it's time for a break.
-bool LiveScan::Worker::search_a_bit()
+// Gives false if there is nothing to do, or if it's time for a break.
+bool LiveScan::Worker::do_a_bit_of_slow_work()
 {
     search_for_lost_changes();
     const Clock::time_point start = Clock::now();
-    if (searches_.empty() || start < end_of_break_) {
+    if ((searches_.empty() && large_files_.empty()) || start < end_of_break_) {
         return false;
     }
 
+    // A search and a large file take turns, so neither can hold up the other one.
+    if (!large_files_.empty() && (searches_.empty() || !search_is_next_)) {
+        go_on_with_large_file();
+        search_is_next_ = true;
+    } else {
+        go_on_with_search();
+        search_is_next_ = false;
+    }
+
+    // Half of the time belongs to other programs.
+    const Clock::time_point end = Clock::now();
+    time_since_break_ += end - start;
+    if (time_since_break_ >= time_until_break) {
+        end_of_break_ = end + std::exchange(time_since_break_, Clock::duration(0));
+    }
+    return true;
+}
+
+void LiveScan::Worker::go_on_with_search()
+{
     // Every search does one step, and then it's the turn of the next one. So a huge search
     // doesn't hold up the others.
+    const Clock::time_point start = Clock::now();
     Search& search = searches_.front();
     if (search.folders.empty() && search.files.empty()) {
         if (search.lost_in != nullptr) {
@@ -372,20 +417,16 @@ bool LiveScan::Worker::search_a_bit()
         searches_.push_back(std::move(search));
     }
     searches_.pop_front();
-
-    // Half of the time belongs to other programs.
-    const Clock::time_point end = Clock::now();
-    time_since_break_ += end - start;
-    if (time_since_break_ >= time_until_break) {
-        end_of_break_ = end + std::exchange(time_since_break_, Clock::duration(0));
-    }
-    return true;
 }
 
 // Checks one file or opens one folder.
 void LiveScan::Worker::do_a_step(Search& search)
 {
     if (!search.files.empty()) {
+        if (search.files.back().size > settings_.large_file &&
+            large_files_.size() >= most_large_files) {
+            return; // the search has to wait for them
+        }
         const FolderContents::Item file = std::move(search.files.back());
         search.files.pop_back();
         if (changed_.found(file.path, search.since, Clock::now())) {
@@ -447,17 +488,63 @@ void LiveScan::Worker::scan(const std::filesystem::path& path, std::uint64_t siz
                                         to_display(path), settings_.largest_file / (1024 * 1024))));
         return;
     }
+    if (size > settings_.large_file) {
+        add_large_file(path);
+        return;
+    }
 
     if (!scanner_) {
         scanner_.emplace(knowledge_);
     }
-    const ScanResult result = scanner_->scan(path, settings_.largest_file);
+    const ScanResult result = scanner_->scan(path, settings_.large_file);
     last_scan_ = Clock::now();
+    finish(path, result);
+}
+
+void LiveScan::Worker::add_large_file(const std::filesystem::path& path)
+{
+    // If ICE is in the middle of this file, it needs another turn, because it has changed.
+    const auto first_waiting = large_files_.begin() + (large_file_scanner_ ? 1 : 0);
+    if (std::find(first_waiting, large_files_.end(), path) != large_files_.end()) {
+        return;
+    }
+    if (large_files_.size() < most_large_files) {
+        large_files_.push_back(path);
+    } else {
+        static_cast<void>(changed_.try_again(path, Clock::now()));
+    }
+}
+
+void LiveScan::Worker::go_on_with_large_file()
+{
+    const std::filesystem::path path = large_files_.front();
+    if (!large_file_scanner_) {
+        if (is_being_written(path)) {
+            large_files_.pop_front();
+            if (!changed_.try_again(path, Clock::now())) {
+                report(path, error_result(std::format("{} is large, and another program keeps "
+                                                      "writing to it",
+                                                      to_display(path))));
+            }
+            return;
+        }
+        large_file_scanner_.emplace(knowledge_);
+        large_file_scanner_->start(path);
+    }
+    if (const std::optional<ScanResult> result = large_file_scanner_->go_on()) {
+        large_file_scanner_.reset(); // this also gives back its memory
+        large_files_.pop_front();
+        finish(path, *result);
+    }
+}
+
+void LiveScan::Worker::finish(const std::filesystem::path& path, const ScanResult& result)
+{
     if (result.verdict() == Verdict::error && !result.sha256()) {
         // It couldn't be read. Many files only exist for a moment. Others are in use,
         // and most programs don't need that for long. If another antivirus blocks the
         // file, there is a verdict, and trying again would only wake that program up.
-        if (look_at(path).kind != PathInfo::Kind::file || changed_.try_again(path, last_scan_)) {
+        if (look_at(path).kind != PathInfo::Kind::file || changed_.try_again(path, Clock::now())) {
             return;
         }
     }

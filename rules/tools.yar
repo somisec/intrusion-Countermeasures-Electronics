@@ -5,12 +5,13 @@ rule mimikatz {
         description = "Mimikatz, a program that steals passwords from the memory of Windows"
         ice_verdict = "malicious"
     strings:
-        $name = "mimik\x61tz" nocase ascii wide
-        $author = "gentilk\x69wi" nocase ascii wide
-        $motto = "A La Vie, A L'Am\x6Fur" ascii wide
-        $module1 = "sekurls\x61" ascii wide
-        $module2 = "lsadum\x70" ascii wide
+        // The start of every Windows program. A text about Mimikatz is harmless.
+        $program = "MZ"
+        $text1 = "mimik\x61tz" nocase ascii wide
+        $text2 = "gentilk\x69wi" nocase ascii wide // the author
+        $text3 = "A La Vie, A L'Am\x6Fur" ascii wide
+        $text4 = "sekurls\x61" ascii wide
+        $text5 = "lsadum\x70" ascii wide
     condition:
-        // MZ: the start of every Windows program. A text about it is harmless.
-        uint16(0) == 0x5A4D and filesize < 20MB and 3 of them
+        $program at 0 and 3 of ($text*)
 }

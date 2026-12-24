@@ -54,18 +54,20 @@ GitHub's machines need about a second to load a list with a million hashes. Afte
 
 Rules cost little, because ICE reads a file only once for its hash and the rules. On the PC above, the first rules made a scan of the whole disk about 10 seconds longer, and the disk had grown in the meantime too.
 
-Since then, YARA-X runs the rules instead of ICE's own engine. On one core of a Linux machine, both get through about 1,400 MB of programs per second. Rules also skip files over 64 MB now. On a disk with games, films or virtual machines, those are a large part of all the bytes.
+Since then, YARA-X runs the rules instead of ICE's own engine. On one core of a Linux machine, both get through about 1,400 MB of programs per second.
+
+The rules check files of any size. One file with 1 GB takes a core about a second, or up to three seconds if there are only zeros in it. Files that somebody made to be as slow as possible still get through with 4 MB per second or more. The disks of virtual machines are left out, because the two on the PC above alone have about 100 GB.
 
 ## Memory
 
-YARA-X needs a whole file in memory. At first, every thread had its own large file, and a scan of the PC above took up to 0.7 GB. Now all threads share 128 MB for files over 4 MB. If that is used up, a thread waits for the others.
+YARA-X would like to have a whole file in memory. At first, every thread had its own large file, and a scan of the PC above took up to 0.7 GB. Now all threads share 128 MB for files over 4 MB. If that is used up, a thread waits for the others. Files over 64 MB come in pieces of 4 MB, so they don't need more.
 
 | With 16 threads | Before | Now |
 | --- | --- | --- |
 | 16 files of 62 MB at the same time | 813 MB | 175 MB |
 | 76,867 ordinary files | 720 MB | 230 MB |
 
-These numbers come from Linux, where Wine ran ICE. On GitHub's Windows machine, the 16 large files need about 160 MB.
+These numbers come from Linux, where Wine ran ICE. On GitHub's Windows machine, the 16 large files and four more with 500 MB each need 172 MB.
 
 A list with a million hashes takes 12 MB instead of 32. ICE only keeps the first 12 of 32 bytes. The chance that a harmless file has the same start as a hash on the list is still only 1 in 10^22.
 

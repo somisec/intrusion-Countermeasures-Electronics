@@ -94,7 +94,9 @@ You can add rules of your own:
 
 They are written in the YARA language, which most security tools understand. ICE runs them with [YARA-X](https://virustotal.github.io/yara-x/), so regular expressions work too. [rules/README.md](rules/README.md) shows how to write one, and what ICE leaves out on purpose.
 
-Rules only look at files up to 64 MB. Larger ones are mostly films, backups and virtual disks. ICE still compares their hash, and says at the end how many there were.
+Rules look at files of any size, from the first byte to the last. Attackers like to add hundreds of megabytes to a file, because many scanners give up on it then.
+
+There is one exception: the disks of virtual machines from VirtualBox, VMware and QEMU, if they are over 64 MB. Whatever is on them can only run inside the machine, and the disk of Kali Linux is full of tools for attacks. ICE still compares their hash, and says at the end how many there were.
 
 ### Lists of known malware
 

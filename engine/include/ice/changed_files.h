@@ -60,9 +60,9 @@ public:
     // The next one that is ready to be checked, if there is one.
     [[nodiscard]] std::optional<Item> next(Clock::time_point now);
 
-    // For a file from next() or found() that couldn't be read, maybe because another
-    // program is using it. It gets another turn later. Gives false if this went wrong
-    // so often that it's worth a message.
+    // For a file that couldn't be checked, maybe because another program is using it. It
+    // gets another turn later. Gives false if this went wrong so often that it's worth a
+    // message, or if there is no room for it.
     [[nodiscard]] bool try_again(const std::filesystem::path& path, Clock::time_point now);
 
     // For a folder from next() that nobody looked into, because only its contents had
