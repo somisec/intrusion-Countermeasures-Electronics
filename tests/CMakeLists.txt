@@ -137,6 +137,10 @@ if(WIN32)
     set_tests_properties(ice.scan_uses_the_given_number_of_threads PROPERTIES
         PASS_REGULAR_EXPRESSION "Checked 3 files .+ with 3 threads")
 
+    add_test(NAME ice.scan_shows_every_file COMMAND ice scan "${data}" --all --show-all)
+    set_tests_properties(ice.scan_shows_every_file PROPERTIES
+        PASS_REGULAR_EXPRESSION "clean: .+abc\\.txt.+Checked 3 files")
+
     add_test(NAME ice.scan_finds_nothing_without_a_list COMMAND ice scan "${data}" --all)
     set_tests_properties(ice.scan_finds_nothing_without_a_list PROPERTIES PASS_REGULAR_EXPRESSION
         "Checked 3 files .+Found no known malware")
