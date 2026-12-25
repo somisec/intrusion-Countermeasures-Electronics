@@ -1,0 +1,44 @@
+# Looks for false alarms on many thousands of programs. Start it by hand after a change to
+# the rules, above all after an import: Actions > false alarms > Run workflow.
+# It takes about 45 minutes, so it isn't a part of every push.
+name: false alarms
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# See build.yml for the long codes after "uses:", and for how YARA-X gets here.
+jobs:
+  scan:
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env:
+      VCPKG_ROOT: C:\vcpkg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Find the version of Rust
+        id: rust
+        run: '"version=$((rustc --version).Split(" ")[1])" >> $env:GITHUB_OUTPUT'
+
+      - name: Get YARA-X from an earlier run
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/windows/rust
+          key: yara-x-windows-${{ steps.rust.outputs.version }}-${{ hashFiles('third_party/yara-x/Cargo.*', 'third_party/yara-x/.cargo/*', 'third_party/yara-x/src/*') }}
+
+      - name: Give the files of YARA-X an old date
+        run: Get-ChildItem third_party/yara-x -Recurse -File -Force | ForEach-Object { $_.LastWriteTime = '2026-01-01' }
+
+      - name: Configure
+        run: cmake --preset windows
+
+      - name: Build
+        run: cmake --build --preset windows-release --target ice
+
+      - name: Scan programs that aren't malware
+        run: ./tests/look-for-false-alarms.ps1 -IceExe build/windows/apps/cli/Release/ice.exe

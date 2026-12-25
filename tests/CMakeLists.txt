@@ -25,7 +25,8 @@ target_link_libraries(engine_tests PRIVATE
     ice_engine ice_rules ice_flags GTest::gtest_main Threads::Threads)
 target_compile_definitions(engine_tests PRIVATE ICE_SOURCE_FOLDER="${CMAKE_SOURCE_DIR}")
 if(ICE_YARA_X)
-    target_sources(engine_tests PRIVATE engine_comparison_test.cpp yara_x_rules_test.cpp)
+    target_sources(engine_tests PRIVATE
+        engine_comparison_test.cpp family_rules_test.cpp yara_x_rules_test.cpp)
 endif()
 gtest_discover_tests(engine_tests ${time_to_list_tests})
 

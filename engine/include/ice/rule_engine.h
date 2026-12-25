@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -88,20 +89,31 @@ public:
     RuleEngine(const RuleEngine&) = delete;
     RuleEngine& operator=(const RuleEngine&) = delete;
 
+    // Without the compiled rules, because an engine only loads those when it needs them.
     [[nodiscard]] virtual const std::vector<RuleInfo>& rules() const noexcept = 0;
 
     // The engine has to stay in memory as long as the scan is in use.
     [[nodiscard]] virtual std::unique_ptr<RuleScan> new_scan() const = 0;
 };
 
+// Rules that YARA-X has already compiled. There are about two thousand rules for malware
+// families, and compiling them takes two seconds and 150 MB. So that happens once, when ICE
+// is built. An engine calls this as soon as it needs them.
+using CompiledRules = std::function<std::vector<std::uint8_t>()>;
+
 // Gets rules ready for one of the engines. Two files may have a rule with the same
-// name.
+// name. `for_programs` are more rules, only for Windows programs. ICE's own engine can't
+// use them.
 //
 // Throws std::runtime_error with an explanation if there is a mistake in a file, or
 // something that the engine doesn't know. A rule that is quietly left out would be
 // a hole.
 [[nodiscard]] std::unique_ptr<const RuleEngine> load_rules(std::vector<RuleFile> files,
-                                                           Engine engine = default_engine);
+                                                           Engine engine = default_engine,
+                                                           CompiledRules for_programs = {});
+
+// Compiles rules with YARA-X, for `for_programs`. Throws std::runtime_error like load_rules().
+[[nodiscard]] std::vector<std::uint8_t> compile_rules(const std::vector<RuleFile>& files);
 
 // What a rule says about itself with ice_verdict = "suspicious" or "malicious".
 // Gives nothing for any other text.

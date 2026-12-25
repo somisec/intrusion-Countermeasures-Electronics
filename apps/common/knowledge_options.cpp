@@ -18,6 +18,7 @@
 #include <iterator>
 #include <stdexcept>
 #include <system_error>
+#include <utility>
 
 using ice::platform::to_display;
 
@@ -71,10 +72,13 @@ ice::Sha256Digest id_of(const std::vector<ice::RuleFile>& files, ice::Engine eng
 void load_rules(const KnowledgeOptions& options, const Tell& tell, ice::Knowledge& knowledge)
 {
     std::vector<ice::RuleFile> files;
+    ice::CompiledRules families;
     if (options.builtin_rules) {
         files = ice::builtin_rules(options.engine);
+        families = ice::family_rules();
         if (ice::has_yara_x && options.engine == ice::Engine::ice) {
-            tell("ICE's own engine leaves out the built-in rules that need YARA-X.");
+            tell("ICE's own engine leaves out all rules that need YARA-X, and those are most of "
+                 "them.");
         }
     }
     const std::size_t builtin = files.size();
@@ -94,7 +98,7 @@ void load_rules(const KnowledgeOptions& options, const Tell& tell, ice::Knowledg
                          {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()}});
     }
 
-    knowledge.rules = ice::load_rules(files, options.engine);
+    knowledge.rules = ice::load_rules(files, options.engine, std::move(families));
     knowledge.rules_id = id_of(files, options.engine);
     for (std::size_t i = builtin; i < files.size(); ++i) {
         const auto rules = std::ranges::count(knowledge.rules->rules(), i, &ice::RuleInfo::file);
@@ -126,9 +130,6 @@ ice::Knowledge load_knowledge(const KnowledgeOptions& options, const Tell& tell)
     ice::Knowledge knowledge;
     knowledge.malware = load_hash_lists(options.hash_files, tell);
     load_rules(options, tell, knowledge);
-    if (options.hash_files.empty()) {
-        tell("ICE finds much more with a list of known malware. Add one with --hashes.");
-    }
     return knowledge;
 }
 

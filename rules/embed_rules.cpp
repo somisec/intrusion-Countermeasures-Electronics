@@ -2,14 +2,17 @@
 //
 // Builds the rules into the program. CMake runs this during the build:
 //
-//     embed_rules <output.cpp> <rules.yar>...
+//     embed_rules <output.cpp> <rules.yar>... [--families <rules.yar>...]
 //
-// It also checks the rules, so a mistake in one of them stops the build.
+// It also checks the rules, so a mistake in one of them stops the build. The rules for
+// malware families are so many that it also compiles them.
 
 #include "embedded_files.h"
 
 #include "ice/rule_engine.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -21,6 +24,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -49,51 +53,72 @@ void check(const std::vector<ice::RuleFile>& files, ice::Engine engine)
     }
 }
 
-void embed(const std::filesystem::path& output, const std::vector<std::filesystem::path>& paths)
+// Writes scrambled bytes as an array of texts. A compiler gets through a long text much
+// faster than through a list of millions of numbers.
+std::string to_code(std::string_view name, std::vector<std::uint8_t> bytes)
 {
-    std::string code = "// Made by embed_rules from the files in /rules.\n"
+    constexpr std::size_t bytes_in_a_text = 1024;
+    ice::scramble(bytes, ice::embedded_key, 0);
+
+    std::string code = std::format("constexpr std::string_view {}[] = {{\n", name);
+    for (std::size_t i = 0; i < bytes.size(); i += bytes_in_a_text) {
+        code += "    \"";
+        const std::size_t end = std::min(bytes.size(), i + bytes_in_a_text);
+        for (std::size_t k = i; k < end; ++k) {
+            code += std::format("\\{:03o}", bytes[k]);
+        }
+        code += "\"sv,\n";
+    }
+    return code + "};\n\n";
+}
+
+struct Paths {
+    std::vector<std::filesystem::path> rules;
+    std::vector<std::filesystem::path> families;
+};
+
+std::string embed(const Paths& paths)
+{
+    std::string code = "// Made by embed_rules from the files in /rules and /third_party.\n"
                        "#include \"embedded_files.h\"\n\n"
-                       "#include <array>\n\n"
                        "namespace ice {\n"
-                       "namespace {\n\n";
+                       "namespace {\n\n"
+                       "using namespace std::string_view_literals;\n\n";
     std::string list;
     std::vector<ice::RuleFile> for_both;
     std::vector<ice::RuleFile> for_yara_x;
 
-    for (std::size_t i = 0; i < paths.size(); ++i) {
-        const ice::RuleFile file{paths[i].filename().string(), read_file(paths[i])};
-        const bool needs_yara_x = paths[i].parent_path().filename() == "yara-x";
+    for (std::size_t i = 0; i < paths.rules.size(); ++i) {
+        const std::filesystem::path& path = paths.rules[i];
+        const ice::RuleFile file{path.filename().string(), read_file(path)};
+        const bool needs_yara_x = path.parent_path().filename() == "yara-x";
         for_yara_x.push_back(file);
         if (!needs_yara_x) {
             for_both.push_back(file);
         }
-
-        std::vector<std::uint8_t> bytes(file.text.begin(), file.text.end());
-        ice::scramble(bytes, ice::embedded_key, 0);
-        code += std::format("constexpr std::array<std::uint8_t, {}> file_{}{{", bytes.size(), i);
-        for (std::size_t k = 0; k < bytes.size(); ++k) {
-            code += std::format("{}{:#04x},", k % 16 == 0 ? "\n    " : " ", bytes[k]);
-        }
-        code += "\n};\n\n";
-        list +=
-            std::format("    EmbeddedFile{{\"{}\", {}, file_{}}},\n", file.name, needs_yara_x, i);
+        code += to_code(std::format("file_{}", i), {file.text.begin(), file.text.end()});
+        list += std::format("    {{\"{}\"sv, {}, file_{}}},\n", file.name, needs_yara_x, i);
     }
     check(for_both, ice::Engine::ice);
     if (ice::has_yara_x) {
         check(for_yara_x, ice::Engine::yara_x);
     }
 
-    code += std::format("constexpr std::array<EmbeddedFile, {}> files{{\n{}}};\n\n", paths.size(),
-                        list);
-    code += "} // namespace\n\n"
-            "const std::span<const EmbeddedFile> embedded_files = files;\n\n"
-            "} // namespace ice\n";
-
-    std::ofstream file(output, std::ios::binary);
-    file << code;
-    if (!file.flush()) {
-        throw std::runtime_error("can't write " + output.string());
+    std::vector<ice::RuleFile> families;
+    for (const std::filesystem::path& path : paths.families) {
+        families.push_back({path.filename().string(), read_file(path)});
     }
+    if (!families.empty()) {
+        check(families, ice::Engine::yara_x);
+        code += to_code("families", ice::compile_rules(families));
+    }
+
+    code += "constexpr EmbeddedFile files[] = {\n" + list + "};\n\n";
+    code += "} // namespace\n\n"
+            "const std::span<const EmbeddedFile> embedded_files = files;\n";
+    code += std::format("const EmbeddedBytes embedded_families{};\n\n",
+                        families.empty() ? "" : " = families");
+    return code + "} // namespace ice\n";
 }
 
 } // namespace
@@ -101,10 +126,24 @@ void embed(const std::filesystem::path& output, const std::vector<std::filesyste
 int main(int argc, char** argv)
 {
     try {
-        if (argc < 3) {
-            throw std::runtime_error("usage: embed_rules <output.cpp> <rules.yar>...");
+        Paths paths;
+        std::vector<std::filesystem::path>* list = &paths.rules;
+        for (int i = 2; i < argc; ++i) {
+            if (argv[i] == std::string_view("--families")) {
+                list = &paths.families;
+            } else {
+                list->push_back(argv[i]);
+            }
         }
-        embed(argv[1], {argv + 2, argv + argc});
+        if (paths.rules.empty()) {
+            throw std::runtime_error(
+                "usage: embed_rules <output.cpp> <rules.yar>... [--families <rules.yar>...]");
+        }
+        std::ofstream file(argv[1], std::ios::binary);
+        file << embed(paths);
+        if (!file.flush()) {
+            throw std::runtime_error(std::string("can't write ") + argv[1]);
+        }
         return 0;
     } catch (const std::exception& problem) {
         std::fprintf(stderr, "embed_rules: error: %s\n", problem.what());

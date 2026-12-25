@@ -7,6 +7,19 @@
 #include <string>
 
 namespace ice {
+namespace {
+
+std::vector<std::uint8_t> unscramble(EmbeddedBytes pieces)
+{
+    std::vector<std::uint8_t> bytes;
+    for (const std::string_view piece : pieces) {
+        bytes.insert(bytes.end(), piece.begin(), piece.end());
+    }
+    scramble(bytes, embedded_key, 0); // doing it twice gives the original again
+    return bytes;
+}
+
+} // namespace
 
 std::vector<RuleFile> builtin_rules(Engine engine)
 {
@@ -15,11 +28,18 @@ std::vector<RuleFile> builtin_rules(Engine engine)
         if (file.needs_yara_x && engine != Engine::yara_x) {
             continue;
         }
-        std::vector<std::uint8_t> bytes(file.scrambled.begin(), file.scrambled.end());
-        scramble(bytes, embedded_key, 0);
+        const std::vector<std::uint8_t> bytes = unscramble(file.text);
         files.push_back({std::string(file.name), std::string(bytes.begin(), bytes.end())});
     }
     return files;
+}
+
+CompiledRules family_rules()
+{
+    if (embedded_families.empty()) {
+        return {};
+    }
+    return [] { return unscramble(embedded_families); };
 }
 
 } // namespace ice

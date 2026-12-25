@@ -12,7 +12,8 @@
 
 namespace ice {
 
-std::unique_ptr<const RuleEngine> load_rules(std::vector<RuleFile> files, Engine engine)
+std::unique_ptr<const RuleEngine> load_rules(std::vector<RuleFile> files, Engine engine,
+                                             [[maybe_unused]] CompiledRules for_programs)
 {
     for (RuleFile& file : files) {
         // Text files can start with an invisible mark that tells their encoding.
@@ -28,7 +29,7 @@ std::unique_ptr<const RuleEngine> load_rules(std::vector<RuleFile> files, Engine
 
     if (engine == Engine::yara_x) {
 #ifdef ICE_YARA_X
-        return std::make_unique<YaraXRules>(files);
+        return std::make_unique<YaraXRules>(files, YaraXRules::Settings(), std::move(for_programs));
 #else
         throw std::runtime_error("this version of ICE was built without YARA-X");
 #endif
@@ -42,6 +43,15 @@ std::unique_ptr<const RuleEngine> load_rules(std::vector<RuleFile> files, Engine
         }
     }
     return std::make_unique<RuleSet>(std::move(all));
+}
+
+std::vector<std::uint8_t> compile_rules([[maybe_unused]] const std::vector<RuleFile>& files)
+{
+#ifdef ICE_YARA_X
+    return YaraXRules::compile(files);
+#else
+    throw std::runtime_error("this version of ICE was built without YARA-X");
+#endif
 }
 
 std::optional<Verdict> to_rule_verdict(std::string_view text)

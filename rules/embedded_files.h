@@ -9,15 +9,20 @@
 
 namespace ice {
 
+// Scrambled bytes inside the program. They are in many short pieces, because Visual Studio
+// has a limit for the length of a text.
+using EmbeddedBytes = std::span<const std::string_view>;
+
 // A rule file inside the program.
 struct EmbeddedFile {
     std::string_view name;
     bool needs_yara_x = false;
-    std::span<const std::uint8_t> scrambled;
+    EmbeddedBytes text;
 };
 
-// embed_rules writes this list during the build.
+// embed_rules writes both during the build.
 extern const std::span<const EmbeddedFile> embedded_files;
+extern const EmbeddedBytes embedded_families; // compiled, empty without YARA-X
 
 // This isn't a secret. The rules contain pieces of malware, and scrambling keeps
 // other antivirus programs from reacting to ice.exe because of them.
