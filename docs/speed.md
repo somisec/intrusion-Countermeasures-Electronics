@@ -39,6 +39,8 @@ Defender checks a file before another program can open it. This is a scan of Git
 | With Defender, first scan | 53.2 s | 4.7 s | 93.0 s |
 | Next scan | 0.4 s | 0.7 s | None |
 
+This was before the rules for malware families. With them, the first scan takes about 7 seconds without Defender.
+
 So Defender decides how long the first scan takes. The PC with 16 logical processors shows the same. On 23 December 2026, a scan of the whole disk with 651,808 files (258.9 GB) took 657 seconds. ICE needed 78 MB of memory and up to 10% of the processor, but Defender up to 90%.
 
 Every thread of ICE waits until Defender has checked its file. With fewer threads, such as `--threads 4`, Defender has less to do at the same time, and the PC stays free for other work.
@@ -67,7 +69,17 @@ GitHub's machines need about a second to load a list with a million hashes. Afte
 
 Rules cost little, because ICE reads a file only once for its hash and the rules. On the PC above, the first rules made a scan of the whole disk about 10 seconds longer, and the disk had grown in the meantime too.
 
-Since then, YARA-X runs the rules instead of ICE's own engine. On one core of a Linux machine, both get through about 1,400 MB of programs per second.
+Since then, YARA-X runs the rules instead of ICE's own engine. On one core of a Linux machine, both got through about 1,400 MB of programs per second.
+
+The rules for malware families need much more time, because there are 1,943 of them. One core gets through about 130 MB per second with them, and 830 without. That's why ICE only uses them on programs. Everything else is as fast as before. This is `C:\Windows\System32\drivers` on GitHub's Windows machine, 612 files with 158 MB that were already in memory:
+
+| | Time |
+| --- | --- |
+| With all rules | 1.9 s |
+| With ICE's own engine, which doesn't know the rules for families | 0.3 s |
+| Without rules | 0.2 s |
+
+A whole PC shows less of that. The first scan mostly waits for the disk and for Defender, and the next ones only read what has changed.
 
 The rules check files of any size. One file with 1 GB takes a core about a second, or up to three seconds if there are only zeros in it. Files that somebody made to be as slow as possible still get through with 4 MB per second or more. The disks of virtual machines are left out, because the two on the PC above alone have about 100 GB.
 
@@ -80,7 +92,7 @@ YARA-X would like to have a whole file in memory. At first, every thread had its
 | 16 files of 62 MB at the same time | 813 MB | 175 MB |
 | 76,867 ordinary files | 720 MB | 230 MB |
 
-These numbers come from Linux, where Wine ran ICE. On GitHub's Windows machine, the 16 large files and four more with 500 MB each need 172 MB.
+These numbers come from Linux, where Wine ran ICE. On GitHub's Windows machine, the 16 large files and four more with 500 MB each need 186 MB. All of them start like programs there, so every thread uses the rules for malware families. Those take about 15 MB, and 2 MB more for each thread.
 
 A list with a million hashes takes 12 MB instead of 32. ICE only keeps the first 12 of 32 bytes. The chance that a harmless file has the same start as a hash on the list is still only 1 in 10^22.
 
