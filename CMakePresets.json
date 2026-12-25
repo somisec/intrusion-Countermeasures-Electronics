@@ -64,7 +64,7 @@
     { "name": "windows-release", "configurePreset": "windows", "configuration": "Release" },
     { "name": "linux", "configurePreset": "linux" },
     { "name": "linux-threads", "configurePreset": "linux-threads" },
-    { "name": "linux-fuzz", "configurePreset": "linux-fuzz", "targets": ["rule_fuzzer", "checked_files_fuzzer"] }
+    { "name": "linux-fuzz", "configurePreset": "linux-fuzz", "targets": ["checked_files_fuzzer", "file_type_fuzzer", "rule_fuzzer"] }
   ],
   "testPresets": [
     {

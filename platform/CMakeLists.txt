@@ -5,6 +5,7 @@ add_library(ice_platform STATIC
     include/ice/platform/clock.h
     include/ice/platform/file_hash.h
     include/ice/platform/file_scan.h
+    include/ice/platform/file_type.h
     include/ice/platform/file_walk.h
     include/ice/platform/live_scan.h
     include/ice/platform/parallel_scan.h
@@ -21,6 +22,7 @@ add_library(ice_platform STATIC
     src/file_scan.cpp
     src/file_state.cpp
     src/file_state.h
+    src/file_type.cpp
     src/file_walk.cpp
     src/folder_contents.cpp
     src/folder_contents.h

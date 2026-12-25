@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/platform/file_scan.h"
 
+#include "ice/platform/background.h"
 #include "ice/platform/file_hash.h"
+#include "ice/platform/file_type.h"
 #include "ice/platform/windows_error.h"
 
+#include "small_program.h"
 #include "temp_folder.h"
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -164,6 +168,47 @@ TEST_F(ScanFile, FindsSomethingInABlownUpFile)
     EXPECT_EQ(scan(at_the_end).verdict(), Verdict::clean);
     std::ofstream(at_the_end, std::ios::binary | std::ios::app) << "find me";
     EXPECT_EQ(scan(at_the_end).verdict(), Verdict::suspicious);
+}
+
+// No rule is needed for this, because ICE looks at what a file is and compares it with the name.
+TEST_F(ScanFile, FindsAProgramWithAMisleadingName)
+{
+    EXPECT_EQ(scan(write(L"setup.exe", small_program())).verdict(), Verdict::clean);
+    EXPECT_EQ(scan(write(L"holiday.png", "\x89PNG\r\n\x1A\n")).verdict(), Verdict::clean);
+
+    for (const wchar_t* const name :
+         {L"holiday.jpg", L"invoice.pdf.exe", L"photo_\u202Egpj.exe", L"r\u00E4kning.pdf.scr"}) {
+        const std::filesystem::path path = write(name, small_program());
+        const ice::ScanResult result = scan(path);
+        EXPECT_EQ(result.verdict(), Verdict::suspicious) << path;
+        ASSERT_EQ(result.reasons().size(), 1U) << path;
+        EXPECT_TRUE(result.reasons()[0].detail.ends_with("(misleading_name)")) << path;
+    }
+
+    // Attackers also use copies of programs that come with Windows. Those are genuine, but the
+    // name isn't.
+    std::array<wchar_t, MAX_PATH> system{};
+    ASSERT_NE(GetSystemDirectoryW(system.data(), static_cast<UINT>(system.size())), 0U);
+    std::filesystem::copy_file(std::wstring(system.data()) + L"\\cmd.exe",
+                               in_folder(L"report.docx.exe"));
+    EXPECT_EQ(scan(in_folder(L"report.docx.exe")).verdict(), Verdict::suspicious);
+
+    // As always, the user has the last word.
+    knowledge_.trusted = ice::HashList(
+        "trusted", {ice::start_of(ice::platform::hash_file(in_folder(L"holiday.jpg")))});
+    EXPECT_EQ(scan(in_folder(L"holiday.jpg")).verdict(), Verdict::clean);
+}
+
+TEST_F(ScanFile, KnowsWhatAFileReallyIs)
+{
+    EXPECT_EQ(ice::platform::type_of_file(ice::platform::path_of_this_program()),
+              ice::FileType::windows_program);
+    EXPECT_EQ(ice::platform::type_of_file(write(L"program.txt", small_program())),
+              ice::FileType::windows_program);
+    EXPECT_EQ(ice::platform::type_of_file(write(L"text.exe", "a text")), ice::FileType::unknown);
+    EXPECT_EQ(ice::platform::type_of_file(write(L"empty.pdf", "")), ice::FileType::unknown);
+    EXPECT_THROW(static_cast<void>(ice::platform::type_of_file(in_folder(L"missing.txt"))),
+                 ice::platform::WindowsError);
 }
 
 // The start of a disk that VirtualBox has made, with something on it that a rule finds.

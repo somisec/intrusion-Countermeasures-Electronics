@@ -164,6 +164,46 @@ jobs:
           Remove-Item $folder -Recurse
           exit 0
 
+      # Everybody can give a program the name of a picture. So ICE looks at the contents.
+      - name: Recognise files, and programs with a misleading name
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $ice = (Resolve-Path build/windows/apps/cli/Release/ice.exe).Path
+          $folder = "$env:RUNNER_TEMP\types"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          Compress-Archive README.md "$folder\a.zip"
+          makecab README.md "$folder\a.cab" | Out-Null
+          C:\Windows\System32\tar.exe -cf "$folder\a.tar" README.md
+          C:\Windows\System32\tar.exe -czf "$folder\a.gz" README.md
+          function First($where, $name) { (Get-ChildItem $where -Recurse -Force -Filter $name -ErrorAction Ignore)[0].FullName }
+          $files = @(
+            @('C:\Windows\explorer.exe', 'Windows program'),
+            @('C:\Windows\System32\shell32.dll', 'Windows program'),
+            @((First C:\Windows\Media *.wav), 'WAV sound'),
+            @((First C:\Windows\Web *.jpg), 'JPEG picture'),
+            @((First C:\Windows\Installer *.msi), 'old Office document or installer'),
+            @((First "$env:ProgramData\Microsoft\Windows\Start Menu" *.lnk), 'Windows shortcut'),
+            @("$folder\a.zip", 'ZIP archive or new Office document'),
+            @("$folder\a.cab", 'cabinet archive'),
+            @("$folder\a.tar", 'TAR archive'),
+            @("$folder\a.gz", 'GZIP archive')
+          )
+          foreach ($file in $files) {
+            $type = & $ice type $file[0]
+            "$($file[0]): $type"
+            if ($type -cne $file[1]) { throw "Expected: $($file[1])" }
+          }
+
+          # These programs belong to Windows, and their signature is fine. The names aren't.
+          $names = 'holiday.jpg', 'invoice.pdf.exe', "photo_$([char] 0x202E)gpj.exe"
+          foreach ($name in $names) { Copy-Item C:\Windows\System32\whoami.exe "$folder\$name" }
+          & $ice type "$folder\holiday.jpg"
+          $output = & $ice scan $folder
+          $output
+          if (-not ($output -match '^Found 3 suspicious files')) { throw 'ICE believes the names' }
+          Remove-Item $folder -Recurse
+          exit 0
+
       # What is on the disk of a virtual machine can only run in there. ICE only checks the
       # hash of such a huge file, and says so.
       - name: Leave virtual disks to the hash lists

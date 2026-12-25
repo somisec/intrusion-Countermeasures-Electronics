@@ -7,7 +7,7 @@
 #
 # It starts with the real rules and saves everything interesting in build/corpus.
 # If it finds a crash, it saves the input that caused it.
-foreach(name IN ITEMS rule_fuzzer checked_files_fuzzer)
+foreach(name IN ITEMS checked_files_fuzzer file_type_fuzzer rule_fuzzer)
     add_executable(${name} ${name}.cpp)
     target_link_libraries(${name} PRIVATE ice_engine ice_flags)
     target_link_options(${name} PRIVATE -fsanitize=fuzzer)
