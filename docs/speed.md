@@ -55,6 +55,8 @@ ICE remembers clean files, and doesn't open them again until they change. It onl
 | Next scan | 25.3 s | 42.3 s | The same |
 | Next scan, next to Defender | 55.1 s | 56.4 s | 1.1 s |
 
+The PC with 16 logical processors shows the same. On 26 December 2026, the first scan read 581,445 files (244.5 GB) in 721 seconds. The next one only read the 1,203 files that were new or had changed, and took 34 seconds.
+
 It doesn't matter how large the files are. For all of them together, the list takes 16.5 MB on the disk, and ICE needs up to 38 MB of memory.
 
 A few files are read every time: those that another program can write to at that moment, and those that changed less than a minute before the scan. In `C:\Windows\System32`, that was 201 of 21,550 files.
@@ -97,6 +99,10 @@ These numbers come from Linux, where Wine ran ICE. On GitHub's Windows machine, 
 A list with a million hashes takes 12 MB instead of 32. ICE only keeps the first 12 of 32 bytes. The chance that a harmless file has the same start as a hash on the list is still only 1 in 10^22.
 
 In the background, ICE needs about 20 MB. [In the background](background.md) has more about that.
+
+## With the sandbox
+
+Since 26 December 2026, a second program looks into the files, in a sandbox. The other numbers on this page are older. With small files, a scan takes up to 16% longer when all of them are in memory already. With large ones, it makes no difference. [The sandbox](sandbox.md#what-it-costs) has the numbers.
 
 ## Measure it on your own PC
 

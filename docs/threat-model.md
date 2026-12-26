@@ -13,7 +13,7 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 | Attacker | What they try | How the project answers |
 | --- | --- | --- |
 | Someone writing malware | Change a file until no check recognises it | Several kinds of checks, stages 1 to 4 |
-| Someone sending a broken file on purpose | Crash the scanner, or take it over through a bug | Checks before every read, fuzzing, and a sandboxed worker from stage 3. Until then, ICE leaves out the parts of YARA-X that read the inside of files |
+| Someone sending a broken file on purpose | Crash the scanner, or take it over through a bug | Checks before every read, and fuzzing. Only `ice-worker.exe` looks into files, in a [sandbox](sandbox.md). If a file breaks it, that file is suspicious |
 | Someone hiding malware on the PC | Use odd names, very long paths or looping links to keep the scanner away | Open every path in its exact form, don't follow links, and show invisible characters in names |
 | | Give a program the name of a document or a picture | Look at the first bytes of every file, and report a program that hides what it is |
 | | Add hundreds of megabytes to a file, so that the scanner gives up on it | No size limit. If the rules need far too long for a file, it's suspicious |
@@ -33,7 +33,7 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 2. **Lock up the PC.** If a scan crashes or takes too long, the file opens and the problem is logged.
 3. **Call a file clean after a failed scan.** That is why `Verdict::error` exists.
 4. **Send anything away without permission.** That includes files, file names and hashes.
-5. **Parse a file with high privileges.** From stage 3, only the sandboxed worker does that.
+5. **Look into a file outside of the sandbox.** ICE's other programs only open files, calculate hashes and make copies. If Windows can't start the sandbox, ICE stops.
 
 ## What it can't stop
 
@@ -43,6 +43,7 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 - **Other names that lie.** ICE knows three tricks, such as `invoice.pdf.exe`. A program called `Invoice (PDF).exe` with the icon of a document fools people as well, and ICE says nothing about it.
 - **What is on the disk of a virtual machine.** If a disk from VirtualBox, VMware or QEMU is over 64 MB, ICE only compares its hash, and says so. Somebody can make another file look like such a disk. But its name has to end in `.vdi`, `.sav`, `.vmdk` or `.qcow2` as well, so neither Windows nor a web server would run it.
 - **A change that isn't on the disk yet.** A program can open a clean file and change it only in memory. Windows counts that change when the program closes the file. Until then, a scan can leave the file out as unchanged. `ice scan --all` reads it.
+- **A file that has taken over the worker.** The sandbox protects the PC from it, but the worker can still say that a file is clean when it isn't. [The sandbox](sandbox.md#what-it-doesnt-solve) lists what else it can't solve.
 - **Data hidden behind a file.** A Windows file can carry extra, invisible contents, called alternate data streams. ICE doesn't scan those yet.
 - **Files that exist only in the cloud.** Reading one would download it, so a scan skips it and says how many it skipped.
 - **Programs that run as the same user.** They can stop ICE in the background, change or delete the files in quarantine and put themselves on the list of trusted or clean files, just like the user can. ICE forgets the list of clean files after 30 days, and `--all` doesn't use it. When the service comes, only the service may change all of that.

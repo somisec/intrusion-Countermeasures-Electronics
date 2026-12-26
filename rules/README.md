@@ -32,7 +32,7 @@ rule php_hidden_code {
 
 ICE runs the rules with [YARA-X](https://virustotal.github.io/yara-x/), which knows the whole YARA language. Two things are left out on purpose:
 
-- **Modules that read the inside of a file**, such as `pe`. Hostile files attack exactly this kind of code, so it has to wait for the sandbox in stage 3. `hash`, `math`, `string` and `time` work.
+- **Modules that read the inside of a file**, such as `pe`. Hostile files attack exactly this kind of code, so it had to wait for the [sandbox](../docs/sandbox.md). Now it can come later in stage 3. `hash`, `math`, `string` and `time` work.
 - **`include`**, because a rule file from somebody else could use it to read other files on your PC.
 
 ICE stops with an error if it can't use a rule. It never leaves one out quietly.
