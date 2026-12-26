@@ -23,3 +23,8 @@ endfunction()
 add_subdirectory(common)
 add_subdirectory(cli)
 add_subdirectory(watch)
+add_subdirectory(worker)
+
+# The programs look for each other in their own folder.
+set_target_properties(ice-watch ice-worker PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:ice>")

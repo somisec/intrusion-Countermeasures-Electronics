@@ -2,8 +2,8 @@
 #pragma once
 
 #include "ice/checked_files.h"
-#include "ice/knowledge.h"
 #include "ice/platform/checked_files_store.h"
+#include "ice/platform/scan_worker.h"
 
 #include <filesystem>
 #include <mutex>
@@ -15,8 +15,8 @@ class RememberedFiles {
 public:
     // `target` is what the scan looks at. With `check_all`, the scan reads every file again,
     // and ICE still remembers them for the next one.
-    RememberedFiles(const ice::Knowledge& knowledge, const std::filesystem::path& target,
-                    bool check_all);
+    RememberedFiles(const ice::platform::WorkerSettings& settings,
+                    const std::filesystem::path& target, bool check_all);
     ~RememberedFiles();
 
     RememberedFiles(const RememberedFiles&) = delete;

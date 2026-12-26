@@ -14,7 +14,4 @@ add_library(ice_app STATIC
     wording.h
 )
 target_include_directories(ice_app PUBLIC .)
-target_link_libraries(ice_app
-    PUBLIC ice_platform
-    PRIVATE ice_rules ice_flags
-)
+target_link_libraries(ice_app PUBLIC ice_platform PRIVATE ice_flags)

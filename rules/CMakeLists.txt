@@ -9,7 +9,7 @@ endif()
 # This small program runs during the build. It checks the rules and turns them
 # into C++ code.
 add_executable(embed_rules embed_rules.cpp embedded_files.h)
-target_link_libraries(embed_rules PRIVATE ice_engine ice_flags)
+target_link_libraries(embed_rules PRIVATE ice_rule_engine ice_flags)
 
 set(embedded "${CMAKE_CURRENT_BINARY_DIR}/embedded_files.cpp")
 add_custom_command(
@@ -27,4 +27,4 @@ add_library(ice_rules STATIC
     "${embedded}"
 )
 target_include_directories(ice_rules PUBLIC include PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(ice_rules PUBLIC ice_engine PRIVATE ice_flags)
+target_link_libraries(ice_rules PUBLIC ice_rule_engine PRIVATE ice_flags)

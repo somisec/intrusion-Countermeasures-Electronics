@@ -11,6 +11,7 @@
 #include "ice/platform/background.h"
 #include "ice/platform/live_scan.h"
 #include "ice/platform/paths.h"
+#include "ice/platform/scan_worker.h"
 #include "ice/platform/text.h"
 #include "ice/verdict.h"
 
@@ -90,6 +91,8 @@ ExitCode watch_command(Arguments arguments)
         return found;
     });
     const ice::Knowledge knowledge = load_knowledge(options.knowledge, show);
+    ice::platform::ScanWorkers workers(to_worker_settings(options.knowledge, show));
+    static_cast<void>(start_worker(workers, show)); // a mistake in a rule should show up now
 
     FindingFilter filter(trusted_files());
     std::uint64_t checked = 0;
@@ -113,8 +116,8 @@ ExitCode watch_command(Arguments arguments)
 
     SetConsoleCtrlHandler(on_ctrl_c, TRUE);
     {
-        const ice::platform::LiveScan live_scan(folders_to_watch(options), knowledge, on_result,
-                                                on_problem, {});
+        const ice::platform::LiveScan live_scan(folders_to_watch(options), knowledge, workers,
+                                                on_result, on_problem, {});
         show(std::format("Every new or changed file gets checked in:{}\nPress Ctrl+C to stop.",
                          list_of_folders(options)));
         stopped.wait(false);
@@ -129,7 +132,7 @@ ExitCode start_command(Arguments arguments)
 {
     const WatchOptions options = read_options(arguments, [](std::wstring_view) { return false; });
 
-    // ICE reads files that nobody can trust. If one of them ever manages to trick it, it
+    // ICE looks into files in a sandbox. But if one of them ever gets out of there, it
     // shouldn't have any power over the whole PC.
     if (ice::platform::runs_as_administrator()) {
         throw std::runtime_error("ICE needs no special rights in the background. Start it from a "
@@ -144,6 +147,8 @@ ExitCode start_command(Arguments arguments)
 
     // A mistake in the options should show up here, and not when the user signs in.
     static_cast<void>(load_knowledge(options.knowledge, show));
+    ice::platform::ScanWorkers workers(to_worker_settings(options.knowledge, show));
+    static_cast<void>(start_worker(workers, show));
     ice::platform::start_in_background(program, to_words(options));
 
     show(std::format(

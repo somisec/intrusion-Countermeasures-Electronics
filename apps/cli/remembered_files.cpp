@@ -31,12 +31,13 @@ BOOL WINAPI on_end(DWORD /*event*/)
 }
 
 // The memory only fits to these rules, and to this version of ICE.
-ice::platform::CheckedFilesStore store_for(const ice::Knowledge& knowledge)
+ice::platform::CheckedFilesStore store_for(const ice::platform::WorkerSettings& settings)
 {
-    ice::ByteWriter both;
-    both.bytes(knowledge.rules_id);
-    both.bytes(ice::platform::hash_file(ice::platform::path_of_this_program()));
-    return {ice::platform::user_data_folder(), ice::platform::hash_bytes(both.result())};
+    ice::ByteWriter all;
+    all.bytes(ice::platform::hash_bytes(to_bytes(settings.to_setup())));
+    all.bytes(ice::platform::hash_file(settings.program));
+    all.bytes(ice::platform::hash_file(ice::platform::path_of_this_program()));
+    return {ice::platform::user_data_folder(), ice::platform::hash_bytes(all.result())};
 }
 
 ice::CheckedFiles load(const std::optional<ice::platform::CheckedFilesStore>& store)
@@ -55,11 +56,11 @@ ice::CheckedFiles load(const std::optional<ice::platform::CheckedFilesStore>& st
 
 } // namespace
 
-RememberedFiles::RememberedFiles(const ice::Knowledge& knowledge,
+RememberedFiles::RememberedFiles(const ice::platform::WorkerSettings& settings,
                                  const std::filesystem::path& target, bool check_all)
     : built_in_drive_(ice::platform::is_on_built_in_drive(target)),
       counted_(ice::platform::drive_counts_changes(target)),
-      store_(built_in_drive_ && counted_ ? std::optional(store_for(knowledge)) : std::nullopt),
+      store_(built_in_drive_ && counted_ ? std::optional(store_for(settings)) : std::nullopt),
       files_(load(store_)), knew_nothing_(files_.size() == 0)
 {
     if (check_all) {

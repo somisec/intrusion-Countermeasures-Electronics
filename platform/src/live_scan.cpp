@@ -17,6 +17,7 @@
 #include <deque>
 #include <exception>
 #include <format>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
@@ -83,10 +84,11 @@ ScanResult error_result(std::string message)
 
 // Every folder has a thread that only collects what changes there. It has to be quick,
 // because Windows doesn't remember much. One more thread does the real work.
-class LiveScan::Worker {
+class LiveScan::Watcher {
 public:
-    Worker(const std::vector<std::filesystem::path>& folders, const Knowledge& knowledge,
-           OnResult on_result, OnProblem on_problem, const Settings& settings);
+    Watcher(const std::vector<std::filesystem::path>& folders, const Knowledge& knowledge,
+            ScanWorkers& workers, OnResult on_result, OnProblem on_problem,
+            const Settings& settings);
 
 private:
     struct Folder {
@@ -117,14 +119,14 @@ private:
     // Tells the threads to stop. Without this, their destructors would wait forever.
     class StopAtTheEnd {
     public:
-        explicit StopAtTheEnd(Worker& worker) noexcept : worker_(worker) {}
-        ~StopAtTheEnd() { worker_.stop(); }
+        explicit StopAtTheEnd(Watcher& watcher) noexcept : watcher_(watcher) {}
+        ~StopAtTheEnd() { watcher_.stop(); }
 
         StopAtTheEnd(const StopAtTheEnd&) = delete;
         StopAtTheEnd& operator=(const StopAtTheEnd&) = delete;
 
     private:
-        Worker& worker_;
+        Watcher& watcher_;
     };
 
     void stop() noexcept;
@@ -145,11 +147,13 @@ private:
     void add_large_file(const std::filesystem::path& path);
     void go_on_with_large_file();
 
+    template <typename Scan> [[nodiscard]] std::optional<ScanResult> with_worker(Scan scan);
     void finish(const std::filesystem::path& path, const ScanResult& result);
     void report(const std::filesystem::path& path, const ScanResult& result);
     void report_problem(const std::string& message);
 
     const Knowledge& knowledge_;
+    ScanWorkers& workers_;
     const Settings settings_;
     std::mutex one_at_a_time_; // guards these two functions
     const OnResult on_result_;
@@ -170,6 +174,7 @@ private:
     std::deque<Search> searches_;
     Clock::duration time_since_break_{0};
     Clock::time_point end_of_break_ = Clock::time_point::min();
+    std::shared_ptr<ScanWorker> worker_; // it ends when nothing has happened for a while
     std::optional<FileScanner> scanner_;
     Clock::time_point last_scan_;
     std::deque<std::filesystem::path> large_files_;
@@ -181,11 +186,11 @@ private:
     const StopAtTheEnd stop_at_the_end_{*this};
 };
 
-LiveScan::Worker::Worker(const std::vector<std::filesystem::path>& folders,
-                         const Knowledge& knowledge, OnResult on_result, OnProblem on_problem,
-                         const Settings& settings)
-    : knowledge_(knowledge), settings_(settings), on_result_(std::move(on_result)),
-      on_problem_(std::move(on_problem)), changed_(settings.files)
+LiveScan::Watcher::Watcher(const std::vector<std::filesystem::path>& folders,
+                           const Knowledge& knowledge, ScanWorkers& workers, OnResult on_result,
+                           OnProblem on_problem, const Settings& settings)
+    : knowledge_(knowledge), workers_(workers), settings_(settings),
+      on_result_(std::move(on_result)), on_problem_(std::move(on_problem)), changed_(settings.files)
 {
     for (const std::filesystem::path& path : folders) {
         try {
@@ -204,7 +209,7 @@ LiveScan::Worker::Worker(const std::vector<std::filesystem::path>& folders,
     threads_.emplace_back([this] { check_changes(); });
 }
 
-void LiveScan::Worker::stop() noexcept
+void LiveScan::Watcher::stop() noexcept
 {
     {
         const std::scoped_lock lock(mutex_);
@@ -215,7 +220,7 @@ void LiveScan::Worker::stop() noexcept
 }
 
 // The thread of a folder runs this.
-void LiveScan::Worker::collect_changes(Folder& folder)
+void LiveScan::Watcher::collect_changes(Folder& folder)
 {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
     try {
@@ -250,7 +255,7 @@ void LiveScan::Worker::collect_changes(Folder& folder)
 // The thread that scans runs this. It has a normal priority on purpose. With a low one,
 // any program that keeps the processor busy could stop it for minutes, and malware would
 // do that. docs/background.md has the numbers.
-void LiveScan::Worker::check_changes()
+void LiveScan::Watcher::check_changes()
 {
     bool busy = false;
     while (true) {
@@ -272,10 +277,11 @@ void LiveScan::Worker::check_changes()
 
 // Takes over what the other threads have collected. If there is nothing else to do, it
 // sleeps until something happens. Gives false when it's time to stop.
-bool LiveScan::Worker::take_news(bool busy)
+bool LiveScan::Watcher::take_news(bool busy)
 {
-    if (!busy && scanner_ && Clock::now() >= last_scan_ + settings_.stay_ready_for) {
+    if (!busy && worker_ && Clock::now() >= last_scan_ + settings_.stay_ready_for) {
         scanner_.reset();
+        worker_.reset();
     }
 
     std::vector<FolderWatch::News> news;
@@ -314,7 +320,7 @@ bool LiveScan::Worker::take_news(bool busy)
     return true;
 }
 
-void LiveScan::Worker::wait_for_news(std::unique_lock<std::mutex>& lock)
+void LiveScan::Watcher::wait_for_news(std::unique_lock<std::mutex>& lock)
 {
     const auto something_new = [this] { return has_news_ || stop_; };
     if (const std::optional<Clock::time_point> time = next_time()) {
@@ -328,7 +334,7 @@ void LiveScan::Worker::wait_for_news(std::unique_lock<std::mutex>& lock)
 }
 
 // When there will be something to do, even if nothing happens until then.
-std::optional<Clock::time_point> LiveScan::Worker::next_time() const
+std::optional<Clock::time_point> LiveScan::Watcher::next_time() const
 {
     std::optional<Clock::time_point> next = changed_.next_time();
     const auto consider = [&next](Clock::time_point time) {
@@ -342,13 +348,13 @@ std::optional<Clock::time_point> LiveScan::Worker::next_time() const
     if (!searches_.empty() || !large_files_.empty()) {
         consider(end_of_break_);
     }
-    if (scanner_) {
+    if (worker_) {
         consider(last_scan_ + settings_.stay_ready_for);
     }
     return next;
 }
 
-bool LiveScan::Worker::check_next_file()
+bool LiveScan::Watcher::check_next_file()
 {
     const std::optional<ChangedFiles::Item> item = changed_.next(Clock::now());
     if (!item) {
@@ -372,7 +378,7 @@ bool LiveScan::Worker::check_next_file()
 }
 
 // Gives false if there is nothing to do, or if it's time for a break.
-bool LiveScan::Worker::do_a_bit_of_slow_work()
+bool LiveScan::Watcher::do_a_bit_of_slow_work()
 {
     search_for_lost_changes();
     const Clock::time_point start = Clock::now();
@@ -398,7 +404,7 @@ bool LiveScan::Worker::do_a_bit_of_slow_work()
     return true;
 }
 
-void LiveScan::Worker::go_on_with_search()
+void LiveScan::Watcher::go_on_with_search()
 {
     // Every search does one step, and then it's the turn of the next one. So a huge search
     // doesn't hold up the others.
@@ -420,7 +426,7 @@ void LiveScan::Worker::go_on_with_search()
 }
 
 // Checks one file or opens one folder.
-void LiveScan::Worker::do_a_step(Search& search)
+void LiveScan::Watcher::do_a_step(Search& search)
 {
     if (!search.files.empty()) {
         if (search.files.back().size > settings_.large_file &&
@@ -439,7 +445,7 @@ void LiveScan::Worker::do_a_step(Search& search)
     }
 }
 
-void LiveScan::Worker::search_for_lost_changes()
+void LiveScan::Watcher::search_for_lost_changes()
 {
     const Clock::time_point now = Clock::now();
     for (Folder& folder : folders_) {
@@ -458,7 +464,7 @@ void LiveScan::Worker::search_for_lost_changes()
     }
 }
 
-void LiveScan::Worker::open(const FolderContents::Item& folder, Search& search)
+void LiveScan::Watcher::open(const FolderContents::Item& folder, Search& search)
 {
     FolderContents contents = read_folder(folder.path);
     if (!contents.problem.empty() && look_at(folder.path).kind == PathInfo::Kind::folder) {
@@ -480,7 +486,7 @@ void LiveScan::Worker::open(const FolderContents::Item& folder, Search& search)
     }
 }
 
-void LiveScan::Worker::scan(const std::filesystem::path& path, std::uint64_t size)
+void LiveScan::Watcher::scan(const std::filesystem::path& path, std::uint64_t size)
 {
     if (size > settings_.largest_file) {
         report(path,
@@ -494,14 +500,28 @@ void LiveScan::Worker::scan(const std::filesystem::path& path, std::uint64_t siz
     }
 
     if (!scanner_) {
-        scanner_.emplace(knowledge_);
+        scanner_.emplace(knowledge_, workers_);
     }
-    const ScanResult result = scanner_->scan(path, settings_.large_file);
-    last_scan_ = Clock::now();
-    finish(path, result);
+    finish(path, *with_worker([&] { return scanner_->scan(path, settings_.large_file); }));
 }
 
-void LiveScan::Worker::add_large_file(const std::filesystem::path& path)
+// Makes sure that there is a worker, and that it doesn't end right after this.
+template <typename Scan> std::optional<ScanResult> LiveScan::Watcher::with_worker(Scan scan)
+{
+    std::optional<ScanResult> result;
+    try {
+        worker_ = workers_.shared();
+        result = scan();
+    } catch (const NoWorker& error) {
+        // The user has to know about that, because it isn't about a single file.
+        report_problem(error.what());
+        result = error_result(error.what());
+    }
+    last_scan_ = Clock::now();
+    return result;
+}
+
+void LiveScan::Watcher::add_large_file(const std::filesystem::path& path)
 {
     // If ICE is in the middle of this file, it needs another turn, because it has changed.
     const auto first_waiting = large_files_.begin() + (large_file_scanner_ ? 1 : 0);
@@ -515,7 +535,7 @@ void LiveScan::Worker::add_large_file(const std::filesystem::path& path)
     }
 }
 
-void LiveScan::Worker::go_on_with_large_file()
+void LiveScan::Watcher::go_on_with_large_file()
 {
     const std::filesystem::path path = large_files_.front();
     if (!large_file_scanner_) {
@@ -528,17 +548,18 @@ void LiveScan::Worker::go_on_with_large_file()
             }
             return;
         }
-        large_file_scanner_.emplace(knowledge_);
+        large_file_scanner_.emplace(knowledge_, workers_);
         large_file_scanner_->start(path);
     }
-    if (const std::optional<ScanResult> result = large_file_scanner_->go_on()) {
+    if (const std::optional<ScanResult> result =
+            with_worker([this] { return large_file_scanner_->go_on(); })) {
         large_file_scanner_.reset(); // this also gives back its memory
         large_files_.pop_front();
         finish(path, *result);
     }
 }
 
-void LiveScan::Worker::finish(const std::filesystem::path& path, const ScanResult& result)
+void LiveScan::Watcher::finish(const std::filesystem::path& path, const ScanResult& result)
 {
     if (result.verdict() == Verdict::error && !result.sha256()) {
         // It couldn't be read. Many files only exist for a moment. Others are in use,
@@ -551,14 +572,14 @@ void LiveScan::Worker::finish(const std::filesystem::path& path, const ScanResul
     report(path, result);
 }
 
-void LiveScan::Worker::report(const std::filesystem::path& path, const ScanResult& result)
+void LiveScan::Watcher::report(const std::filesystem::path& path, const ScanResult& result)
 {
     const std::scoped_lock lock(one_at_a_time_);
     on_result_(real_name(path), result);
 }
 
 // If the same thing goes wrong again and again, the user only hears about it once.
-void LiveScan::Worker::report_problem(const std::string& message)
+void LiveScan::Watcher::report_problem(const std::string& message)
 {
     const std::scoped_lock lock(one_at_a_time_);
     if (message != last_problem_) {
@@ -568,9 +589,10 @@ void LiveScan::Worker::report_problem(const std::string& message)
 }
 
 LiveScan::LiveScan(const std::vector<std::filesystem::path>& folders, const Knowledge& knowledge,
-                   OnResult on_result, OnProblem on_problem, const Settings& settings)
-    : worker_(std::make_unique<Worker>(folders, knowledge, std::move(on_result),
-                                       std::move(on_problem), settings))
+                   ScanWorkers& workers, OnResult on_result, OnProblem on_problem,
+                   const Settings& settings)
+    : watcher_(std::make_unique<Watcher>(folders, knowledge, workers, std::move(on_result),
+                                         std::move(on_problem), settings))
 {
 }
 

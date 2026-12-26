@@ -8,6 +8,7 @@
 
 #include "small_program.h"
 #include "temp_folder.h"
+#include "worker_settings.h"
 
 #include <gtest/gtest.h>
 
@@ -18,8 +19,6 @@
 #include <fstream>
 #include <memory>
 #include <optional>
-#include <span>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -37,14 +36,24 @@ protected:
         knowledge_.malware.emplace_back(
             "test list",
             std::vector{ice::start_of(ice::platform::hash_file(write(L"abc.txt", "abc")))});
+        use(worker_with_rules());
     }
 
-    [[nodiscard]] ice::ScanResult scan(const std::filesystem::path& path) const
+    void use(ice::platform::WorkerSettings settings)
     {
-        return FileScanner(knowledge_).scan(path);
+        workers_.emplace(std::move(settings));
+        keep_it_running_ = workers_->shared();
+    }
+    void use_rules(std::string rules) { use(worker_with_rules(std::move(rules))); }
+
+    [[nodiscard]] ice::ScanResult scan(const std::filesystem::path& path)
+    {
+        return FileScanner(knowledge_, *workers_).scan(path);
     }
 
     ice::Knowledge knowledge_;
+    std::optional<ice::platform::ScanWorkers> workers_;
+    std::shared_ptr<ice::platform::ScanWorker> keep_it_running_;
 };
 
 TEST_F(ScanFile, RecognisesMalwareUnderAnotherName)
@@ -114,8 +123,8 @@ TEST_F(ScanFile, GivesUpOnAFileThatIsTooLarge)
 {
     const std::filesystem::path path = write(L"ten.txt", "0123456789");
 
-    EXPECT_EQ(FileScanner(knowledge_).scan(path, 10).verdict(), Verdict::clean);
-    const ice::ScanResult result = FileScanner(knowledge_).scan(path, 9);
+    EXPECT_EQ(FileScanner(knowledge_, *workers_).scan(path, 10).verdict(), Verdict::clean);
+    const ice::ScanResult result = FileScanner(knowledge_, *workers_).scan(path, 9);
     EXPECT_EQ(result.verdict(), Verdict::error);
     EXPECT_FALSE(result.sha256().has_value());
 }
@@ -123,8 +132,7 @@ TEST_F(ScanFile, GivesUpOnAFileThatIsTooLarge)
 // Both look at the same contents, because the file is only read once.
 TEST_F(ScanFile, UsesListsAndRules)
 {
-    knowledge_.rules = ice::load_rules(
-        {{"test.yar", "rule starts_with_a { strings: $a = \"a\" condition: $a at 0 }"}});
+    use_rules("rule starts_with_a { strings: $a = \"a\" condition: $a at 0 }");
 
     const ice::ScanResult both = scan(in_folder(L"abc.txt"));
     EXPECT_EQ(both.verdict(), Verdict::malicious);
@@ -140,8 +148,7 @@ TEST_F(ScanFile, UsesListsAndRules)
 // the next one.
 TEST_F(ScanFile, FindsAStringBetweenTwoBlocks)
 {
-    knowledge_.rules = ice::load_rules(
-        {{"test.yar", "rule marker { strings: $m = \"find me\" condition: #m == 1 }"}});
+    use_rules("rule marker { strings: $m = \"find me\" condition: #m == 1 }");
 
     for (std::size_t before = 1024 * 1024 - 8; before <= 1024 * 1024 + 1; ++before) {
         const std::string text = std::string(before, '.') + "find me" + std::string(100, '.');
@@ -155,8 +162,7 @@ TEST_F(ScanFile, FindsAStringBetweenTwoBlocks)
 // them only look at the first megabytes. ICE has no such limit.
 TEST_F(ScanFile, FindsSomethingInABlownUpFile)
 {
-    knowledge_.rules =
-        ice::load_rules({{"test.yar", "rule marker { strings: $m = \"find me\" condition: $m }"}});
+    use_rules("rule marker { strings: $m = \"find me\" condition: $m }");
     constexpr std::uintmax_t huge = 200 * 1024 * 1024;
 
     const std::filesystem::path at_the_start = write(L"1.bin", "find me");
@@ -222,8 +228,7 @@ std::string virtual_disk()
 // What is on such a disk can only run inside the virtual machine.
 TEST_F(ScanFile, LeavesOutTheRulesForALargeVirtualDisk)
 {
-    knowledge_.rules =
-        ice::load_rules({{"test.yar", "rule marker { strings: $m = \"find me\" condition: $m }"}});
+    use_rules("rule marker { strings: $m = \"find me\" condition: $m }");
     const std::filesystem::path disk = write(L"kali.vdi", virtual_disk());
     EXPECT_EQ(scan(disk).verdict(), Verdict::suspicious); // it isn't large
 
@@ -248,10 +253,9 @@ class ScanInSteps : public ScanFile {
 protected:
     // Calls `between` after every step that wasn't the last one.
     template <typename Between>
-    [[nodiscard]] ice::ScanResult scan_in_steps(const std::filesystem::path& path,
-                                                Between between) const
+    [[nodiscard]] ice::ScanResult scan_in_steps(const std::filesystem::path& path, Between between)
     {
-        FileScanner scanner(knowledge_);
+        FileScanner scanner(knowledge_, *workers_);
         scanner.start(path);
         while (true) {
             if (std::optional<ice::ScanResult> result = scanner.go_on()) {
@@ -264,8 +268,7 @@ protected:
 
 TEST_F(ScanInSteps, SaysTheSameAsAnyOtherScan)
 {
-    knowledge_.rules =
-        ice::load_rules({{"test.yar", "rule marker { strings: $m = \"find me\" condition: $m }"}});
+    use_rules("rule marker { strings: $m = \"find me\" condition: $m }");
     constexpr std::size_t step = 8 * 1024 * 1024;
 
     for (const std::size_t size :
@@ -320,51 +323,27 @@ TEST_F(ScanInSteps, SaysWhenTheFileCannotBeRead)
     EXPECT_EQ(result.verdict(), Verdict::error);
 }
 
-// An engine that never gets through a file.
-template <typename Error> class BrokenEngine : public ice::RuleEngine {
-public:
-    [[nodiscard]] const std::vector<ice::RuleInfo>& rules() const noexcept override
-    {
-        return rules_;
-    }
-    [[nodiscard]] std::unique_ptr<ice::RuleScan> new_scan() const override
-    {
-        return std::make_unique<Scan>();
-    }
-
-private:
-    class Scan : public ice::RuleScan {
-    public:
-        void start(std::uint64_t) override {}
-        void add(std::span<const std::uint8_t>) override {}
-        [[nodiscard]] std::vector<ice::RuleInfo> finish() override
-        {
-            throw Error("the rules didn't get through");
-        }
-    };
-    std::vector<ice::RuleInfo> rules_;
-};
-
 TEST_F(ScanFile, DoesNotCallAFileCleanWithoutTheRules)
 {
-    knowledge_.rules = std::make_unique<BrokenEngine<std::runtime_error>>();
+    use(obedient_worker());
 
-    const ice::ScanResult unknown = scan(write(L"unknown.txt", "unknown"));
+    const ice::ScanResult unknown = scan(write(L"unknown.txt", "problem"));
     EXPECT_EQ(unknown.verdict(), Verdict::error);
     ASSERT_EQ(unknown.reasons().size(), 1U);
     EXPECT_NE(unknown.reasons()[0].detail.find("unknown.txt: the rules didn't get through"),
               std::string::npos);
 
     // The list of malware still counts.
-    EXPECT_EQ(scan(in_folder(L"abc.txt")).verdict(), Verdict::malicious);
+    knowledge_.malware.emplace_back("another list", std::vector{ice::start_of(*unknown.sha256())});
+    EXPECT_EQ(scan(in_folder(L"unknown.txt")).verdict(), Verdict::malicious);
 }
 
 // Normal files never need that long. So this is a trick, and the user has to know about it.
 TEST_F(ScanFile, ReportsAFileThatIsMadeToTakeForever)
 {
-    knowledge_.rules = std::make_unique<BrokenEngine<ice::RulesTooSlow>>();
+    use(obedient_worker());
 
-    const ice::ScanResult result = scan(write(L"unknown.txt", "unknown"));
+    const ice::ScanResult result = scan(write(L"unknown.txt", "too slow"));
     EXPECT_EQ(result.verdict(), Verdict::suspicious);
     ASSERT_EQ(result.reasons().size(), 1U);
     EXPECT_NE(result.reasons()[0].detail.find("the rules didn't get through"), std::string::npos);
@@ -373,9 +352,8 @@ TEST_F(ScanFile, ReportsAFileThatIsMadeToTakeForever)
 
 TEST_F(ScanFile, StartsAgainForEveryFile)
 {
-    knowledge_.rules = ice::load_rules(
-        {{"test.yar", "rule both { strings: $a = \"one\" $b = \"two\" condition: $a and $b }"}});
-    FileScanner scanner(knowledge_);
+    use_rules("rule both { strings: $a = \"one\" $b = \"two\" condition: $a and $b }");
+    FileScanner scanner(knowledge_, *workers_);
 
     EXPECT_EQ(scanner.scan(write(L"1.txt", "one")).verdict(), Verdict::clean);
     EXPECT_EQ(scanner.scan(in_folder(L"missing.txt")).verdict(), Verdict::error);

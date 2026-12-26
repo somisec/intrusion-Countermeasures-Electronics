@@ -62,7 +62,7 @@ TEST(YaraX, KnowsThePartsOfTheLanguageThatOurOwnEngineDoesNot)
     EXPECT_TRUE(matches("condition: math.entropy(0, filesize) < 1", "aaaaaaaa"));
 }
 
-// Modules that read the inside of files have to wait for the sandbox in stage 3.
+// ICE doesn't have the modules that read the inside of files yet.
 TEST(YaraX, HasNoModulesThatReadFileFormats)
 {
     for (const std::string module : {"pe", "elf", "dotnet", "lnk", "macho", "zip"}) {

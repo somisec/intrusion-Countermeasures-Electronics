@@ -3,6 +3,7 @@
 
 #include "ice/changed_files.h"
 #include "ice/knowledge.h"
+#include "ice/platform/scan_worker.h"
 #include "ice/verdict.h"
 
 #include <chrono>
@@ -28,7 +29,7 @@ public:
     using OnResult = std::function<void(const std::filesystem::path&, const ScanResult&)>;
 
     // Gets a message when a folder can't be watched, for example because somebody
-    // unplugged the drive.
+    // unplugged the drive, or when nothing can look into files anymore.
     using OnProblem = std::function<void(const std::string&)>;
 
     struct Settings {
@@ -46,7 +47,8 @@ public:
         // have to wake up for every single one.
         std::chrono::milliseconds collect_for{250};
 
-        // After this time without work, it gives back the memory for scanning.
+        // After this time without work, it ends the worker. That gives back all memory for
+        // scanning.
         std::chrono::milliseconds stay_ready_for{30'000};
 
         // If Windows loses some changes, ICE looks through the whole folder. That's a lot of
@@ -60,14 +62,15 @@ public:
         std::size_t buffer_size = 64 * 1024;
     };
 
-    // The knowledge has to stay in memory as long as this object. Both functions are
-    // called from other threads, but never at the same time.
+    // The knowledge and the workers have to stay in memory as long as this object. Both
+    // functions are called from other threads, but never at the same time.
     //
     // If a folder can't be opened, that's a problem to report, and the others still
     // work. Throws std::runtime_error if there is none left. The thread that makes this
     // object has to live at least as long, because Windows ends its requests with it.
     LiveScan(const std::vector<std::filesystem::path>& folders, const Knowledge& knowledge,
-             OnResult on_result, OnProblem on_problem, const Settings& settings);
+             ScanWorkers& workers, OnResult on_result, OnProblem on_problem,
+             const Settings& settings);
 
     // Stops as soon as the current file is done.
     ~LiveScan();
@@ -76,8 +79,8 @@ public:
     LiveScan& operator=(const LiveScan&) = delete;
 
 private:
-    class Worker;
-    std::unique_ptr<Worker> worker_;
+    class Watcher;
+    std::unique_ptr<Watcher> watcher_;
 };
 
 } // namespace ice::platform

@@ -40,9 +40,9 @@ TEST(Arguments, OnlyAcceptWholeNumbers)
 // ICE saves the options, and the program in the background reads them again.
 TEST(WatchOptions, AreTheSameAfterTheyWereSaved)
 {
-    const Words words = to_words(
-        read({L"C:\\Users\\me", L"D:\\", L"--hashes", L"C:\\list.txt", L"--rules", L"C:\\a.yar",
-              L"--rules", L"C:\\b.yar", L"--no-builtin-rules", L"--engine", L"ice"}));
+    const Words words = to_words(read(
+        {L"C:\\Users\\me", L"D:\\", L"--hashes", L"C:\\list.txt", L"--rules", L"C:\\a.yar",
+         L"--rules", L"C:\\b.yar", L"--no-builtin-rules", L"--no-sandbox", L"--engine", L"ice"}));
     const WatchOptions options = read(words);
 
     EXPECT_EQ(options.folders, (std::vector<std::filesystem::path>{L"C:\\Users\\me", L"D:\\"}));
@@ -50,6 +50,7 @@ TEST(WatchOptions, AreTheSameAfterTheyWereSaved)
     EXPECT_EQ(options.knowledge.rule_files,
               (std::vector<std::filesystem::path>{L"C:\\a.yar", L"C:\\b.yar"}));
     EXPECT_FALSE(options.knowledge.builtin_rules);
+    EXPECT_FALSE(options.knowledge.sandbox);
     EXPECT_EQ(options.knowledge.engine, ice::Engine::ice);
     EXPECT_EQ(to_words(options), words);
 }
@@ -70,6 +71,13 @@ TEST(WatchOptions, StandForTheFoldersOfTheUserIfThereAreNone)
     ASSERT_FALSE(folders.empty());
     EXPECT_TRUE(std::filesystem::is_directory(folders[0]));
     EXPECT_EQ(folders_to_watch(read({L"C:\\one"})), std::vector<std::filesystem::path>{L"C:\\one"});
+}
+
+// Nobody should have to ask for the sandbox.
+TEST(WatchOptions, UseTheSandbox)
+{
+    EXPECT_TRUE(read({}).knowledge.sandbox);
+    EXPECT_TRUE(read(to_words(read({L"C:\\one"}))).knowledge.sandbox);
 }
 
 TEST(WatchOptions, DoNotAcceptOthers)

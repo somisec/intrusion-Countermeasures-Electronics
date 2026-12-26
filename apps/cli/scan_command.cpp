@@ -11,6 +11,7 @@
 #include "ice/platform/file_walk.h"
 #include "ice/platform/parallel_scan.h"
 #include "ice/platform/paths.h"
+#include "ice/platform/scan_worker.h"
 #include "ice/platform/text.h"
 #include "ice/verdict.h"
 
@@ -22,6 +23,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -239,19 +241,23 @@ void print_summary(const Totals& totals, const Options& options)
 ExitCode scan_command(Arguments arguments)
 {
     const Options options = read_options(std::move(arguments));
-    ice::Knowledge knowledge = load_knowledge(
-        options.knowledge, [](const std::string& message) { print_line(stdout, message); });
-    knowledge.trusted = trusted_files().read();
+    const auto tell = [](const std::string& message) { print_line(stdout, message); };
 
     // The scan can use every processor core. This lets other programs go first,
-    // so the PC stays pleasant to use in the meantime.
+    // so the PC stays pleasant to use in the meantime. The worker inherits it.
     SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+
+    ice::Knowledge knowledge = load_knowledge(options.knowledge, tell);
+    knowledge.trusted = trusted_files().read();
+    ice::platform::ScanWorkers workers(to_worker_settings(options.knowledge, tell));
+    // As long as this is here, the worker doesn't end.
+    const std::shared_ptr<ice::platform::ScanWorker> worker = start_worker(workers, tell);
 
     const Clock::time_point start = Clock::now();
     ice::platform::FileWalker files(options.target);
     // If somebody asks about a single file, ICE always reads it.
     const bool check_all = options.check_all || !std::filesystem::is_directory(options.target);
-    RememberedFiles remembered(knowledge, options.target, check_all);
+    RememberedFiles remembered(workers.settings(), options.target, check_all);
     ProgressLine progress;
     Totals totals;
     std::vector<Finding> findings;
@@ -295,7 +301,8 @@ ExitCode scan_command(Arguments arguments)
         }
         progress.show(totals.checked + totals.unchanged);
     };
-    ice::platform::scan_files(files, knowledge, options.threads, on_result, remembered.files());
+    ice::platform::scan_files(files, knowledge, workers, options.threads, on_result,
+                              remembered.files());
     progress.clear();
     remembered.save();
 

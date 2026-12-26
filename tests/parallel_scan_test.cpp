@@ -3,6 +3,7 @@
 
 #include "ice/platform/file_hash.h"
 #include "temp_folder.h"
+#include "worker_settings.h"
 
 #include <gtest/gtest.h>
 
@@ -40,11 +41,11 @@ protected:
         int malicious = 0;
     };
 
-    [[nodiscard]] Report scan_with(unsigned threads) const
+    [[nodiscard]] Report scan_with(unsigned threads)
     {
         Report report;
         FileWalker files(folder());
-        scan_files(files, knowledge_, threads,
+        scan_files(files, knowledge_, workers_, threads,
                    [&](const FoundFile& file, const ScanResult& result) {
                        ++report.times_seen[file.path.wstring()];
                        report.malicious += result.verdict() == Verdict::malicious ? 1 : 0;
@@ -53,6 +54,7 @@ protected:
     }
 
     ice::Knowledge knowledge_;
+    ice::platform::ScanWorkers workers_{worker_with_rules()};
 };
 
 TEST_F(ScanFiles, ReportsEveryFileExactlyOnce)
@@ -73,7 +75,7 @@ TEST_F(ScanFiles, ReportsOneFileAtATime)
     std::atomic<int> busy = 0;
     std::atomic<bool> overlapped = false;
     FileWalker files(folder());
-    scan_files(files, knowledge_, 8, [&](const FoundFile&, const ScanResult&) {
+    scan_files(files, knowledge_, workers_, 8, [&](const FoundFile&, const ScanResult&) {
         if (++busy > 1) {
             overlapped = true;
         }
@@ -96,7 +98,7 @@ TEST_F(ScanFiles, PassesOnAnException)
             throw std::runtime_error("disk full");
         };
 
-        EXPECT_THROW(scan_files(files, knowledge_, threads, fail), std::runtime_error);
+        EXPECT_THROW(scan_files(files, knowledge_, workers_, threads, fail), std::runtime_error);
     }
 }
 

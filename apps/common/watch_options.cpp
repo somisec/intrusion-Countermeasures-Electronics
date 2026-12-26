@@ -32,6 +32,9 @@ std::vector<std::wstring> to_words(const WatchOptions& options)
     if (!options.knowledge.builtin_rules) {
         words.emplace_back(L"--no-builtin-rules");
     }
+    if (!options.knowledge.sandbox) {
+        words.emplace_back(L"--no-sandbox");
+    }
     words.emplace_back(L"--engine");
     words.emplace_back(options.knowledge.engine == ice::Engine::ice ? L"ice" : L"yara-x");
     return words;

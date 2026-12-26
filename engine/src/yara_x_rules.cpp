@@ -138,8 +138,8 @@ std::shared_ptr<const YRX_RULES> compile_files(const std::vector<RuleFile>& file
             std::string problem =
                 "YARA-X can't use the rules in " + files[i].name + ":\n\n" + yrx_last_error();
             if (problem.find("unknown module") != std::string::npos) {
-                problem += "\n\nICE leaves out the modules that read the inside of files, such as "
-                           "pe, until they can\nrun in a sandbox.";
+                problem += "\n\nICE doesn't have the modules that read the inside of files yet, "
+                           "such as pe.";
             }
             throw std::runtime_error(problem);
         }
