@@ -8,7 +8,10 @@
 #include "trust_command.h"
 #include "watch_command.h"
 
+#include "ice/file_type.h"
+#include "ice/misleading_name.h"
 #include "ice/platform/file_hash.h"
+#include "ice/platform/file_type.h"
 #include "ice/platform/paths.h"
 #include "ice/platform/text.h"
 #include "ice/sha256.h"
@@ -37,6 +40,7 @@ constexpr std::string_view usage =
     "  ice trust <file>                  Don't report this file anymore\n"
     "  ice trust                         Show how many files you trust\n"
     "  ice hash <file>                   Print the SHA-256 of a file\n"
+    "  ice type <file>                   Say what a file is, whatever its name says\n"
     "  ice --version                     Print the version\n"
     "  ice --help                        Show this text\n"
     "\n"
@@ -51,10 +55,12 @@ constexpr std::string_view usage =
     "  --quarantine         Ask to move what the scan finds to quarantine\n"
     "  --all                Check all files. Normally, a scan leaves out clean files that\n"
     "                       haven't changed since the last one\n"
+    "  --show-all           Show every file that ICE reads, so you see what is new or has\n"
+    "                       changed\n"
     "  --threads <number>   How many files to check at once. Normally as many as your\n"
     "                       processor can handle. 1 can be faster on an old hard disk\n"
     "  --show-errors        Show which files couldn't be checked, and why\n"
-    "  --show-ignored       Show which files are on a list but don't count, and why\n"
+    "  --show-ignored       Show the findings that don't count, and why\n"
     "\n"
     "Options for start and watch:\n"
     "  <folder>             What to check instead of your own folder. There can be several\n"
@@ -80,20 +86,43 @@ private:
     UINT previous_;
 };
 
-ExitCode hash_command(Arguments arguments)
+// For the commands that take one file and nothing else.
+std::filesystem::path read_file_name(Arguments& arguments, const char* explanation)
 {
-    constexpr const char* explanation = "hash needs one file. Put quotes around a path with spaces";
-    const std::filesystem::path path = ice::platform::to_long_path(arguments.value(explanation));
+    std::filesystem::path path = ice::platform::to_long_path(arguments.value(explanation));
     if (!arguments.empty()) {
         throw WrongUsage(explanation);
     }
-    std::error_code ignored; // if this check fails, hash_file reports the real problem
+    std::error_code ignored; // if this check fails, opening the file shows the real problem
     if (std::filesystem::is_directory(path, ignored)) {
         throw std::runtime_error(
             std::format("{} is a folder, not a file", ice::platform::to_display(path)));
     }
+    return path;
+}
 
+ExitCode hash_command(Arguments arguments)
+{
+    const std::filesystem::path path =
+        read_file_name(arguments, "hash needs one file. Put quotes around a path with spaces");
     print_line(stdout, ice::to_hex(ice::platform::hash_file(path)));
+    return ExitCode::ok;
+}
+
+ExitCode type_command(Arguments arguments)
+{
+    const std::filesystem::path path =
+        read_file_name(arguments, "type needs one file. Put quotes around a path with spaces");
+    const ice::FileType type = ice::platform::type_of_file(path);
+    print_line(stdout, type != ice::FileType::unknown
+                           ? ice::to_string(type)
+                           : "unknown. Many files have nothing at their start that tells what they "
+                             "are, for example texts");
+    const std::string trick =
+        ice::misleading_name(type, ice::platform::to_utf8(path.filename().native()));
+    if (!trick.empty()) {
+        print_line(stdout, std::format("Careful: {}.", trick));
+    }
     return ExitCode::ok;
 }
 
@@ -124,6 +153,9 @@ ExitCode run(Arguments arguments)
     }
     if (command == L"hash") {
         return hash_command(std::move(arguments));
+    }
+    if (command == L"type") {
+        return type_command(std::move(arguments));
     }
     if (command == L"--version") {
         print_line(stdout, "ice " ICE_VERSION);

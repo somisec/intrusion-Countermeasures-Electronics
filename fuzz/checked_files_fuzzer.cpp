@@ -48,7 +48,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
 
     // Random data hardly ever has the right start and the right checksum. With both of them,
     // the fuzzer gets to the interesting part.
-    std::string better = "ICE checked files 1\n" + std::string(32, '\0') + text;
+    std::string better = "ICE checked files 2\n" + std::string(32, '\0') + text;
     std::uint64_t checksum = 0xCBF29CE484222325;
     for (const char c : better) {
         checksum = (checksum ^ static_cast<std::uint8_t>(c)) * 0x100000001B3;

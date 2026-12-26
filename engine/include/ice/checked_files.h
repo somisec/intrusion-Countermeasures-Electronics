@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "ice/file_type.h"
 #include "ice/hash_list.h"
 #include "ice/sha256.h"
 
@@ -22,9 +23,10 @@ using FileMark = std::array<std::uint8_t, 12>;
 
 // Remembers which files were clean, so the next scan doesn't have to read them again.
 //
-// It knows no names. Every file only needs 25 bytes: its mark, the start of its hash and
-// one more detail. With the hash, ICE notices when a file that was clean yesterday is on a
-// new list of malware today.
+// It knows no names. Every file only needs 26 bytes: its mark, the start of its hash and two
+// more details. With the hash, ICE notices when a file that was clean yesterday is on a new
+// list of malware today. The type is there because the same file can have a second name, and
+// a program that is clean as "setup.exe" isn't clean as "photo.jpg".
 //
 // This works as long as the rules stay the same. With new rules, it starts from nothing.
 class CheckedFiles {
@@ -32,9 +34,10 @@ public:
     struct File {
         FileMark mark{};
         HashStart hash{};
-        bool rules_left_out = false; // see virtual_disk.h
+        FileType type = FileType::unknown;
+        bool rules_left_out = false; // see is_virtual_disk()
     };
-    static_assert(sizeof(File) == 25);
+    static_assert(sizeof(File) == 26);
 
     // Everybody who can change ICE's files on the disk can also change this memory. So ICE
     // forgets everything after 30 days and reads all files again. The unit is that of

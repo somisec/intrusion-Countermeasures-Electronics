@@ -72,6 +72,12 @@ TEST(YaraX, HasNoModulesThatReadFileFormats)
     }
 }
 
+// With this, somebody who shares a file with rules could read other files on the PC.
+TEST(YaraX, DoesNotIncludeOtherFiles)
+{
+    EXPECT_THROW(ice::YaraXRules({{"test.yar", "include \"other.yar\""}}), std::runtime_error);
+}
+
 // The names of all rules that match. The file comes in parts of this size.
 std::vector<std::string> names(ice::RuleScan& scan, std::string_view file, std::size_t part)
 {
@@ -172,6 +178,104 @@ TEST(YaraXInPieces, StillReportsWhatItFoundWhenTheTimeIsUp)
     EXPECT_THROW(static_cast<void>(matches(*scan, slow)), ice::RulesTooSlow);
     EXPECT_TRUE(matches(*scan, "text" + slow));
     EXPECT_FALSE(matches(*scan, "abc")); // the next file gets its own time
+}
+
+// Rules that only run on programs. The ones for malware families are so many that ICE compiles
+// them long before a scan.
+class YaraXForPrograms : public testing::Test {
+protected:
+    [[nodiscard]] ice::YaraXRules rules(const ice::YaraXRules::Settings& settings = {})
+    {
+        return ice::YaraXRules({{"test.yar", "rule text { strings: $a = \"text\" condition: $a }"}},
+                               settings, [this] {
+                                   ++loaded_;
+                                   return compiled_;
+                               });
+    }
+
+    std::vector<std::uint8_t> compiled_ = ice::compile_rules(
+        {{"test.yar", "rule family { meta: description = \"a family\" ice_verdict = \"malicious\" "
+                      "strings: $a = \"code\" condition: $a }"}});
+    int loaded_ = 0;
+};
+
+using Names = std::vector<std::string>;
+
+TEST_F(YaraXForPrograms, LoadsTheRulesWhenAProgramNeedsThem)
+{
+    const ice::YaraXRules engine = rules();
+    EXPECT_EQ(engine.rules().size(), 1U); // it knows nothing about the others yet
+    {
+        const std::unique_ptr<ice::RuleScan> scan = engine.new_scan();
+        EXPECT_EQ(names(*scan, "text and code", 100), Names{"text"});
+        EXPECT_EQ(names(*scan, "M", 100), Names{});
+        EXPECT_EQ(loaded_, 0);
+
+        EXPECT_EQ(names(*scan, "MZ text and code", 100), (Names{"text", "family"}));
+        EXPECT_EQ(names(*scan, "MZ code", 1), Names{"family"});
+        EXPECT_EQ(names(*scan, "MZ", 100), Names{});
+        EXPECT_EQ(names(*engine.new_scan(), "MZ code", 100), Names{"family"});
+        EXPECT_EQ(loaded_, 1); // both scans use the same ones
+    }
+    // Without a scan, they don't need any memory. That matters in the background.
+    EXPECT_EQ(names(*engine.new_scan(), "MZ code", 100), Names{"family"});
+    EXPECT_EQ(loaded_, 2);
+}
+
+TEST_F(YaraXForPrograms, KeepsWhatTheRulesSayAboutThemselves)
+{
+    const ice::YaraXRules engine = rules();
+    const std::unique_ptr<ice::RuleScan> scan = engine.new_scan();
+    scan->start(7);
+    scan->add(std::vector<std::uint8_t>{'M', 'Z', ' ', 'c', 'o', 'd', 'e'});
+    const std::vector<ice::RuleInfo> found = scan->finish();
+
+    ASSERT_EQ(found.size(), 1U);
+    EXPECT_EQ(found[0].description, "a family");
+    EXPECT_EQ(found[0].verdict, ice::Verdict::malicious);
+}
+
+TEST_F(YaraXForPrograms, WorksWithFilesInPieces)
+{
+    const ice::YaraXRules engine = rules(tiny_pieces);
+    const std::unique_ptr<ice::RuleScan> scan = engine.new_scan();
+    for (std::size_t place = 2; place < 200; ++place) {
+        const std::string rest = std::string(place, '.') + "code" + std::string(200 - place, '.');
+        for (const std::size_t part : {1U, 7U, 50U, 1000U}) {
+            ASSERT_EQ(names(*scan, "MZ" + rest, part), Names{"family"}) << place << ' ' << part;
+            ASSERT_EQ(names(*scan, "ZM" + rest, part), Names{}) << place << ' ' << part;
+        }
+    }
+}
+
+TEST_F(YaraXForPrograms, WorksInManyThreadsAtTheSameTime)
+{
+    const ice::YaraXRules engine = rules();
+    std::atomic<int> right = 0;
+    {
+        std::vector<std::jthread> threads;
+        for (int i = 0; i < 8; ++i) {
+            threads.emplace_back([&] {
+                for (int k = 0; k < 100; ++k) {
+                    // Now and then, nobody has a scan, and the rules have to be loaded again.
+                    const std::unique_ptr<ice::RuleScan> scan = engine.new_scan();
+                    right += names(*scan, "MZ code", 100) == Names{"family"} ? 1 : 0;
+                }
+            });
+        }
+    }
+    EXPECT_EQ(right, 8 * 100);
+}
+
+// If that ever happens, no program may look clean.
+TEST_F(YaraXForPrograms, ReportsRulesThatCannotBeLoaded)
+{
+    compiled_ = {1, 2, 3};
+    const ice::YaraXRules engine = rules();
+    const std::unique_ptr<ice::RuleScan> scan = engine.new_scan();
+    EXPECT_THROW(static_cast<void>(names(*scan, "MZ code", 100)), std::runtime_error);
+    EXPECT_THROW(static_cast<void>(names(*scan, "MZ code", 100)), std::runtime_error);
+    EXPECT_EQ(names(*scan, "text", 100), Names{"text"});
 }
 
 TEST(YaraX, StopsWhenTheTimeForAFileIsUp)

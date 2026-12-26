@@ -38,6 +38,7 @@ struct Options {
     unsigned threads = ice::platform::default_thread_count();
     bool quarantine = false;
     bool check_all = false;
+    bool show_all = false;
     bool show_errors = false;
     bool show_ignored = false;
 };
@@ -67,6 +68,8 @@ Options read_options(Arguments arguments)
             options.quarantine = true;
         } else if (word == L"--all") {
             options.check_all = true;
+        } else if (word == L"--show-all") {
+            options.show_all = true;
         } else if (word == L"--show-errors") {
             options.show_errors = true;
         } else if (word == L"--show-ignored") {
@@ -274,19 +277,19 @@ ExitCode scan_command(Arguments arguments)
         } else {
             ++totals.checked;
             totals.checked_bytes += file.size;
-            if (result.verdict() != ice::Verdict::clean) {
-                const bool malicious = result.verdict() == ice::Verdict::malicious;
-                ++(malicious ? totals.malicious : totals.suspicious);
+            const bool clean = result.verdict() == ice::Verdict::clean;
+            const bool ignored = !result.dismissed_because().empty();
+            if (!clean || options.show_all || (ignored && options.show_ignored)) {
                 progress.clear();
                 print_line(stdout, describe(file.path, result));
+            }
+            if (ignored) {
+                ++totals.ignored;
+            } else if (!clean) {
+                const bool malicious = result.verdict() == ice::Verdict::malicious;
+                ++(malicious ? totals.malicious : totals.suspicious);
                 if (options.quarantine && malicious) {
                     findings.push_back(to_finding(file.path, result));
-                }
-            } else if (!result.dismissed_because().empty()) {
-                ++totals.ignored;
-                if (options.show_ignored) {
-                    progress.clear();
-                    print_line(stdout, describe(file.path, result));
                 }
             }
         }

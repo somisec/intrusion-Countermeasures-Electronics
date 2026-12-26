@@ -28,7 +28,7 @@ protected:
     static void save_one_file(const CheckedFilesStore& store, std::uint8_t number)
     {
         CheckedFiles files(ice::platform::windows_time());
-        files.add({ice::FileMark{number}, {}, false});
+        files.add({.mark = ice::FileMark{number}});
         store.save(files);
     }
 

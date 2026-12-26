@@ -30,6 +30,7 @@ File file(std::uint32_t number, bool rules_left_out = false)
         file.mark[i] = static_cast<std::uint8_t>(number >> (8 * i));
         file.hash[i] = static_cast<std::uint8_t>(number >> (8 * i) ^ 0xFF);
     }
+    file.type = rules_left_out ? ice::FileType::virtualbox_disk : ice::FileType::unknown;
     file.rules_left_out = rules_left_out;
     return file;
 }
@@ -68,6 +69,7 @@ TEST(CheckedFiles, KnowsFilesFromTheLastScan)
     EXPECT_FALSE(files.find(file(3).mark)->rules_left_out);
     ASSERT_NE(files.find(file(5).mark), nullptr);
     EXPECT_TRUE(files.find(file(5).mark)->rules_left_out);
+    EXPECT_EQ(files.find(file(5).mark)->type, ice::FileType::virtualbox_disk);
     EXPECT_NE(files.find(file(7).mark), nullptr);
     EXPECT_EQ(files.find(file(4).mark), nullptr);
     EXPECT_EQ(files.size(), 3U);

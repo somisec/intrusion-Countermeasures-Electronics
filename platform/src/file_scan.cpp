@@ -2,12 +2,13 @@
 #include "ice/platform/file_scan.h"
 
 #include "file_state.h"
+#include "ice/file_type.h"
+#include "ice/misleading_name.h"
 #include "ice/platform/clock.h"
 #include "ice/platform/paths.h"
 #include "ice/platform/signature.h"
 #include "ice/platform/text.h"
 #include "ice/platform/windows_error.h"
-#include "ice/virtual_disk.h"
 #include "open_file.h"
 #include "sha256_stream.h"
 
@@ -49,6 +50,11 @@ std::string extension_of(const std::filesystem::path& path)
     return to_utf8(path.extension().native());
 }
 
+std::string name_of(const std::filesystem::path& path)
+{
+    return to_utf8(path.filename().native());
+}
+
 } // namespace
 
 ScanResult result_without_contents(const WindowsError& error)
@@ -77,6 +83,7 @@ public:
         path_ = path;
         size_ = size;
         bytes_ = 0;
+        type_ = FileType::unknown;
         rules_left_out_ = false;
         sha256_.emplace();
         if (size == 0) {
@@ -89,10 +96,9 @@ public:
     void add(std::span<const std::uint8_t> block)
     {
         if (bytes_ == 0) {
+            type_ = type_of(block.first(std::min(block.size(), start_for_type)));
             rules_left_out_ =
-                size_ > large_virtual_disk &&
-                is_virtual_disk(extension_of(path_),
-                                block.first(std::min(block.size(), start_of_virtual_disk)));
+                size_ > large_virtual_disk && is_virtual_disk(type_, extension_of(path_));
             if (!rules_left_out_) {
                 rules_->start(size_);
             }
@@ -105,6 +111,7 @@ public:
     }
 
     [[nodiscard]] std::uint64_t bytes() const noexcept { return bytes_; }
+    [[nodiscard]] FileType type() const noexcept { return type_; }
 
     // Call this when the file is closed again. The rules can need some time here, and until
     // then, no other program can put a new version in its place.
@@ -126,11 +133,18 @@ public:
                 problem = to_display(path_) + ": " + error.what();
             }
         }
+        const std::string trick = misleading_name(type_, name_of(path_));
+        if (!trick.empty()) {
+            matches.push_back(
+                {.name = "misleading_name", .description = trick, .verdict = Verdict::suspicious});
+        }
         ScanResult result = judge(hash, matches, knowledge_);
 
-        // Attackers use files from Windows too, so those end up on lists of
-        // malware. And a rule can be wrong about any file.
-        if (result.verdict() != Verdict::clean && is_part_of_windows(path_, hash)) {
+        // Attackers use files from Windows too, so those end up on lists of malware. And a rule
+        // can be wrong about any file. But if a program from Windows has a misleading name,
+        // somebody has made a copy to hide what it is.
+        if (result.verdict() != Verdict::clean && trick.empty() &&
+            is_part_of_windows(path_, hash)) {
             result.dismiss("it's part of Windows, and Microsoft's signature on it is intact");
         }
         // Without the rules, only half of the work is done, so the file isn't clean.
@@ -151,6 +165,7 @@ private:
     std::filesystem::path path_;
     std::uint64_t size_ = 0;  // at the start
     std::uint64_t bytes_ = 0; // that were read so far
+    FileType type_ = FileType::unknown;
     bool rules_left_out_ = false;
     std::optional<Sha256Stream> sha256_;
 };
@@ -228,8 +243,9 @@ const CheckedFiles::File* FileScanner::find_unchanged(const std::filesystem::pat
     if (file == nullptr) {
         return nullptr; // it's new, or somebody has changed it
     }
-    // The same file can have a second name, and with that one, the rules have to check it.
-    if (file->rules_left_out && !has_name_of_virtual_disk(extension_of(path))) {
+    // The same file can have a second name, and that one can make a difference.
+    if (!misleading_name(file->type, name_of(path)).empty() ||
+        (file->rules_left_out && !is_virtual_disk(file->type, extension_of(path)))) {
         return nullptr;
     }
     // A new list can have a file on it that was clean before.
@@ -271,7 +287,8 @@ ScanResult FileScanner::scan(const std::filesystem::path& path, std::uint64_t la
         if (mark && !result.reasons().empty()) {
             checked_->forget(*mark);
         } else if (remember) {
-            checked_->add({*mark, start_of(*result.sha256()), result.rules_left_out()});
+            checked_->add(
+                {*mark, start_of(*result.sha256()), contents_->type(), result.rules_left_out()});
         }
         return result;
     });

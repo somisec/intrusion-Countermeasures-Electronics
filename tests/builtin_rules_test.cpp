@@ -173,6 +173,14 @@ TEST_F(BuiltinRules, FindMimikatz)
 
     // A write-up about it is only a text.
     EXPECT_EQ(matches("How to use " + texts), Names{});
+
+    // The weakness of every rule, and the reason for stage 3: a program can store its texts in
+    // another way, and only turn them back when it runs. XOR with a single number is enough.
+    std::string disguised = texts;
+    for (char& c : disguised) {
+        c = static_cast<char>(c ^ 0x5A);
+    }
+    EXPECT_EQ(matches("MZ" + disguised), Names{});
 }
 
 // Anybody can fill up a file with useless bytes. No rule may care about that.

@@ -2,7 +2,7 @@
 
 A free, open-source antivirus for Windows 11, written in C++. The name comes from cyberpunk fiction such as Neuromancer and Cyberpunk 2077, where ICE guards computers against intruders.
 
-**Status: version 0.1 is out, and stage 2 is on its way.** ICE can scan a folder, recognise known malware by its hash, find suspicious code with rules, move malware to quarantine and check new files in the background. It can't stop a file from being opened yet, and it doesn't come with a list of known malware. Keep Microsoft Defender turned on.
+**Status: version 0.2, after stage 2 of 5.** ICE can scan a folder, find code from more than 1,800 malware families, notice programs with a misleading name, move malware to quarantine and check new files in the background. It can't stop a file from being opened yet, and it doesn't see through packed malware. Keep Microsoft Defender turned on.
 
 ## Get it
 
@@ -17,6 +17,8 @@ It isn't signed yet, so your browser or Windows may warn you about it. With Smar
 .\ice.exe hash C:\Windows\explorer.exe
 ```
 
+Everything it needs is in the program, so you don't have to sign up anywhere or download anything else. ICE never connects to the internet.
+
 Scanning only reads files. It never changes, moves or deletes anything, unless you add `--quarantine` and answer the question with yes. It uses the whole processor, but lets other programs go first. See [docs/speed.md](docs/speed.md) for how fast it is.
 
 ### The next scan is faster
@@ -26,6 +28,8 @@ ICE remembers which files were clean. The next scan only reads what is new or ha
 ```powershell
 .\ice.exe scan C:\ --all
 ```
+
+If a scan reads more than you expect, `--show-all` shows every file that it reads. After a complete scan, those are the new ones and the ones that have changed.
 
 Putting back the date of a file doesn't fool ICE, because Windows also gives every change on a drive a number. ICE reads everything again on its own after 30 days, and when it gets an update or other rules. A new list of malware works right away, also for the files that ICE doesn't read again.
 
@@ -100,9 +104,14 @@ Copy-Item C:\ice-test\fake-virus.txt $HOME\Downloads
 
 ### Rules
 
-A hash only recognises an exact copy of a file. Rules look for patterns inside it, such as PHP code that runs whatever somebody sends to a web page. ICE comes with its first rules, and they are always on.
+A hash only recognises an exact copy of a file. Rules look for patterns inside it, so they can also find a new version of the same malware. ICE comes with almost 2,000 of them, and they are always on:
+
+- **Malware families.** Each of these rules knows pieces of code from one family, such as the password stealer Lumma, the spy tool Remcos or the ransomware LockBit. They come from [Malpedia](https://malpedia.caad.fkie.fraunhofer.de/) and [ReversingLabs](https://github.com/reversinglabs/reversinglabs-yara-rules), who share them with everybody. [third_party/families](third_party/families/README.md) has the details.
+- **Attacks in scripts,** such as PHP code that runs whatever somebody sends to a web page, or a hidden PowerShell command.
 
 A rule calls a file malicious or suspicious. Suspicious means that ICE isn't sure, and it never moves those files. A write-up about hacking, for example, can contain code from an attack without doing any harm.
+
+Much of today's malware is packed: its real code is squeezed or encrypted, and only comes out when it runs. The rules can't see that code yet. [docs/stage-2.md](docs/stage-2.md) shows how easy that is, and stage 3 works on it.
 
 You can add rules of your own:
 
@@ -116,11 +125,25 @@ Rules look at files of any size, from the first byte to the last. Attackers like
 
 There is one exception: the disks of virtual machines from VirtualBox, VMware and QEMU, if they are over 64 MB. Whatever is on them can only run inside the machine, and the disk of Kali Linux is full of tools for attacks. ICE still compares their hash, and says at the end how many there were.
 
+### Names that lie
+
+Everybody can give a program the name of a picture. So ICE looks at the first bytes of a file, and they tell what it really is:
+
+```powershell
+.\ice.exe type holiday.jpg
+```
+
+A scan reports a program as suspicious if its name hides that it is one:
+
+- `holiday.jpg` is a program and not a picture. A double-click doesn't start it, but other malware can.
+- `invoice.pdf.exe` looks like `invoice.pdf`, because Windows normally doesn't show the last part.
+- An invisible character turns a part of the name around. Then `photo_[...]gpj.exe` looks like `photo_exe.jpg`.
+
 ### Lists of known malware
 
-A list is a text file with one SHA-256 per line. Lines that start with `#` are skipped.
+You don't need a list, but you can add one. It finds exact copies of malware, also of the kinds that no rule knows. A list is a text file with one SHA-256 per line. Lines that start with `#` are skipped.
 
-[MalwareBazaar](https://bazaar.abuse.ch/export/) has a free list with about a million hashes of real malware:
+[MalwareBazaar](https://bazaar.abuse.ch/export/) has a free one with about a million hashes of real malware:
 
 1. Sign in at [auth.abuse.ch](https://auth.abuse.ch/) and create an Auth-Key. It works like a password, so don't share it.
 2. Download the list and unpack it. `curl` and `tar` come with Windows. Put your own key in the address:
@@ -211,8 +234,8 @@ If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a
 | `rules` | The [rules](rules/README.md) that come with ICE |
 | `tests` | Automated tests |
 | `fuzz` | Throws random data at the parsers, to find crashes |
-| `third_party` | [YARA-X](https://virustotal.github.io/yara-x/), which runs the rules |
-| `docs` | [How stage 1 works](docs/stage-1.md), [in the background](docs/background.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
+| `third_party` | From other projects: [YARA-X](https://virustotal.github.io/yara-x/), which runs the rules, and the [rules for malware families](third_party/families/README.md) |
+| `docs` | [Stage 1](docs/stage-1.md), [stage 2](docs/stage-2.md), [in the background](docs/background.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
 
 GitHub Actions builds and tests every push. Each run keeps the finished programs under **Artifacts**.
 
@@ -220,6 +243,6 @@ To make a release, set the new version in `CMakeLists.txt` and `vcpkg.json`, wri
 
 ## Licence
 
-GNU General Public License, version 3 or later. See [LICENSE](LICENSE).
+ICE's own code is under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE).
 
-Both programs also contain YARA-X and the Rust libraries it needs. Their licences are in `third-party-licences.txt`, next to them.
+Both programs also contain YARA-X, the Rust libraries it needs, and the rules for malware families. Their licences are in `third-party-licences.txt`, next to them. The one for Malpedia's rules only [fits](https://www.gnu.org/licenses/license-list.html#ccbysa) to version 3 of the GPL, so the finished programs are under version 3 and not a later one.

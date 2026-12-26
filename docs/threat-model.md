@@ -15,10 +15,12 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 | Someone writing malware | Change a file until no check recognises it | Several kinds of checks, stages 1 to 4 |
 | Someone sending a broken file on purpose | Crash the scanner, or take it over through a bug | Checks before every read, fuzzing, and a sandboxed worker from stage 3. Until then, ICE leaves out the parts of YARA-X that read the inside of files |
 | Someone hiding malware on the PC | Use odd names, very long paths or looping links to keep the scanner away | Open every path in its exact form, don't follow links, and show invisible characters in names |
+| | Give a program the name of a document or a picture | Look at the first bytes of every file, and report a program that hides what it is |
 | | Add hundreds of megabytes to a file, so that the scanner gives up on it | No size limit. If the rules need far too long for a file, it's suspicious |
 | | Change a file that was clean, and put back its size and all of its dates | Compare the number that Windows gives to every change on a drive. Only an administrator could fake that one |
 | Someone who shares a file with rules | Crash ICE, fill the memory or read other files with a rule | Limits on everything in a rule file, a time limit for every scanned file, no `include`, and a fuzzer that throws random rules at our own parser |
 | Someone who gets into a library that ICE uses | Put a back door into the next version | The exact version and checksum of every library, no updates without a look at them, and only the parts that ICE needs |
+| Someone who gets into a project that ICE takes rules from | Add a rule that finds harmless files, so that ICE reports them | The rules are in ICE's own repository, and only change when somebody imports new ones and looks at them. ICE never touches files in the Windows folder, and asks before it moves anything |
 | Someone who can put a file next to ICE | Plant a fake DLL, for example in the Downloads folder | Load DLLs only from Windows' own folder |
 | Someone who uses files from Windows for an attack | Get Windows' own files on a list, so that ICE removes them | Check Microsoft's signature on every file that a list reports |
 | A normal program on the same PC | Trick the service into moving or overwriting a file it shouldn't touch | Open a file once and keep the handle, and check who sends each request |
@@ -37,7 +39,8 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 
 - **Malware that already has administrator rights.** It can shut the service down. Windows only protects a service against that for members of the Microsoft Virus Initiative.
 - **The first moment of a new file.** Until stage 5, the scanner sees a file just after it was written, so it can't stop someone from opening it right away. [In the background](background.md) lists what else it misses there.
-- **Code that hides from the rules.** Rules only see what a file contains in plain text. They know a few tricks, such as the name of a function that is glued together from pieces. But code that is packed, encrypted or disguised in a new way gets past them. Stage 3 works on that.
+- **Code that hides from the rules.** Rules only see what a file contains in plain text. They know a few tricks, such as the name of a function that is glued together from pieces. But code that is packed, encrypted or disguised in a new way gets past them. That goes for the rules for malware families too. [Stage 2](stage-2.md#the-attack-that-works) shows how little it takes, and stage 3 works on that.
+- **Other names that lie.** ICE knows three tricks, such as `invoice.pdf.exe`. A program called `Invoice (PDF).exe` with the icon of a document fools people as well, and ICE says nothing about it.
 - **What is on the disk of a virtual machine.** If a disk from VirtualBox, VMware or QEMU is over 64 MB, ICE only compares its hash, and says so. Somebody can make another file look like such a disk. But its name has to end in `.vdi`, `.sav`, `.vmdk` or `.qcow2` as well, so neither Windows nor a web server would run it.
 - **A change that isn't on the disk yet.** A program can open a clean file and change it only in memory. Windows counts that change when the program closes the file. Until then, a scan can leave the file out as unchanged. `ice scan --all` reads it.
 - **Data hidden behind a file.** A Windows file can carry extra, invisible contents, called alternate data streams. ICE doesn't scan those yet.

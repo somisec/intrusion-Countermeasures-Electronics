@@ -41,13 +41,14 @@ Such a search takes breaks that are as long as the work, so other programs get t
 | --- | --- |
 | Memory while nothing happens | About 20 MB. The list is 12 MB of that |
 | Memory while it checks a file | Up to 64 MB more, for less than a second. A file over 64 MB needs less, because it comes in pieces |
+| Memory for the rules about malware families | About 15 MB, but only after a program has turned up |
 | Processor time while nothing happens | None |
 | Time until it finds a new file | 1.2 to 1.4 seconds, also next to Defender |
 | The same while other programs keep the processor busy | 1.6 seconds, or 1.8 next to Defender |
 
 With a short list, ICE needs 8 MB. Task Manager shows even less, because it only counts what is in RAM at the moment: 3 to 5 MB on a real PC.
 
-Thirty seconds after the last check, ICE gives back the memory for scanning. When other programs need memory, Windows takes it from ICE first.
+Thirty seconds after the last check, ICE gives back the memory for scanning, and for the rules about malware families. When other programs need memory, Windows takes it from ICE first.
 
 To see what ICE does all day, use `ice watch --show-all`. It does the same in a console window and shows every check.
 

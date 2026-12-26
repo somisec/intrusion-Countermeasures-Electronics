@@ -9,6 +9,7 @@
 #include "ice/platform/file_scan.h"
 #include "ice/platform/parallel_scan.h"
 
+#include "small_program.h"
 #include "temp_folder.h"
 
 #include <gtest/gtest.h>
@@ -338,6 +339,20 @@ TEST_F(UnchangedFiles, HaveToBeCheckedAgainUnderAnotherName)
     }
     EXPECT_EQ(scan(page).verdict(), Verdict::suspicious);
     EXPECT_EQ(scan(page).verdict(), Verdict::suspicious);
+}
+
+// The same goes for a program that is fine as "setup.exe", but not as "holiday.jpg".
+TEST_F(UnchangedFiles, HaveToBeCheckedAgainUnderAMisleadingName)
+{
+    const std::filesystem::path good_name = write(L"setup.exe", small_program());
+    const std::filesystem::path bad_name = in_folder(L"holiday.jpg");
+    ASSERT_TRUE(CreateHardLinkW(bad_name.c_str(), good_name.c_str(), nullptr));
+    make_old(good_name);
+
+    EXPECT_FALSE(scan(good_name).unchanged());
+    EXPECT_TRUE(scan(good_name).unchanged());
+    EXPECT_EQ(scan(bad_name).verdict(), Verdict::suspicious);
+    EXPECT_EQ(scan(bad_name).verdict(), Verdict::suspicious);
 }
 
 TEST_F(UnchangedFiles, AreOnlyCleanOnes)

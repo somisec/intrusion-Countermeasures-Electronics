@@ -15,7 +15,7 @@ namespace {
 using File = CheckedFiles::File;
 
 // The data starts with this line. A new version of the format gets a new number.
-constexpr std::string_view first_line = "ICE checked files 1\n";
+constexpr std::string_view first_line = "ICE checked files 2\n";
 constexpr std::size_t size_of_header = first_line.size() + 32 + 8 + 8;
 constexpr std::size_t size_of_checksum = 8;
 
@@ -216,6 +216,7 @@ CheckedFiles CheckedFiles::read(std::istream& input, const Sha256Digest& rules, 
             File& file = files.emplace_back();
             std::ranges::copy(block_reader.bytes(file.mark.size()), file.mark.begin());
             std::ranges::copy(block_reader.bytes(file.hash.size()), file.hash.begin());
+            file.type = static_cast<FileType>(block_reader.bytes(1).front());
             file.rules_left_out = block_reader.bytes(1).front() != 0;
         }
     }

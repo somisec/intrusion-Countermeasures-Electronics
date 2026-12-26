@@ -11,21 +11,23 @@ add_executable(engine_tests
     builtin_rules_test.cpp
     changed_files_test.cpp
     checked_files_test.cpp
+    file_type_test.cpp
     hash_list_test.cpp
     knowledge_test.cpp
     memory_budget_test.cpp
+    misleading_name_test.cpp
     pattern_search_test.cpp
     quarantine_record_test.cpp
     rule_test.cpp
     sha256_test.cpp
     verdict_test.cpp
-    virtual_disk_test.cpp
 )
 target_link_libraries(engine_tests PRIVATE
     ice_engine ice_rules ice_flags GTest::gtest_main Threads::Threads)
 target_compile_definitions(engine_tests PRIVATE ICE_SOURCE_FOLDER="${CMAKE_SOURCE_DIR}")
 if(ICE_YARA_X)
-    target_sources(engine_tests PRIVATE engine_comparison_test.cpp yara_x_rules_test.cpp)
+    target_sources(engine_tests PRIVATE
+        engine_comparison_test.cpp family_rules_test.cpp yara_x_rules_test.cpp)
 endif()
 gtest_discover_tests(engine_tests ${time_to_list_tests})
 
@@ -40,6 +42,7 @@ if(WIN32)
         paths_test.cpp
         quarantine_test.cpp
         signature_test.cpp
+        small_program.h
         temp_folder.h
         text_test.cpp
         trusted_files_test.cpp
@@ -62,6 +65,14 @@ if(WIN32)
     add_test(NAME ice.prints_the_hash COMMAND ice hash "${data}/abc.txt")
     set_tests_properties(ice.prints_the_hash PROPERTIES PASS_REGULAR_EXPRESSION
         "^ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\r?\n$")
+
+    add_test(NAME ice.says_what_a_file_is COMMAND ice type "$<TARGET_FILE:ice>")
+    set_tests_properties(ice.says_what_a_file_is PROPERTIES
+        PASS_REGULAR_EXPRESSION "^Windows program\r?\n$")
+
+    add_test(NAME ice.does_not_guess_what_a_file_is COMMAND ice type "${data}/abc.txt")
+    set_tests_properties(ice.does_not_guess_what_a_file_is PROPERTIES
+        PASS_REGULAR_EXPRESSION "^unknown\\. Many files have nothing at their start")
 
     add_test(NAME ice.explains_a_missing_file COMMAND ice hash no-such-file.txt)
     set_tests_properties(ice.explains_a_missing_file PROPERTIES PASS_REGULAR_EXPRESSION
@@ -125,6 +136,10 @@ if(WIN32)
         COMMAND ice scan "${data}" --all --threads 3)
     set_tests_properties(ice.scan_uses_the_given_number_of_threads PROPERTIES
         PASS_REGULAR_EXPRESSION "Checked 3 files .+ with 3 threads")
+
+    add_test(NAME ice.scan_shows_every_file COMMAND ice scan "${data}" --all --show-all)
+    set_tests_properties(ice.scan_shows_every_file PROPERTIES
+        PASS_REGULAR_EXPRESSION "clean: .+abc\\.txt.+Checked 3 files")
 
     add_test(NAME ice.scan_finds_nothing_without_a_list COMMAND ice scan "${data}" --all)
     set_tests_properties(ice.scan_finds_nothing_without_a_list PROPERTIES PASS_REGULAR_EXPRESSION

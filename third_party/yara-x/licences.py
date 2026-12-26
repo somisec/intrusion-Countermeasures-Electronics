@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Collects the licences of all the Rust libraries that are part of ice.exe.
+"""Collects the licences of everything from other people that is part of ice.exe: the Rust
+libraries, and the rules for malware families.
 
 Every release needs this text next to the program, because the licences ask for it:
 
@@ -16,6 +17,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
+FAMILIES = HERE.parent / "families"
 
 # All of these can be used together with the GPL-3.0.
 FITTING = {
@@ -116,6 +118,24 @@ def texts(package, everything):
     return [file.read_text(encoding="utf-8").strip() + "\n" for file in files]
 
 
+def family_rules():
+    """Gives what the files with rules say about themselves, and the text of the MIT licence for
+    one of them."""
+    for file in sorted(FAMILIES.glob("*.yar")):
+        about = []
+        for line in file.read_text(encoding="utf-8").splitlines()[2:]:
+            if not line.startswith("//"):
+                break
+            about.append(line[3:])
+        text = "\n".join(about)
+        licence = FAMILIES / f"LICENSE-{file.stem}.txt"
+        if licence.exists():
+            text += "\n\n" + licence.read_text(encoding="utf-8").strip()
+        elif "Licence: CC BY-SA 4.0, https://" not in text:
+            sys.exit(f"{file.name} doesn't say what its licence is")
+        yield f"Rules for malware families, {file.name}", text
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -127,10 +147,14 @@ def main():
     rust = "Rust's standard library"
     users.setdefault(MIT.format(owner="The Rust Project Contributors"), []).append(rust)
 
-    lines = ["ice.exe contains YARA-X and the Rust libraries that YARA-X needs. These are their",
-             "licences. ICE itself uses the GNU General Public License, see LICENSE."]
-    for text, names in sorted(users.items(), key=lambda item: item[1][0].lower()):
-        lines += ["", "=" * 80, ", ".join(names), "=" * 80, "", text.rstrip()]
+    lines = ["ice.exe and ice-watch.exe contain rules for malware families from two other projects,",
+             "YARA-X, and the Rust libraries that YARA-X needs. These are their licences. ICE itself",
+             "uses the GNU General Public License, see LICENSE."]
+    parts = list(family_rules())
+    parts += [(", ".join(names), text)
+              for text, names in sorted(users.items(), key=lambda item: item[1][0].lower())]
+    for title, text in parts:
+        lines += ["", "=" * 80, title, "=" * 80, "", text.rstrip()]
     Path(sys.argv[1]).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

@@ -2,3 +2,6 @@
 # one changed byte gives a different hash.
 * text=auto
 /tests/data/** -text
+
+# import.py writes these. GitHub folds them up in a pull request, because they are huge.
+/third_party/families/*.yar linguist-generated

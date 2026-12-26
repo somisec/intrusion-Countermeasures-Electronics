@@ -5,7 +5,9 @@
 #include "ice/rule_engine.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 struct YRX_RULES; // YARA-X's own type for rules. C++ code can't see what is in there.
@@ -22,6 +24,9 @@ namespace ice {
 // A large file is checked in pieces that overlap a little. The rules still see all of it:
 // one string can be at the start and another one at the end. But some things only work
 // with the whole file in memory, and rules/README.md has a list of them.
+//
+// The rules for malware families only run on Windows programs. They look for code in the
+// language of the processor, and with so many of them, a scan is six times slower.
 class YaraXRules final : public RuleEngine {
 public:
     // Only the tests need other numbers.
@@ -42,20 +47,32 @@ public:
 
     // Throws std::runtime_error with YARA-X's explanation if a file has a mistake.
     explicit YaraXRules(const std::vector<RuleFile>& files) : YaraXRules(files, Settings()) {}
-    YaraXRules(const std::vector<RuleFile>& files, const Settings& settings);
+    YaraXRules(const std::vector<RuleFile>& files, const Settings& settings,
+               CompiledRules for_programs = {});
+
+    [[nodiscard]] static std::vector<std::uint8_t> compile(const std::vector<RuleFile>& files);
 
     [[nodiscard]] const std::vector<RuleInfo>& rules() const noexcept override { return infos_; }
     [[nodiscard]] std::unique_ptr<RuleScan> new_scan() const override;
 
 private:
+    class Scanners;
     class Scan;
+    using Rules = std::shared_ptr<const YRX_RULES>;
 
-    struct Destroy {
-        void operator()(YRX_RULES* rules) const noexcept;
-    };
+    // Gives nothing if there are none.
+    [[nodiscard]] Rules rules_for_programs() const;
+
     Settings settings_;
-    std::unique_ptr<YRX_RULES, Destroy> rules_;
+    Rules rules_;
     std::vector<RuleInfo> infos_;
+    CompiledRules compiled_;
+
+    // The rules for programs need about 15 MB. They are only in the memory while a scan
+    // uses them, so they don't cost anything in the background when nothing happens.
+    mutable std::mutex mutex_;
+    mutable std::weak_ptr<const YRX_RULES> for_programs_;
+
     mutable MemoryBudget memory_; // locks itself, so all threads can use it
 };
 
