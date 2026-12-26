@@ -3,7 +3,8 @@
 
 #include "ice/checked_files.h"
 #include "ice/knowledge.h"
-#include "ice/rule_engine.h"
+#include "ice/platform/scan_worker.h"
+#include "ice/scan_messages.h"
 #include "ice/verdict.h"
 
 #include <cstdint>
@@ -11,8 +12,6 @@
 #include <limits>
 #include <memory>
 #include <optional>
-#include <span>
-#include <vector>
 
 namespace ice::platform {
 
@@ -26,12 +25,15 @@ class WindowsError;
 [[nodiscard]] ScanResult result_without_contents(const WindowsError& error);
 
 // Scans one file after another. Every thread needs its own.
+//
+// It opens the files and decides about them, but it never looks at what is in them. A worker
+// does that.
 class FileScanner {
 public:
-    // The knowledge has to stay in memory as long as the scanner is in use, and so does
-    // `checked`. With that, scan() doesn't read files again that were clean and haven't
-    // changed since then. It also adds new clean files.
-    explicit FileScanner(const Knowledge& knowledge, CheckedFiles* checked = nullptr);
+    // All three have to stay in memory as long as the scanner is in use. With `checked`,
+    // scan() doesn't read files again that were clean and haven't changed since then. It also
+    // adds new clean files.
+    FileScanner(const Knowledge& knowledge, ScanWorkers& workers, CheckedFiles* checked = nullptr);
     ~FileScanner();
 
     FileScanner(const FileScanner&) = delete;
@@ -39,11 +41,14 @@ public:
 
     // If the file can't be read, the result says "error" with the reason, so nobody mistakes
     // it for a clean file. A file that another antivirus blocks is malicious. If there is a
-    // finding in a genuine part of Windows, it is dismissed.
+    // finding in a genuine part of Windows, it is dismissed. A file that breaks the worker is
+    // suspicious.
     //
     // It gives up on files over `largest_size`. A file can also grow over this size in the
     // meantime: malware could write to a file faster than ICE reads it, and keep it busy
     // forever.
+    //
+    // Throws NoWorker if nothing can look into files anymore.
     [[nodiscard]] ScanResult
     scan(const std::filesystem::path& path,
          std::uint64_t largest_size = std::numeric_limits<std::uint64_t>::max());
@@ -58,16 +63,22 @@ public:
     [[nodiscard]] std::optional<ScanResult> go_on();
 
 private:
-    class Contents;
     class Steps;
 
+    [[nodiscard]] WorkerLine& shared_line();
     [[nodiscard]] const CheckedFiles::File* find_unchanged(const std::filesystem::path& path) const;
+    [[nodiscard]] ScanResult scan_with(WorkerLine& line, const std::filesystem::path& path,
+                                       std::uint64_t largest_size);
+    [[nodiscard]] ScanResult decide(const std::filesystem::path& path,
+                                    const FileReport& report) const;
+    [[nodiscard]] ScanResult result_if_it_breaks_the_worker(const std::filesystem::path& path,
+                                                            const WorkerLost& error) const;
 
     const Knowledge& knowledge_;
+    ScanWorkers& workers_;
     CheckedFiles* checked_;
-    std::vector<std::uint8_t> block_;    // the part of a file that was just read
-    std::unique_ptr<Contents> contents_; // what ICE already knows about the current file
-    std::unique_ptr<Steps> steps_;       // only while a scan in steps is going on
+    std::optional<WorkerLine> line_; // to the worker that all threads share, for scan()
+    std::unique_ptr<Steps> steps_;   // only while a scan in steps is going on
 };
 
 } // namespace ice::platform

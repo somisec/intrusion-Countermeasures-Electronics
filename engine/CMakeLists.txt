@@ -1,5 +1,5 @@
-# The scan engine. It takes bytes in and gives a verdict out.
-# No Windows headers in here: the Linux build in GitHub Actions checks that.
+# What all programs of ICE share: files with hashes, what ICE remembers, and how it decides
+# about a file. No Windows headers in here: the Linux build in GitHub Actions checks that.
 add_library(ice_engine STATIC
     include/ice/bounded_queue.h
     include/ice/byte_io.h
@@ -8,15 +8,10 @@ add_library(ice_engine STATIC
     include/ice/file_type.h
     include/ice/hash_list.h
     include/ice/knowledge.h
-    include/ice/memory_budget.h
     include/ice/misleading_name.h
-    include/ice/pattern.h
-    include/ice/pattern_search.h
     include/ice/quarantine_record.h
-    include/ice/rule.h
-    include/ice/rule_engine.h
-    include/ice/rule_parser.h
-    include/ice/rule_set.h
+    include/ice/rule_info.h
+    include/ice/scan_messages.h
     include/ice/sha256.h
     include/ice/verdict.h
     src/byte_io.cpp
@@ -26,19 +21,34 @@ add_library(ice_engine STATIC
     src/hash_list.cpp
     src/knowledge.cpp
     src/misleading_name.cpp
-    src/pattern_search.cpp
     src/quarantine_record.cpp
-    src/rule_engine.cpp
-    src/rule_parser.cpp
-    src/rule_set.cpp
+    src/scan_messages.cpp
     src/sha256.cpp
     src/verdict.cpp
 )
 target_include_directories(ice_engine PUBLIC include)
 target_link_libraries(ice_engine PRIVATE ice_flags)
-
 if(ICE_YARA_X)
-    target_sources(ice_engine PRIVATE include/ice/yara_x_rules.h src/yara_x_rules.cpp)
     target_compile_definitions(ice_engine PUBLIC ICE_YARA_X)
-    target_link_libraries(ice_engine PRIVATE yara_x)
+endif()
+
+# Both engines that run rules. They look into files that nobody can trust, so only the worker
+# in the sandbox may use this library.
+add_library(ice_rule_engine STATIC
+    include/ice/memory_budget.h
+    include/ice/pattern.h
+    include/ice/pattern_search.h
+    include/ice/rule.h
+    include/ice/rule_engine.h
+    include/ice/rule_parser.h
+    include/ice/rule_set.h
+    src/pattern_search.cpp
+    src/rule_engine.cpp
+    src/rule_parser.cpp
+    src/rule_set.cpp
+)
+target_link_libraries(ice_rule_engine PUBLIC ice_engine PRIVATE ice_flags)
+if(ICE_YARA_X)
+    target_sources(ice_rule_engine PRIVATE include/ice/yara_x_rules.h src/yara_x_rules.cpp)
+    target_link_libraries(ice_rule_engine PRIVATE yara_x)
 endif()

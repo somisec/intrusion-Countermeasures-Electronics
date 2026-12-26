@@ -5,27 +5,25 @@
 #include "ice/file_type.h"
 #include "ice/misleading_name.h"
 #include "ice/platform/clock.h"
+#include "ice/platform/file_hash.h"
 #include "ice/platform/paths.h"
 #include "ice/platform/signature.h"
 #include "ice/platform/text.h"
 #include "ice/platform/windows_error.h"
 #include "open_file.h"
-#include "sha256_stream.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <exception>
 #include <format>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <variant>
+#include <vector>
 
 namespace ice::platform {
 namespace {
-
-// Smaller ones are checked like every other file.
-constexpr std::uint64_t large_virtual_disk = 64 * 1024 * 1024;
 
 // How much go_on() reads.
 constexpr std::uint64_t bytes_per_step = 8 * 1024 * 1024;
@@ -55,6 +53,55 @@ std::string name_of(const std::filesystem::path& path)
     return to_utf8(path.filename().native());
 }
 
+// Waits until the worker has carried out an order. Gives its report at the end of the file. If
+// it has stopped before that, it gives nothing, and `bytes` says how far it has come.
+//
+// `on_end_of_file` gets a call as soon as the worker doesn't need the file anymore. The rules
+// can go on for a while after that, and no other program should have to wait for them.
+template <typename OnEndOfFile>
+std::optional<FileReport> wait_for_report(WorkerLine& line, const std::filesystem::path& path,
+                                          std::uint64_t& bytes, OnEndOfFile on_end_of_file)
+{
+    bool still_reading = true;
+    while (true) {
+        WorkerAnswer answer = line.next_answer();
+        if (const auto* const problem = std::get_if<CantRead>(&answer)) {
+            throw WindowsError(std::format("can't read {}", to_display(path)), problem->error);
+        }
+        if (const auto* const progress = std::get_if<ReadSoFar>(&answer)) {
+            bytes = progress->bytes;
+            if (progress->state == ReadSoFar::State::stopped) {
+                return std::nullopt;
+            }
+            if (progress->state == ReadSoFar::State::still_reading) {
+                continue;
+            }
+        }
+        if (std::exchange(still_reading, false)) {
+            on_end_of_file();
+        }
+        if (auto* const report = std::get_if<FileReport>(&answer)) {
+            return std::move(*report);
+        }
+    }
+}
+
+// Gives the result of `work`, or what its exception says about the file.
+template <typename Work> auto result_of(Work work) -> decltype(work())
+{
+    try {
+        return work();
+    } catch (const NoWorker&) {
+        throw; // that's not about this file
+    } catch (const WindowsError& error) {
+        return result_without_contents(error);
+    } catch (const std::exception& error) {
+        ScanResult result;
+        result.add({Verdict::error, "file reader", error.what()});
+        return result;
+    }
+}
+
 } // namespace
 
 ScanResult result_without_contents(const WindowsError& error)
@@ -69,168 +116,85 @@ ScanResult result_without_contents(const WindowsError& error)
     return result;
 }
 
-// Everything about one file, from its first byte to the result.
-class FileScanner::Contents {
+// One file that ICE reads in steps. It has its own pipe to the worker, because the worker has to
+// remember what came before.
+class FileScanner::Steps {
 public:
-    explicit Contents(const Knowledge& knowledge)
-        : knowledge_(knowledge), rules_(knowledge.rules->new_scan())
+    Steps(std::filesystem::path path, ScanWorkers& workers)
+        : path_(std::move(path)), workers_(workers)
     {
     }
 
-    // Forgets the last file. `size` is how large the new one is right now.
-    void start(const std::filesystem::path& path, std::uint64_t size)
+    [[nodiscard]] const std::filesystem::path& path() const noexcept { return path_; }
+
+    // Lets the worker read the next part. Gives its report at the end of the file.
+    //
+    // If the worker breaks, that can also be the fault of another file. So the next step starts
+    // from the beginning, with a worker that looks at nothing else. If that one breaks too, this
+    // throws WorkerLost.
+    [[nodiscard]] std::optional<FileReport> do_a_step()
     {
-        path_ = path;
-        size_ = size;
+        try {
+            if (!line_) {
+                line_.emplace(is_second_chance_ ? workers_.one_more() : workers_.shared());
+            }
+            return read_more();
+        } catch (const WorkerLost&) {
+            if (std::exchange(is_second_chance_, true)) {
+                throw;
+            }
+        }
+        line_.reset();
+        number_.reset();
         bytes_ = 0;
-        type_ = FileType::unknown;
-        rules_left_out_ = false;
-        sha256_.emplace();
-        if (size == 0) {
-            rules_->start(0);
-        }
-    }
-
-    // The file is only read once, for its hash and the rules. That is faster, and nobody
-    // can change it in between.
-    void add(std::span<const std::uint8_t> block)
-    {
-        if (bytes_ == 0) {
-            type_ = type_of(block.first(std::min(block.size(), start_for_type)));
-            rules_left_out_ =
-                size_ > large_virtual_disk && is_virtual_disk(type_, extension_of(path_));
-            if (!rules_left_out_) {
-                rules_->start(size_);
-            }
-        }
-        bytes_ += block.size();
-        sha256_->update(block);
-        if (!rules_left_out_) {
-            rules_->add(block);
-        }
-    }
-
-    [[nodiscard]] std::uint64_t bytes() const noexcept { return bytes_; }
-    [[nodiscard]] FileType type() const noexcept { return type_; }
-
-    // Call this when the file is closed again. The rules can need some time here, and until
-    // then, no other program can put a new version in its place.
-    [[nodiscard]] ScanResult result()
-    {
-        const Sha256Digest hash = sha256_->finish();
-        std::vector<RuleInfo> matches;
-        std::string problem;
-        if (!rules_left_out_) {
-            try {
-                matches = rules_->finish();
-            } catch (const RulesTooSlow& error) {
-                matches.push_back({.name = "too_slow",
-                                   .description = std::string(error.what()) +
-                                                  ". Somebody can make a file like that to hide "
-                                                  "something in it",
-                                   .verdict = Verdict::suspicious});
-            } catch (const std::exception& error) {
-                problem = to_display(path_) + ": " + error.what();
-            }
-        }
-        const std::string trick = misleading_name(type_, name_of(path_));
-        if (!trick.empty()) {
-            matches.push_back(
-                {.name = "misleading_name", .description = trick, .verdict = Verdict::suspicious});
-        }
-        ScanResult result = judge(hash, matches, knowledge_);
-
-        // Attackers use files from Windows too, so those end up on lists of malware. And a rule
-        // can be wrong about any file. But if a program from Windows has a misleading name,
-        // somebody has made a copy to hide what it is.
-        if (result.verdict() != Verdict::clean && trick.empty() &&
-            is_part_of_windows(path_, hash)) {
-            result.dismiss("it's part of Windows, and Microsoft's signature on it is intact");
-        }
-        // Without the rules, only half of the work is done, so the file isn't clean.
-        // For a dismissed file, that makes no difference.
-        if (!problem.empty() && result.dismissed_because().empty()) {
-            result.add({Verdict::error, "rules", problem});
-        }
-        if (rules_left_out_) {
-            result.set_rules_left_out();
-        }
-        return result;
+        return std::nullopt;
     }
 
 private:
-    const Knowledge& knowledge_;
-    std::unique_ptr<RuleScan> rules_;
-
-    std::filesystem::path path_;
-    std::uint64_t size_ = 0;  // at the start
-    std::uint64_t bytes_ = 0; // that were read so far
-    FileType type_ = FileType::unknown;
-    bool rules_left_out_ = false;
-    std::optional<Sha256Stream> sha256_;
-};
-
-class FileScanner::Steps {
-public:
-    Steps(const std::filesystem::path& path, Contents& contents) : path_(path), contents_(contents)
+    [[nodiscard]] std::optional<FileReport> read_more()
     {
-    }
-
-    // Reads the next part. Gives false at the end of the file.
-    [[nodiscard]] bool read_more(std::vector<std::uint8_t>& block)
-    {
-        OpenFile file = open_for_reading(path_);
-        const FileNumber number = number_of(file);
-        if (!number_) {
+        std::optional<OpenFile> file = open_for_reading(path_);
+        const FileNumber number = number_of(*file);
+        const bool is_new = !number_;
+        if (is_new) {
             number_ = number;
-            contents_.start(path_, file.size());
         } else if (*number_ != number) {
             throw std::runtime_error(
                 std::format("somebody has put another file in the place of {}", to_display(path_)));
         }
-        file.go_to(contents_.bytes());
-        for (std::uint64_t left = bytes_per_step; left > 0;) {
-            const std::size_t count = file.read(block);
-            if (count == 0) {
-                return false;
-            }
-            contents_.add(std::span(block).first(count));
-            left -= std::min<std::uint64_t>(left, count);
-        }
-        return true;
+        file->go_to(bytes_);
+        line_->send(*file, {.most_bytes = bytes_per_step,
+                            .is_new = is_new,
+                            .size = file->size(),
+                            .extension = extension_of(path_)});
+        return wait_for_report(*line_, path_, bytes_, [&file] { file.reset(); });
     }
 
-private:
-    std::filesystem::path path_;
-    Contents& contents_;
-    std::optional<FileNumber> number_;
+    const std::filesystem::path path_;
+    ScanWorkers& workers_;
+    bool is_second_chance_ = false;
+    std::optional<WorkerLine> line_;
+    std::optional<FileNumber> number_; // nothing until the first step
+    std::uint64_t bytes_ = 0;          // that the worker has read so far
 };
 
-namespace {
-
-// Gives the result of `work`, or what its exception says about the file.
-template <typename Work> auto result_of(Work work) -> decltype(work())
-{
-    try {
-        return work();
-    } catch (const WindowsError& error) {
-        return result_without_contents(error);
-    } catch (const std::exception& error) {
-        ScanResult result;
-        result.add({Verdict::error, "file reader", error.what()});
-        return result;
-    }
-}
-
-} // namespace
-
-FileScanner::FileScanner(const Knowledge& knowledge, CheckedFiles* checked)
-    : knowledge_(knowledge), checked_(checked), block_(size_of_block),
-      contents_(std::make_unique<Contents>(knowledge))
+FileScanner::FileScanner(const Knowledge& knowledge, ScanWorkers& workers, CheckedFiles* checked)
+    : knowledge_(knowledge), workers_(workers), checked_(checked)
 {
 }
 
 FileScanner::~FileScanner() = default;
+
+WorkerLine& FileScanner::shared_line()
+{
+    if (line_ && line_->is_dead()) {
+        line_.reset();
+    }
+    if (!line_) {
+        line_.emplace(workers_.shared());
+    }
+    return *line_;
+}
 
 // Gives nullptr if ICE has to read the file.
 const CheckedFiles::File* FileScanner::find_unchanged(const std::filesystem::path& path) const
@@ -254,6 +218,85 @@ const CheckedFiles::File* FileScanner::find_unchanged(const std::filesystem::pat
     return on_a_list ? nullptr : file;
 }
 
+// Decides about a file from what the worker has found in it.
+ScanResult FileScanner::decide(const std::filesystem::path& path, const FileReport& report) const
+{
+    std::vector<RuleInfo> matches = report.matches;
+    const std::string trick = misleading_name(report.type, name_of(path));
+    if (!trick.empty()) {
+        matches.push_back(
+            {.name = "misleading_name", .description = trick, .verdict = Verdict::suspicious});
+    }
+    ScanResult result = judge(report.hash, matches, knowledge_);
+
+    // Attackers use files from Windows too, so those end up on lists of malware. And a rule
+    // can be wrong about any file. But if a program from Windows has a misleading name,
+    // somebody has made a copy to hide what it is.
+    if (result.verdict() != Verdict::clean && trick.empty() &&
+        is_part_of_windows(path, report.hash)) {
+        result.dismiss("it's part of Windows, and Microsoft's signature on it is intact");
+    }
+    // Without the rules, only half of the work is done, so the file isn't clean.
+    // For a dismissed file, that makes no difference.
+    if (!report.problem.empty() && result.dismissed_because().empty()) {
+        result.add({Verdict::error, "rules", to_display(path) + ": " + report.problem});
+    }
+    if (report.rules_left_out) {
+        result.set_rules_left_out();
+    }
+    return result;
+}
+
+// Two workers have broken over this file, and the second one had nothing else to do. So it's
+// the file, and somebody may have made it to attack ICE.
+ScanResult FileScanner::result_if_it_breaks_the_worker(const std::filesystem::path& path,
+                                                       const WorkerLost& error) const
+{
+    FileReport report;
+    report.hash = hash_file(path); // so the user can trust the file, or find out more about it
+    report.matches.push_back(
+        {.name = "breaks_the_worker",
+         .description = std::format("the program that looks into files can't deal with this one: "
+                                    "{}. Either that's a mistake in ICE, or somebody has made the "
+                                    "file to attack it",
+                                    error.what()),
+         .verdict = Verdict::suspicious});
+    return decide(path, report);
+}
+
+ScanResult FileScanner::scan_with(WorkerLine& line, const std::filesystem::path& path,
+                                  std::uint64_t largest_size)
+{
+    std::optional<OpenFile> file = open_for_reading(path);
+    const std::optional<FileMark> mark = checked_ != nullptr ? mark_of(*file) : std::nullopt;
+    bool remember = false;
+    const auto on_end_of_file = [&] {
+        // Somebody could have changed the file while the worker was reading it.
+        remember = mark && is_finished(*file) && mark == mark_of(*file);
+        file.reset();
+    };
+
+    // If there is one more byte than allowed, the worker stops before the end of the file.
+    const std::uint64_t most_bytes = largest_size + (largest_size + 1 != 0 ? 1 : 0);
+    line.send(*file, {.most_bytes = most_bytes,
+                      .is_new = true,
+                      .size = file->size(),
+                      .extension = extension_of(path)});
+    std::uint64_t bytes = 0;
+    const std::optional<FileReport> report = wait_for_report(line, path, bytes, on_end_of_file);
+    if (!report) {
+        throw std::runtime_error(std::format("{} is too large", to_display(path)));
+    }
+
+    ScanResult result = decide(path, *report);
+    if (mark && !result.reasons().empty()) {
+        checked_->forget(*mark);
+    } else if (remember) {
+        checked_->add({*mark, start_of(*result.sha256()), report->type, result.rules_left_out()});
+    }
+    return result;
+}
+
 ScanResult FileScanner::scan(const std::filesystem::path& path, std::uint64_t largest_size)
 {
     return result_of([&]() -> ScanResult {
@@ -266,46 +309,39 @@ ScanResult FileScanner::scan(const std::filesystem::path& path, std::uint64_t la
             return result;
         }
 
-        std::optional<FileMark> mark;
-        bool remember = false;
-        {
-            OpenFile file = open_for_reading(path);
-            if (checked_ != nullptr) {
-                mark = mark_of(file);
-            }
-            contents_->start(path, file.size());
-            while (const std::size_t count = file.read(block_)) {
-                if (contents_->bytes() + count > largest_size) {
-                    throw std::runtime_error(std::format("{} is too large", to_display(path)));
-                }
-                contents_->add(std::span(block_).first(count));
-            }
-            // Somebody could have changed the file while ICE was reading it.
-            remember = mark && is_finished(file) && mark == mark_of(file);
+        try {
+            return scan_with(shared_line(), path, largest_size);
+        } catch (const WorkerLost&) {
+            // It could also be the fault of a file from another thread. So this one gets a
+            // second chance, with a worker that looks at nothing else.
+            line_.reset();
         }
-        ScanResult result = contents_->result();
-        if (mark && !result.reasons().empty()) {
-            checked_->forget(*mark);
-        } else if (remember) {
-            checked_->add(
-                {*mark, start_of(*result.sha256()), contents_->type(), result.rules_left_out()});
+        try {
+            const std::unique_lock turn = workers_.wait_for_turn();
+            WorkerLine line(workers_.one_more());
+            return scan_with(line, path, largest_size);
+        } catch (const WorkerLost& error) {
+            workers_.make_sure_that_they_work();
+            return result_if_it_breaks_the_worker(path, error);
         }
-        return result;
     });
 }
 
 void FileScanner::start(const std::filesystem::path& path)
 {
-    steps_ = std::make_unique<Steps>(path, *contents_);
+    steps_ = std::make_unique<Steps>(path, workers_);
 }
 
 std::optional<ScanResult> FileScanner::go_on()
 {
     std::optional<ScanResult> result = result_of([this]() -> std::optional<ScanResult> {
-        if (steps_->read_more(block_)) {
-            return std::nullopt;
+        try {
+            const std::optional<FileReport> report = steps_->do_a_step();
+            return report ? std::optional(decide(steps_->path(), *report)) : std::nullopt;
+        } catch (const WorkerLost& error) {
+            workers_.make_sure_that_they_work();
+            return result_if_it_breaks_the_worker(steps_->path(), error);
         }
-        return contents_->result();
     });
     if (result) {
         steps_.reset();

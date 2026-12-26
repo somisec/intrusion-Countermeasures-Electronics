@@ -70,7 +70,7 @@ These files are harmless, so every report is a mistake:
 | The names of all 1,265,371 files on the same machine, and the first bytes of 206,834 with the name of a document, a picture or an archive | None |
 | 148,797 files from 12 projects in PHP | One. It's a test that has code from an attack in it on purpose |
 
-The rules for scripts also ran on a PC that somebody uses every day. On 25 December 2026, they called 10 of 298,465 files suspicious. That PC has write-ups about hacking on it, and those contain code from real attacks.
+The rules also ran on a PC that somebody uses every day. On 26 December 2026, they called 10 of 581,445 files suspicious. That PC has write-ups about hacking on it, and those contain code from real attacks.
 
 The [workflow](../.github/workflows/false-alarms.yml) **false alarms** repeats the first test. It has to run whenever somebody imports new rules.
 

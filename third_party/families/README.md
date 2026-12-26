@@ -27,7 +27,7 @@ It leaves out:
 
 - four rules from Malpedia, because a single piece of code would be enough for them
 - two more that found harmless files: `libintl-8.dll` from Git, and `ucrtbased.dll` from Visual Studio
-- fifteen rules from ReversingLabs that need the module `pe`, which has to wait for the sandbox in stage 3
+- fifteen rules from ReversingLabs that need the module `pe`, which ICE doesn't have yet
 - rules for Linux, for adware and for stolen certificates
 
 ## Get the newest rules

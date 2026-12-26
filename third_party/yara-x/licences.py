@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Collects the licences of everything from other people that is part of ice.exe: the Rust
-libraries, and the rules for malware families.
+"""Collects the licences of everything from other people that is part of ice-worker.exe: the
+Rust libraries, and the rules for malware families.
 
 Every release needs this text next to the program, because the licences ask for it:
 
@@ -147,9 +147,9 @@ def main():
     rust = "Rust's standard library"
     users.setdefault(MIT.format(owner="The Rust Project Contributors"), []).append(rust)
 
-    lines = ["ice.exe and ice-watch.exe contain rules for malware families from two other projects,",
-             "YARA-X, and the Rust libraries that YARA-X needs. These are their licences. ICE itself",
-             "uses the GNU General Public License, see LICENSE."]
+    lines = ["ice-worker.exe contains rules for malware families from two other projects, YARA-X, and",
+             "the Rust libraries that YARA-X needs. These are their licences. ICE itself uses the GNU",
+             "General Public License, see LICENSE."]
     parts = list(family_rules())
     parts += [(", ".join(names), text)
               for text, names in sorted(users.items(), key=lambda item: item[1][0].lower())]

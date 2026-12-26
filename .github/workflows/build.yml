@@ -84,6 +84,26 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "The tests don't pass with $($stick.system)" }
           }
 
+      # Everything else here runs as administrator, but hardly anybody uses ICE like that.
+      - name: Test the sandbox without the rights of an administrator
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $tests = (Resolve-Path build/windows/tests/Release/platform_tests.exe).Path
+          Set-Content "$HOME\normal-user.cmd" @"
+          whoami /groups | findstr Administrators > "$HOME\normal-user.txt"
+          "$tests" --gtest_filter=Sandbox*:BrokenWorker*:ScanFile* >> "$HOME\normal-user.txt" 2>&1
+          echo Exit code %errorlevel% >> "$HOME\normal-user.txt"
+          "@
+          runas /trustlevel:0x20000 "cmd /c $HOME\normal-user.cmd"
+          foreach ($second in 1..60) {
+            Start-Sleep 1
+            $output = Get-Content "$HOME\normal-user.txt" -ErrorAction Ignore
+            if ($output -match '^Exit code') { break }
+          }
+          $output
+          if (-not ($output -match 'BUILTIN\\Administrators .*deny only')) { throw 'This is still an administrator' }
+          if ($output -notcontains 'Exit code 0 ') { throw "The tests don't pass" }
+
       - name: Compare ice.exe with Get-FileHash
         run: ./tests/compare-with-get-filehash.ps1 -IceExe build/windows/apps/cli/Release/ice.exe
 
@@ -283,6 +303,7 @@ jobs:
           }
           if (Test-Start platform_tests.exe --gtest_list_tests) { throw "The fakes don't work" }
           if (-not (Test-Start ice.exe --version)) { throw "ICE looked at a planted DLL" }
+          if (-not (Test-Start ice.exe "scan ""$folder\bcrypt.dll""")) { throw "The worker looked at a planted DLL" }
           # This one never ends, unless something goes wrong.
           $process = Start-Process "$folder\ice-watch.exe" -PassThru
           if ($process.WaitForExit(10000)) { throw "ICE in the background looked at a planted DLL" }
@@ -312,7 +333,7 @@ jobs:
 
       # YARA-X gets files up to 64 MB in one piece, so all threads together have a limit for
       # that memory. Larger files come in small pieces. These files start like programs, so
-      # every thread needs all rules.
+      # every thread needs all rules. ice-worker.exe does the work, and ice.exe waits for it.
       - name: Scan large files with 16 threads and little memory
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
@@ -329,14 +350,16 @@ jobs:
             $file.Close()
           }
           $scan = Start-Process $ice scan, $folder, --threads, 16 -PassThru -NoNewWindow
-          $most = 0
+          $most = @{ 'ice' = 0; 'ice-worker' = 0 }
           while (-not $scan.HasExited) {
-            $scan.Refresh()
-            $most = [Math]::Max($most, $scan.PeakWorkingSet64)
+            foreach ($process in Get-Process ice, ice-worker -ErrorAction Ignore) {
+              $most[$process.Name] = [Math]::Max($most[$process.Name], $process.PeakWorkingSet64)
+            }
             Start-Sleep -Milliseconds 20
           }
-          "ICE needed up to {0:N0} MB" -f ($most / 1MB)
-          if ($most -lt 100MB -or $most -gt 250MB) { throw 'Expected 100 to 250 MB' }
+          "ice.exe needed up to {0:N0} MB, and ice-worker.exe {1:N0} MB" -f ($most['ice'] / 1MB), ($most['ice-worker'] / 1MB)
+          if ($most['ice'] -gt 40MB) { throw 'ice.exe should need less than 40 MB' }
+          if ($most['ice-worker'] -lt 100MB -or $most['ice-worker'] -gt 250MB) { throw 'Expected 100 to 250 MB' }
           Remove-Item $folder -Recurse
 
       # The list of a million hashes also has the one of a fake virus on it.
@@ -462,13 +485,15 @@ jobs:
       - name: Test
         run: ctest --preset linux
 
-      # Rule files can come from anyone, so garbage must never crash the parser.
-      - name: Throw random data at the rule parser for a minute
+      # Rule files can come from anyone, so garbage must never crash the parser. The same goes
+      # for the answers of the worker, because a file could have taken it over.
+      - name: Throw random data at both parsers
         run: |
           cmake --preset linux-fuzz
           cmake --build --preset linux-fuzz
           mkdir -p build/corpus
           ./build/linux-fuzz/fuzz/rule_fuzzer -max_total_time=60 -print_final_stats=1 build/corpus rules
+          ./build/linux-fuzz/fuzz/scan_messages_fuzzer -max_total_time=30 -print_final_stats=1
 
       # ThreadSanitizer finds threads that use the same data at the same time.
       - name: Test again with checks for threading mistakes

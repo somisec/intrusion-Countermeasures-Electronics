@@ -35,8 +35,8 @@ private:
 
 } // namespace
 
-void scan_files(FileWalker& files, const Knowledge& knowledge, unsigned thread_count,
-                const OnResult& on_result, CheckedFiles* checked)
+void scan_files(FileWalker& files, const Knowledge& knowledge, ScanWorkers& workers,
+                unsigned thread_count, const OnResult& on_result, CheckedFiles* checked)
 {
     BoundedQueue<FoundFile> waiting(queue_size);
     std::mutex one_at_a_time; // guards on_result and `problem`
@@ -45,7 +45,7 @@ void scan_files(FileWalker& files, const Knowledge& knowledge, unsigned thread_c
     // Every thread runs this until there are no files left.
     const auto work = [&] {
         try {
-            FileScanner scanner(knowledge, checked);
+            FileScanner scanner(knowledge, workers, checked);
             while (const std::optional<FoundFile> file = waiting.pop()) {
                 const ScanResult result = scanner.scan(file->path);
                 const std::scoped_lock lock(one_at_a_time);

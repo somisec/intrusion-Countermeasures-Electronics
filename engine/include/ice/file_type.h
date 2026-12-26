@@ -40,6 +40,7 @@ enum class FileType : std::uint8_t {
     qemu_disk,
     hyper_v_disk,
 };
+inline constexpr FileType last_file_type = FileType::hyper_v_disk; // always the last one above
 
 // type_of() needs this much from the start of a file. If the file is shorter, all of it.
 inline constexpr std::size_t start_for_type = 64 * 1024;

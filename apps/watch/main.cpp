@@ -16,6 +16,7 @@
 #include "ice/platform/background.h"
 #include "ice/platform/live_scan.h"
 #include "ice/platform/paths.h"
+#include "ice/platform/scan_worker.h"
 #include "ice/platform/text.h"
 #include "ice/verdict.h"
 
@@ -44,9 +45,8 @@ WatchOptions read_options()
     return options;
 }
 
-// Everything that ICE has in memory should make room first when other programs need it.
-// That includes the files that it reads: Windows keeps those in memory for a while, and
-// they shouldn't push out the ones that the user works with.
+// Everything that ICE has in memory should make room first when other programs need it. The
+// worker has the same setting.
 void let_others_have_the_memory()
 {
     MEMORY_PRIORITY_INFORMATION low{MEMORY_PRIORITY_LOW};
@@ -66,7 +66,12 @@ void run()
 {
     let_others_have_the_memory();
     const WatchOptions options = read_options();
-    const ice::Knowledge knowledge = load_knowledge(options.knowledge, [](const std::string&) {});
+    const auto nobody_listens = [](const std::string&) {};
+    const ice::Knowledge knowledge = load_knowledge(options.knowledge, nobody_listens);
+    ice::platform::WorkerSettings settings = to_worker_settings(options.knowledge, nobody_listens);
+    settings.in_background = true;
+    ice::platform::ScanWorkers workers(std::move(settings));
+    static_cast<void>(start_worker(workers, nobody_listens)); // if it can't, that's the end
 
     Inbox inbox;
     FindingFilter filter(trusted_files());
@@ -92,8 +97,8 @@ void run()
         inbox.add_problem(message);
     };
 
-    const ice::platform::LiveScan live_scan(folders_to_watch(options), knowledge, on_result,
-                                            on_problem, {});
+    const ice::platform::LiveScan live_scan(folders_to_watch(options), knowledge, workers,
+                                            on_result, on_problem, {});
     give_back_memory();
     // `ice start` waits for this window, because now everything works.
     TrayWindow window({inbox, filter, findings_file, checked_files});

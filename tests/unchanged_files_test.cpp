@@ -11,6 +11,7 @@
 
 #include "small_program.h"
 #include "temp_folder.h"
+#include "worker_settings.h"
 
 #include <gtest/gtest.h>
 
@@ -18,6 +19,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <span>
 #include <sstream>
 #include <string>
@@ -48,12 +50,6 @@ bool drive_can_count_changes(const std::filesystem::path& path)
 
 class ScanTwice : public TempFolder {
 protected:
-    ScanTwice()
-    {
-        knowledge_.rules = ice::load_rules(
-            {{"test.yar", "rule evil { strings: $evil = \"evil\" condition: $evil }"}});
-    }
-
     // ICE only remembers a file if it hasn't changed for a minute.
     std::filesystem::path write_old(const std::wstring& name, std::string_view content) const
     {
@@ -71,7 +67,7 @@ protected:
         if (check_all) {
             files.check_everything_again();
         }
-        ScanResult result = FileScanner(knowledge, &files).scan(path);
+        ScanResult result = FileScanner(knowledge, workers_, &files).scan(path);
         write_down(files);
         return result;
     }
@@ -95,6 +91,9 @@ protected:
     }
 
     ice::Knowledge knowledge_;
+    ice::platform::ScanWorkers workers_{
+        worker_with_rules("rule evil { strings: $evil = \"evil\" condition: $evil }")};
+    std::shared_ptr<ice::platform::ScanWorker> keep_it_running_ = workers_.shared();
     std::string memory_;
 };
 
@@ -268,7 +267,7 @@ TEST_F(UnchangedFiles, DoNotGetInTheWayOfOtherPrograms)
     int scans = 0;
     std::jthread scanner([&] {
         CheckedFiles files(ice::platform::windows_time());
-        FileScanner file_scanner(knowledge_, &files);
+        FileScanner file_scanner(knowledge_, workers_, &files);
         for (; !stop; ++scans) {
             EXPECT_EQ(file_scanner.scan(path).verdict(), Verdict::clean);
         }
@@ -311,7 +310,13 @@ TEST_F(UnchangedFiles, AreReadAgainIfTheyAreOnANewList)
 TEST_F(UnchangedFiles, AreForgottenWhenAFullScanFindsSomething)
 {
     const std::filesystem::path path = write_old(L"a.txt", evil);
-    static_cast<void>(scan(path, {})); // without the rule that finds it
+    {
+        ice::platform::ScanWorkers without_the_rule(worker_with_rules());
+        CheckedFiles files = remembered();
+        EXPECT_EQ(FileScanner(knowledge_, without_the_rule, &files).scan(path).verdict(),
+                  Verdict::clean);
+        write_down(files);
+    }
     ASSERT_TRUE(scan(path).unchanged());
 
     EXPECT_EQ(scan(path, knowledge_, true).verdict(), Verdict::suspicious);
@@ -387,7 +392,7 @@ TEST_F(UnchangedFiles, AreFoundByAllThreads)
         int unchanged = 0;
         int suspicious = 0;
         ice::platform::scan_files(
-            walk, knowledge_, 8,
+            walk, knowledge_, workers_, 8,
             [&](const ice::platform::FoundFile&, const ScanResult& result) {
                 unchanged += result.unchanged() ? 1 : 0;
                 suspicious += result.verdict() == Verdict::suspicious ? 1 : 0;

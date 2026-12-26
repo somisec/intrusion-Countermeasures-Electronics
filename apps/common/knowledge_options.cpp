@@ -3,14 +3,9 @@
 
 #include "wording.h"
 
-#include "ice/builtin_rules.h"
-#include "ice/byte_io.h"
 #include "ice/hash_list.h"
-#include "ice/platform/file_hash.h"
 #include "ice/platform/paths.h"
-#include "ice/platform/text.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -18,15 +13,12 @@
 #include <iterator>
 #include <stdexcept>
 #include <system_error>
-#include <utility>
 
 using ice::platform::to_display;
 
 namespace {
 
 constexpr std::uintmax_t largest_rule_file = 16 * 1024 * 1024;
-
-using Tell = std::function<void(const std::string&)>;
 
 ice::Engine to_engine(std::wstring_view name)
 {
@@ -57,54 +49,21 @@ std::vector<ice::HashList> load_hash_lists(const std::vector<std::filesystem::pa
     return lists;
 }
 
-// The hash of the engine and of everything in the files with rules.
-ice::Sha256Digest id_of(const std::vector<ice::RuleFile>& files, ice::Engine engine)
+ice::RuleFile read_rule_file(const std::filesystem::path& path)
 {
-    ice::ByteWriter all;
-    all.number32(static_cast<std::uint32_t>(engine));
-    for (const ice::RuleFile& file : files) {
-        all.number64(file.text.size()); // so nobody can move text from one file to the next
-        all.bytes({reinterpret_cast<const std::uint8_t*>(file.text.data()), file.text.size()});
+    // Reading a huge file by mistake would fill the memory.
+    std::error_code error;
+    const std::uintmax_t size = std::filesystem::file_size(path, error);
+    std::ifstream file(path, std::ios::binary);
+    if (error || !file) {
+        throw std::runtime_error(std::format("can't open the rules in {}", to_display(path)));
     }
-    return ice::platform::hash_bytes(all.result());
-}
-
-void load_rules(const KnowledgeOptions& options, const Tell& tell, ice::Knowledge& knowledge)
-{
-    std::vector<ice::RuleFile> files;
-    ice::CompiledRules families;
-    if (options.builtin_rules) {
-        files = ice::builtin_rules(options.engine);
-        families = ice::family_rules();
-        if (ice::has_yara_x && options.engine == ice::Engine::ice) {
-            tell("ICE's own engine leaves out all rules that need YARA-X, and those are most of "
-                 "them.");
-        }
+    if (size > largest_rule_file) {
+        throw std::runtime_error(
+            std::format("{} is too large for a file with rules", to_display(path)));
     }
-    const std::size_t builtin = files.size();
-    for (const std::filesystem::path& path : options.rule_files) {
-        // Reading a huge file by mistake would fill the memory.
-        std::error_code error;
-        const std::uintmax_t size = std::filesystem::file_size(path, error);
-        std::ifstream file(path, std::ios::binary);
-        if (error || !file) {
-            throw std::runtime_error(std::format("can't open the rules in {}", to_display(path)));
-        }
-        if (size > largest_rule_file) {
-            throw std::runtime_error(
-                std::format("{} is too large for a file with rules", to_display(path)));
-        }
-        files.push_back({to_display(path.filename()),
-                         {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()}});
-    }
-
-    knowledge.rules = ice::load_rules(files, options.engine, std::move(families));
-    knowledge.rules_id = id_of(files, options.engine);
-    for (std::size_t i = builtin; i < files.size(); ++i) {
-        const auto rules = std::ranges::count(knowledge.rules->rules(), i, &ice::RuleInfo::file);
-        tell(std::format("Loaded {} from {}.",
-                         count(static_cast<std::uint64_t>(rules), "rule", "rules"), files[i].name));
-    }
+    return {to_display(path.filename()),
+            {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()}};
 }
 
 } // namespace
@@ -117,6 +76,8 @@ bool read_knowledge_option(std::wstring_view word, Arguments& arguments, Knowled
         options.rule_files.push_back(to_path(arguments.value("--rules needs a file")));
     } else if (word == L"--no-builtin-rules") {
         options.builtin_rules = false;
+    } else if (word == L"--no-sandbox") {
+        options.sandbox = false;
     } else if (word == L"--engine") {
         options.engine = to_engine(arguments.value("--engine needs a name: ice or yara-x"));
     } else {
@@ -129,8 +90,39 @@ ice::Knowledge load_knowledge(const KnowledgeOptions& options, const Tell& tell)
 {
     ice::Knowledge knowledge;
     knowledge.malware = load_hash_lists(options.hash_files, tell);
-    load_rules(options, tell, knowledge);
     return knowledge;
+}
+
+ice::platform::WorkerSettings to_worker_settings(const KnowledgeOptions& options, const Tell& tell)
+{
+    ice::platform::WorkerSettings settings;
+    settings.sandbox = options.sandbox;
+    settings.engine = options.engine;
+    settings.builtin_rules = options.builtin_rules;
+    for (const std::filesystem::path& path : options.rule_files) {
+        settings.rule_files.push_back(read_rule_file(path));
+    }
+    if (!options.sandbox) {
+        tell("Careful: without the sandbox, a file that attacks ICE can do everything that you "
+             "can do on this PC.");
+    }
+    if (options.builtin_rules && ice::has_yara_x && options.engine == ice::Engine::ice) {
+        tell("ICE's own engine leaves out all rules that need YARA-X, and those are most of "
+             "them.");
+    }
+    return settings;
+}
+
+std::shared_ptr<ice::platform::ScanWorker> start_worker(ice::platform::ScanWorkers& workers,
+                                                        const Tell& tell)
+{
+    std::shared_ptr<ice::platform::ScanWorker> worker = workers.shared();
+    const std::vector<ice::RuleFile>& files = workers.settings().rule_files;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        tell(std::format("Loaded {} from {}.", count(worker->rule_count().at(i), "rule", "rules"),
+                         files[i].name));
+    }
+    return worker;
 }
 
 ice::platform::TrustedFiles trusted_files()

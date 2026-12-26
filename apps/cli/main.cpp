@@ -50,6 +50,8 @@ constexpr std::string_view usage =
     "  --no-builtin-rules   Don't use the rules that come with ICE\n"
     "  --engine <name>      Run the rules with \"yara-x\", or with \"ice\" for our own engine,\n"
     "                       which knows less of the language\n"
+    "  --no-sandbox         Look into files without a sandbox. Only for a PC where Windows\n"
+    "                       can't start it, because it's less safe\n"
     "\n"
     "Options for scan:\n"
     "  --quarantine         Ask to move what the scan finds to quarantine\n"

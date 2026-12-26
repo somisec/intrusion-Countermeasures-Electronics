@@ -3,14 +3,14 @@
 
 #include "ice/platform/file_hash.h"
 #include "ice/platform/file_walk.h"
+#include "ice/platform/text.h"
 #include "temp_folder.h"
+#include "worker_settings.h"
 
 #include <gtest/gtest.h>
 
 #include <windows.h>
 
-#include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -18,15 +18,13 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
-#include <memory>
 #include <mutex>
 #include <optional>
 #include <random>
-#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -58,8 +56,9 @@ protected:
         if (folders.empty()) {
             folders.push_back(in_folder(L"watched"));
         }
+        workers_.emplace(worker_);
         live_.emplace(
-            folders, knowledge_,
+            folders, knowledge_, *workers_,
             [this](const std::filesystem::path& path, const ice::ScanResult& result) {
                 const std::scoped_lock lock(mutex_);
                 verdicts_[path.wstring()] = result.verdict();
@@ -99,6 +98,8 @@ protected:
     }
 
     ice::Knowledge knowledge_;
+    ice::platform::WorkerSettings worker_ = worker_with_rules();
+    std::optional<ice::platform::ScanWorkers> workers_;
     LiveScan::Settings settings_;
     std::mutex mutex_;
     std::condition_variable new_result_;
@@ -306,12 +307,15 @@ TEST_F(LiveScanTest, ShowsTheRealNameOfAFile)
 // Everything over ten bytes is a large file in these tests, and every step takes a while.
 class LiveScanOfLargeFiles : public LiveScanTest {
 protected:
-    LiveScanOfLargeFiles()
+    LiveScanOfLargeFiles() : started_(CreateEventW(nullptr, TRUE, FALSE, event_.c_str()))
     {
         settings_.large_file = 10;
-        knowledge_.rules = std::make_unique<SlowEngine>(started_);
+        worker_ = obedient_worker();
+        worker_.rule_files = {{"slow", ice::platform::to_utf8(event_)}};
+        worker_.sandbox = false; // from in there, it couldn't tell anybody when it starts
         CreateDirectoryW(in_folder(L"elsewhere").c_str(), nullptr);
     }
+    ~LiveScanOfLargeFiles() override { CloseHandle(started_); }
 
     // Makes a file that needs many steps, and waits until ICE has started with it.
     void start_with_huge_file(const std::wstring& name, std::uintmax_t megabytes)
@@ -319,10 +323,7 @@ protected:
         const std::filesystem::path path = write(L"elsewhere/huge", "");
         resize(path, megabytes * 1024 * 1024);
         MoveFileW(path.c_str(), in_folder(name).c_str());
-        for (int i = 0; i < 1000 && !started_; ++i) {
-            Sleep(10);
-        }
-        ASSERT_TRUE(started_);
+        ASSERT_EQ(WaitForSingleObject(started_, 10'000), WAIT_OBJECT_0);
     }
 
     void append(const std::wstring& name, std::string_view text) const
@@ -331,51 +332,8 @@ protected:
     }
 
 private:
-    // It reports every file that ends with "bad", and thinks for a moment about every
-    // megabyte.
-    class SlowEngine : public ice::RuleEngine {
-    public:
-        explicit SlowEngine(std::atomic<bool>& started) : started_(started) {}
-        [[nodiscard]] const std::vector<ice::RuleInfo>& rules() const noexcept override
-        {
-            return rules_;
-        }
-        [[nodiscard]] std::unique_ptr<ice::RuleScan> new_scan() const override
-        {
-            return std::make_unique<Scan>(started_);
-        }
-
-    private:
-        class Scan : public ice::RuleScan {
-        public:
-            explicit Scan(std::atomic<bool>& started) : started_(started) {}
-            void start(std::uint64_t) override { end_.clear(); }
-            void add(std::span<const std::uint8_t> piece) override
-            {
-                if (piece.size() == 1024 * 1024) {
-                    started_ = true;
-                    std::this_thread::sleep_for(20ms);
-                }
-                end_.append(piece.begin(), piece.end());
-                end_.erase(0, end_.size() - std::min<std::size_t>(end_.size(), 3));
-            }
-            [[nodiscard]] std::vector<ice::RuleInfo> finish() override
-            {
-                if (end_ != "bad") {
-                    return {};
-                }
-                return {{.name = "bad", .description = "", .verdict = Verdict::suspicious}};
-            }
-
-        private:
-            std::atomic<bool>& started_;
-            std::string end_;
-        };
-        std::atomic<bool>& started_;
-        std::vector<ice::RuleInfo> rules_;
-    };
-
-    std::atomic<bool> started_ = false; // with a huge file
+    std::wstring event_ = L"Local\\ICE test " + std::to_wstring(GetCurrentProcessId());
+    HANDLE started_; // with a huge file
 };
 
 // Nobody has to wait until ICE is done with a huge file.
@@ -502,6 +460,33 @@ TEST_F(LiveScanTest, StopsInTheMiddleOfItsWork)
     live_.reset();
 
     EXPECT_LT(std::chrono::steady_clock::now() - before, 5s);
+}
+
+// Another antivirus could take the worker away. The user has to know about that, and ICE goes
+// on as soon as the worker is back.
+TEST_F(LiveScanTest, SaysWhenTheWorkerIsMissing)
+{
+    const std::filesystem::path program = in_folder(L"ice-worker.exe");
+    std::filesystem::copy_file(worker_.program, program);
+    worker_.program = program;
+    settings_.stay_ready_for = 1ms;
+    start();
+    write(L"watched/a.txt", "bad");
+    EXPECT_TRUE(reports(L"watched/a.txt", Verdict::malicious));
+    Sleep(100);
+
+    problems_expected_ = true;
+    const std::filesystem::path elsewhere = in_folder(L"elsewhere.exe");
+    ASSERT_TRUE(MoveFileW(program.c_str(), elsewhere.c_str()));
+    write(L"watched/b.txt", "bad");
+    Sleep(500);
+    EXPECT_FALSE(was_scanned(L"watched/b.txt"));
+    ASSERT_TRUE(MoveFileW(elsewhere.c_str(), program.c_str()));
+
+    EXPECT_TRUE(reports(L"watched/b.txt", Verdict::malicious));
+    live_.reset();
+    ASSERT_EQ(problems_.size(), 1U);
+    EXPECT_NE(problems_[0].find("ice-worker.exe is missing"), std::string::npos) << problems_[0];
 }
 
 // Under another name, ICE wouldn't find the files anymore.

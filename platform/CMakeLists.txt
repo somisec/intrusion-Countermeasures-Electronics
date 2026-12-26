@@ -11,6 +11,7 @@ add_library(ice_platform STATIC
     include/ice/platform/parallel_scan.h
     include/ice/platform/paths.h
     include/ice/platform/quarantine.h
+    include/ice/platform/scan_worker.h
     include/ice/platform/signature.h
     include/ice/platform/text.h
     include/ice/platform/trusted_files.h
@@ -29,11 +30,16 @@ add_library(ice_platform STATIC
     src/folder_watch.cpp
     src/folder_watch.h
     src/live_scan.cpp
+    src/locked_process.cpp
+    src/locked_process.h
     src/open_file.cpp
     src/open_file.h
     src/parallel_scan.cpp
     src/paths.cpp
+    src/pipe.cpp
+    src/pipe.h
     src/quarantine.cpp
+    src/scan_worker.cpp
     src/sha256_stream.cpp
     src/sha256_stream.h
     src/signature.cpp
@@ -43,8 +49,18 @@ add_library(ice_platform STATIC
     src/windows_error.cpp
 )
 target_include_directories(ice_platform PUBLIC include)
-target_compile_definitions(ice_platform PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_definitions(ice_platform PUBLIC
+    UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN ICE_VERSION="${ice_version}")
 target_link_libraries(ice_platform
     PUBLIC ice_engine
-    PRIVATE ice_flags advapi32 bcrypt crypt32 ole32 shell32 shlwapi user32 uuid wintrust
+    PRIVATE ice_flags advapi32 bcrypt crypt32 ole32 shell32 shlwapi user32 userenv uuid wintrust
 )
+
+# Looks into files. Only ice-worker.exe has this in it, because it runs in the sandbox.
+add_library(ice_scan_service STATIC
+    include/ice/platform/scan_service.h
+    src/file_inspector.cpp
+    src/file_inspector.h
+    src/scan_service.cpp
+)
+target_link_libraries(ice_scan_service PUBLIC ice_platform ice_rule_engine PRIVATE ice_flags)

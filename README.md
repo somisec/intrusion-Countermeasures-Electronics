@@ -6,7 +6,7 @@ A free, open-source antivirus for Windows 11, written in C++. The name comes fro
 
 ## Get it
 
-Download the zip file from the newest [release](https://github.com/somisec/intrusion-Countermeasures-Electronics/releases) and unpack it. ICE doesn't need an installer. You use `ice.exe`, and it starts `ice-watch.exe` when it should work in the background.
+Download the zip file from the newest [release](https://github.com/somisec/intrusion-Countermeasures-Electronics/releases) and unpack it. ICE doesn't need an installer. You use `ice.exe`, and it starts the other two programs when it needs them, so keep all three in one folder. `ice-worker.exe` looks into files, and `ice-watch.exe` works in the background.
 
 It isn't signed yet, so your browser or Windows may warn you about it. With Smart App Control turned on, Windows blocks it.
 
@@ -40,6 +40,12 @@ Windows always counts the changes on drive C:, but not on every other drive. If 
 ```powershell
 fsutil usn createjournal m=33554432 a=4194304 D:
 ```
+
+### Files that attack ICE
+
+An antivirus reads every file, also those that somebody has made to attack it. So ICE looks into files in a sandbox. If a file ever takes over `ice-worker.exe`, it can't read or change your other files, use the internet or start a program. And if a file breaks it, ICE reports the file and goes on with the others.
+
+[docs/sandbox.md](docs/sandbox.md) explains how that works, what it costs and what it doesn't solve.
 
 ### In the background
 
@@ -220,7 +226,7 @@ A folder itself can't be trusted, because malware could hide in it later.
    (Get-FileHash C:\Windows\explorer.exe).Hash
    ```
 
-If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a normal PowerShell and not the Developer PowerShell. If it can't find Rust, open a new window after installing it. If the linker can't open `ice-watch.exe`, ICE still runs in the background. Stop it with `.\ice.exe stop`.
+If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a normal PowerShell and not the Developer PowerShell. If it can't find Rust, open a new window after installing it. If the linker can't open `ice-watch.exe` or `ice-worker.exe`, ICE still runs in the background. Stop it with `.\ice.exe stop`.
 
 ## What is where
 
@@ -230,12 +236,13 @@ If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a
 | `platform` | Everything that talks to Windows |
 | `apps/cli` | `ice`, the command-line tool |
 | `apps/watch` | `ice-watch`, the program in the background |
-| `apps/common` | What both programs share |
+| `apps/worker` | `ice-worker`, which looks into files in a [sandbox](docs/sandbox.md) |
+| `apps/common` | What `ice` and `ice-watch` share |
 | `rules` | The [rules](rules/README.md) that come with ICE |
 | `tests` | Automated tests |
 | `fuzz` | Throws random data at the parsers, to find crashes |
 | `third_party` | From other projects: [YARA-X](https://virustotal.github.io/yara-x/), which runs the rules, and the [rules for malware families](third_party/families/README.md) |
-| `docs` | [Stage 1](docs/stage-1.md), [stage 2](docs/stage-2.md), [in the background](docs/background.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
+| `docs` | [Stage 1](docs/stage-1.md), [stage 2](docs/stage-2.md), [in the background](docs/background.md), [sandbox](docs/sandbox.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
 
 GitHub Actions builds and tests every push. Each run keeps the finished programs under **Artifacts**.
 
@@ -245,4 +252,4 @@ To make a release, set the new version in `CMakeLists.txt` and `vcpkg.json`, wri
 
 ICE's own code is under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE).
 
-Both programs also contain YARA-X, the Rust libraries it needs, and the rules for malware families. Their licences are in `third-party-licences.txt`, next to them. The one for Malpedia's rules only [fits](https://www.gnu.org/licenses/license-list.html#ccbysa) to version 3 of the GPL, so the finished programs are under version 3 and not a later one.
+`ice-worker.exe` also contains YARA-X, the Rust libraries it needs, and the rules for malware families. Their licences are in `third-party-licences.txt`, next to the programs. The one for Malpedia's rules only [fits](https://www.gnu.org/licenses/license-list.html#ccbysa) to version 3 of the GPL, so the finished programs are under version 3 and not a later one.

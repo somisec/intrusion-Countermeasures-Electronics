@@ -13,10 +13,7 @@ add_executable(ice
     watch_command.h
 )
 ice_program(ice "ICE antivirus on the command line")
-if(ICE_YARA_X)
-    set(version "${PROJECT_VERSION} with YARA-X ${YARA_X_VERSION}")
-else()
-    set(version "${PROJECT_VERSION} without YARA-X")
-endif()
-target_compile_definitions(ice PRIVATE ICE_VERSION="${version}")
 target_link_libraries(ice PRIVATE ice_app ice_flags)
+
+# It can't look into files without this one.
+add_dependencies(ice ice-worker)
