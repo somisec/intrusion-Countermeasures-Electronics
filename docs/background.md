@@ -40,14 +40,12 @@ Such a search takes breaks that are as long as the work, so other programs get t
 
 | On GitHub's Windows machine, with a list of a million hashes | |
 | --- | --- |
-| Memory while nothing happens | About 15 MB. The list is 12 MB of that |
+| Memory while nothing happens | 17 MB. The list is 12 MB of that |
 | Memory of the worker while it checks files | 6 MB, or 18 MB after a program has turned up, because it then needs the rules for malware families |
 | Memory for a single file | Up to 64 MB more, for less than a second. A file over 64 MB needs less, because it comes in pieces |
-| Processor time while nothing happens | None |
-| Time until it finds a new file | 1.2 to 1.4 seconds, also next to Defender |
+| Processor time while nothing happens | Less than 0.1% of one core |
+| Time until it finds a new file | 1.3 to 1.4 seconds, also next to Defender |
 | The same while other programs keep the processor busy | 1.6 seconds, or 1.8 next to Defender |
-
-With a short list, ICE needs 3 MB while nothing happens.
 
 Thirty seconds after the last check, the worker ends, and all of its memory is free again. Some programs write to their files all day, for example browsers. Then the worker keeps running. When other programs need memory, Windows takes it from ICE first.
 

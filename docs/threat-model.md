@@ -33,7 +33,7 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 2. **Lock up the PC.** If a scan crashes or takes too long, the file opens and the problem is logged.
 3. **Call a file clean after a failed scan.** That is why `Verdict::error` exists.
 4. **Send anything away without permission.** That includes files, file names and hashes.
-5. **Look into a file outside of the sandbox.** ICE's other programs only open files, calculate hashes and make copies. If Windows can't start the sandbox, ICE stops.
+5. **Look into a file outside of the sandbox.** ICE's other programs only open files, calculate hashes and make copies, with [two small exceptions](sandbox.md#what-it-doesnt-solve). If Windows can't start the sandbox, ICE stops.
 
 ## What it can't stop
 

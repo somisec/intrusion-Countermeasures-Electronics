@@ -23,7 +23,7 @@ flowchart LR
 | ICE checks every answer | After an attack, there can be anything in it. The code that reads the answers is small, and a fuzzer throws random data at it. A text can't have a second line, so it can't pretend to be a message from ICE |
 | All threads share one worker | Every thread has its own pipe to it. The rules for malware families are only in memory once |
 | The worker only runs when there is something to do | In the background, it ends after 30 seconds without a new file, and all of its memory is free again. The next file starts a new one |
-| If ICE ends, the worker ends as well | Even if somebody ends ICE in Task Manager |
+| The worker ends together with ICE | So nothing is left running, also if somebody ends ICE in Task Manager |
 
 ## What a file can't do anymore
 
@@ -35,7 +35,7 @@ Browsers and apps from the Store use the same locks. Windows puts them on when t
 | Read or change the registry | The app container |
 | Read the memory of ICE, run code in there, take its open files or end it | The app container |
 | Use the network or talk to another program | The app container. Even that would need a special permission, and it has none |
-| Change the file that it came from, or find out where that is | ICE only lent it for reading |
+| Change the file that it came from, or find out where that is | ICE only lends it for reading, and the app container hides the place |
 | Start another program | Windows doesn't let it, and there is only room for one program |
 | Bring its own code, or change the code of the worker | No memory can become code |
 | Load a DLL | Only those from Microsoft work, and only from Windows' own folder |
@@ -67,7 +67,7 @@ These are scans on GitHub's Windows machine with 2 logical processors, 26 Decemb
 
 Every file costs about 0.08 milliseconds more, because the two programs have to talk to each other. With half a million files and 16 logical processors, that should add up to about 3 seconds, and the first scan of such a PC takes 12 minutes. To start the worker, ICE needs 0.03 seconds.
 
-While nothing happens in the background, ICE needs less memory than before, because `ice-watch.exe` doesn't have any rules in it anymore.
+While nothing happens in the background, ICE needs less memory than before: 17 MB instead of 21, with a list of a million hashes. `ice-watch.exe` doesn't have any rules in it anymore.
 
 ## What it doesn't solve
 
@@ -85,3 +85,4 @@ If Windows can't start the sandbox on your PC, ICE says so and stops. It never g
 - **The first version had a console window.** But the console is a program of its own, and the worker isn't allowed to start any.
 - **YARA-X normally turns rules into machine code while it runs.** In the sandbox, no memory can become code. Luckily, YARA-X offers another way, and ICE has used that one since stage 2.
 - **A thread that waits looked like one that hangs.** Large files share a limited amount of memory, so a thread can wait for minutes. Now ICE only gives up if the worker is silent for all threads.
+- **A new worker doesn't know what the last one has read.** In the background, ICE reads a large file in steps. If another file breaks the worker in between, ICE has to start from the beginning again. Otherwise, nobody would ever look at the first steps.
