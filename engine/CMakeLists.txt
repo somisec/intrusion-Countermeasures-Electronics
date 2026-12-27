@@ -9,6 +9,7 @@ add_library(ice_engine STATIC
     include/ice/hash_list.h
     include/ice/knowledge.h
     include/ice/misleading_name.h
+    include/ice/program_info.h
     include/ice/quarantine_record.h
     include/ice/rule_info.h
     include/ice/scan_messages.h
@@ -20,7 +21,10 @@ add_library(ice_engine STATIC
     src/file_type.cpp
     src/hash_list.cpp
     src/knowledge.cpp
+    src/message_parts.h
     src/misleading_name.cpp
+    src/program_info.cpp
+    src/program_message.cpp
     src/quarantine_record.cpp
     src/scan_messages.cpp
     src/sha256.cpp
@@ -32,8 +36,18 @@ if(ICE_YARA_X)
     target_compile_definitions(ice_engine PUBLIC ICE_YARA_X)
 endif()
 
-# Both engines that run rules. They look into files that nobody can trust, so only the worker
-# in the sandbox may use this library.
+# Reads complicated files. Nobody can trust what is in them, so only the worker in the sandbox
+# may use this library.
+add_library(ice_parsers STATIC
+    include/ice/contents.h
+    include/ice/entropy.h
+    include/ice/program_reader.h
+    src/entropy.cpp
+    src/program_reader.cpp
+)
+target_link_libraries(ice_parsers PUBLIC ice_engine PRIVATE ice_flags)
+
+# Both engines that run rules. The same goes for this library.
 add_library(ice_rule_engine STATIC
     include/ice/memory_budget.h
     include/ice/pattern.h

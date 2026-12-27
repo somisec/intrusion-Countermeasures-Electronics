@@ -2,81 +2,16 @@
 #include "ice/scan_messages.h"
 
 #include "ice/byte_io.h"
+#include "message_parts.h"
 
 #include <algorithm>
-#include <cstddef>
-#include <string_view>
+#include <utility>
 
 namespace ice {
 namespace {
 
 // Every answer starts with one of these.
 enum class AnswerKind : std::uint16_t { read_so_far, cant_read, report };
-
-void write_text(ByteWriter& writer, std::string_view text)
-{
-    writer.number64(text.size());
-    writer.bytes({reinterpret_cast<const std::uint8_t*>(text.data()), text.size()});
-}
-
-std::string read_text(ByteReader& reader)
-{
-    const std::uint64_t size = reader.number64();
-    if (size > reader.bytes_left()) {
-        throw DamagedData("a text in a message is too long");
-    }
-    const std::span<const std::uint8_t> bytes = reader.bytes(static_cast<std::size_t>(size));
-    return {bytes.begin(), bytes.end()};
-}
-
-enum class Lines { one, many };
-
-// The user gets to see these texts. With control characters, a text could move the cursor,
-// hide lines or change colours in a terminal, so they become blanks. What a file has a say in
-// may only have one line: with a second one, it could look like a message from ICE itself.
-std::string read_text_for_user(ByteReader& reader, Lines lines)
-{
-    std::string text = read_text(reader);
-    const auto code_at = [&text](std::size_t i) {
-        return i < text.size() ? static_cast<unsigned char>(text[i]) : 0;
-    };
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        const bool new_line = text[i] == '\n' && lines == Lines::many;
-        if ((code_at(i) < 0x20 && !new_line) || code_at(i) == 0x7F) {
-            text[i] = ' ';
-        }
-        // In UTF-8, there are more of them from C2 80 to C2 9F.
-        if (code_at(i) == 0xC2 && code_at(i + 1) >= 0x80 && code_at(i + 1) < 0xA0) {
-            text[i] = ' ';
-            text[i + 1] = ' ';
-        }
-    }
-    return text;
-}
-
-bool read_bool(ByteReader& reader)
-{
-    const std::uint16_t value = reader.number16();
-    if (value > 1) {
-        throw DamagedData("a message has a wrong value for yes or no");
-    }
-    return value == 1;
-}
-
-// Gives a value of the type, up to the last one that exists.
-template <typename Enum> Enum read_enum(ByteReader& reader, Enum last)
-{
-    const std::uint16_t value = reader.number16();
-    if (value > static_cast<std::uint16_t>(last)) {
-        throw DamagedData("a message has a value that doesn't exist");
-    }
-    return static_cast<Enum>(value);
-}
-
-template <typename Enum> void write_enum(ByteWriter& writer, Enum value)
-{
-    writer.number16(static_cast<std::uint16_t>(value));
-}
 
 void check_end(const ByteReader& reader)
 {
@@ -111,6 +46,11 @@ void write(ByteWriter& writer, const FileReport& report)
         write_enum(writer, rule.verdict);
     }
     write_text(writer, report.problem);
+    writer.number16(report.program ? 1 : 0);
+    if (report.program) {
+        write_program(writer, *report.program);
+    }
+    write_text(writer, report.program_problem);
 }
 
 ReadSoFar read_progress(ByteReader& reader)
@@ -140,6 +80,10 @@ FileReport read_report(ByteReader& reader)
         report.matches.push_back(std::move(rule));
     }
     report.problem = read_text_for_user(reader, Lines::one);
+    if (read_bool(reader)) {
+        report.program = read_program_info(reader);
+    }
+    report.program_problem = read_text_for_user(reader, Lines::one);
     return report;
 }
 
@@ -207,6 +151,7 @@ std::vector<std::uint8_t> to_bytes(const ScanOrder& order)
     writer.number16(order.is_new ? 1 : 0);
     writer.number64(order.size);
     write_text(writer, order.extension);
+    writer.number16(order.look_inside ? 1 : 0);
     return writer.result();
 }
 
@@ -219,6 +164,7 @@ ScanOrder read_scan_order(std::span<const std::uint8_t> message)
     order.is_new = read_bool(reader);
     order.size = reader.number64();
     order.extension = read_text(reader);
+    order.look_inside = read_bool(reader);
     check_end(reader);
     return order;
 }

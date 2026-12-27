@@ -1,0 +1,40 @@
+# Compares ICE's parser for programs with pefile, on every program in System32 and a few other
+# folders. Start it by hand after a change to the parser: Actions > compare with pefile > Run
+# workflow.
+name: compare with pefile
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# See build.yml for the long codes after "uses:".
+jobs:
+  compare:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      VCPKG_ROOT: C:\vcpkg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The parser doesn't need YARA-X, and without it, the build is quick.
+      - name: Build
+        run: |
+          cmake --preset windows -D ICE_YARA_X=OFF
+          cmake --build --preset windows-release --target program_dump
+
+      # With its checksum, nobody can put another file in the place of this version.
+      - name: Get pefile
+        run: |
+          Set-Content requirements.txt 'pefile==2024.8.26 --hash=sha256:76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f'
+          pip install --require-hashes --only-binary :all: -r requirements.txt
+
+      - name: Compare
+        run: >
+          python tests/compare-with-pefile.py
+          build/windows/tests/Release/program_dump.exe
+          C:\Windows\System32 C:\Windows\SysWOW64 C:\Windows\Microsoft.NET 'C:\Program Files\Git'

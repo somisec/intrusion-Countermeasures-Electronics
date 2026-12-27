@@ -11,26 +11,33 @@ add_executable(engine_tests
     builtin_rules_test.cpp
     changed_files_test.cpp
     checked_files_test.cpp
+    entropy_test.cpp
     file_type_test.cpp
     hash_list_test.cpp
     knowledge_test.cpp
     memory_budget_test.cpp
     misleading_name_test.cpp
     pattern_search_test.cpp
+    program_reader_test.cpp
     quarantine_record_test.cpp
     rule_test.cpp
     scan_messages_test.cpp
     sha256_test.cpp
+    test_program.h
     verdict_test.cpp
 )
 target_link_libraries(engine_tests PRIVATE
-    ice_rules ice_flags GTest::gtest_main Threads::Threads)
+    ice_parsers ice_rules ice_flags GTest::gtest_main Threads::Threads)
 target_compile_definitions(engine_tests PRIVATE ICE_SOURCE_FOLDER="${CMAKE_SOURCE_DIR}")
 if(ICE_YARA_X)
     target_sources(engine_tests PRIVATE
         engine_comparison_test.cpp family_rules_test.cpp yara_x_rules_test.cpp)
 endif()
 gtest_discover_tests(engine_tests ${time_to_list_tests})
+
+# For compare-with-pefile.py.
+add_executable(program_dump program_dump.cpp)
+target_link_libraries(program_dump PRIVATE ice_parsers ice_flags)
 
 if(WIN32)
     # The tests need a worker that breaks when they tell it to.

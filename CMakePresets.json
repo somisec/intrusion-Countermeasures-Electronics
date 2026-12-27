@@ -51,9 +51,11 @@
       "name": "linux-fuzz",
       "inherits": "linux",
       "displayName": "Linux, fuzzers",
-      "description": "Throws random data at our own parsers, to find crashes",
+      "description": "Throws random data at our own parsers, to find crashes. Optimised, because every parser gets through up to ten times more data that way",
       "binaryDir": "${sourceDir}/build/linux-fuzz",
       "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=all -D_GLIBCXX_ASSERTIONS",
         "ICE_FUZZ": "ON",
         "ICE_YARA_X": "OFF"
       }
@@ -64,7 +66,7 @@
     { "name": "windows-release", "configurePreset": "windows", "configuration": "Release" },
     { "name": "linux", "configurePreset": "linux" },
     { "name": "linux-threads", "configurePreset": "linux-threads" },
-    { "name": "linux-fuzz", "configurePreset": "linux-fuzz", "targets": ["checked_files_fuzzer", "file_type_fuzzer", "rule_fuzzer", "scan_messages_fuzzer"] }
+    { "name": "linux-fuzz", "configurePreset": "linux-fuzz", "targets": ["checked_files_fuzzer", "file_type_fuzzer", "program_fuzzer", "rule_fuzzer", "scan_messages_fuzzer"] }
   ],
   "testPresets": [
     {

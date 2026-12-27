@@ -20,6 +20,40 @@ using ice::DamagedData;
 using ice::ReadSoFar;
 using ice::Verdict;
 
+ice::ProgramInfo example_program()
+{
+    ice::ProgramInfo program;
+    program.processor = ice::Processor::arm64;
+    program.kind = ice::ProgramKind::library;
+    program.is_64_bit = true;
+    program.is_dotnet = true;
+    program.date = 1'700'000'000;
+    program.entry_point = 0x1234;
+    program.sections = {{.name = ".text",
+                         .in_file = {1024, 2048},
+                         .address = 4096,
+                         .memory_size = 2000,
+                         .can_read = true,
+                         .can_run = true,
+                         .entropy = 6.5},
+                        {.name = ".bss",
+                         .in_file = {},
+                         .memory_size = 0xFFFF'FFFF,
+                         .can_write = true,
+                         .entropy = {}}};
+    program.imports = {{"KERNEL32.dll", false, {{"ReadFile", 0}, {"", 65'535}}},
+                       {"USER32.dll", true, {}}};
+    program.exports = {{"one", 1, ""}, {"", 70'000, "NTDLL.two"}};
+    program.own_name = "own.dll";
+    program.signature = {5000, 6000};
+    program.symbols = {1, std::numeric_limits<std::uint64_t>::max()};
+    program.overlay = {7000, 8000};
+    program.overlay_entropy = 8.0;
+    program.problems = {ice::ProgramProblem::file_ends_early,
+                        ice::ProgramProblem::too_many_functions};
+    return program;
+}
+
 ice::FileReport example_report()
 {
     ice::FileReport report;
@@ -29,6 +63,8 @@ ice::FileReport example_report()
     report.matches = {{.name = "one", .description = "ett", .verdict = Verdict::suspicious},
                       {.name = "two", .description = "två ord", .verdict = Verdict::malicious}};
     report.problem = "a problem";
+    report.program = example_program();
+    report.program_problem = "another problem";
     return report;
 }
 
@@ -50,12 +86,13 @@ TEST(ScanMessages, SurviveTheTrip)
 
     constexpr std::uint64_t large = std::numeric_limits<std::uint64_t>::max();
     const ice::ScanOrder order =
-        ice::read_scan_order(to_bytes(ice::ScanOrder{1234, large, true, 5678, ".exe"}));
+        ice::read_scan_order(to_bytes(ice::ScanOrder{1234, large, true, 5678, ".exe", true}));
     EXPECT_EQ(order.file, 1234U);
     EXPECT_EQ(order.most_bytes, large);
     EXPECT_TRUE(order.is_new);
     EXPECT_EQ(order.size, 5678U);
     EXPECT_EQ(order.extension, ".exe");
+    EXPECT_TRUE(order.look_inside);
 
     const auto progress = std::get<ReadSoFar>(ice::read_worker_answer(
         to_bytes(ice::WorkerAnswer(ReadSoFar{ReadSoFar::State::end_of_file, large}))));
@@ -73,6 +110,8 @@ TEST(ScanMessages, SurviveTheTrip)
     EXPECT_TRUE(report.rules_left_out);
     EXPECT_EQ(report.matches, example_report().matches);
     EXPECT_EQ(report.problem, "a problem");
+    EXPECT_EQ(report.program, example_program());
+    EXPECT_EQ(report.program_problem, "another problem");
 }
 
 template <typename Read> void expect_damage(const Bytes& message, Read read)
@@ -152,6 +191,41 @@ TEST(ScanMessages, OnlyHaveValuesThatExist)
     expect_damage(to_bytes(ice::WorkerAnswer(ReadSoFar{static_cast<ReadSoFar::State>(3), 0})),
                   ice::read_worker_answer);
     expect_damage(Bytes{3, 0}, ice::read_worker_answer);
+}
+
+// The worker cleans up all names in a program before it sends them. If there is anything strange
+// left, somebody else is talking.
+TEST(ScanMessages, OnlyHaveProgramsThatCanExist)
+{
+    const auto expect_refusal = [](const auto& change) {
+        ice::FileReport report = example_report();
+        change(*report.program);
+        expect_damage(to_bytes(ice::WorkerAnswer(report)), ice::read_worker_answer);
+    };
+    for (const std::string name : {"\x1B[2K", "two\nlines", "\xC3\xA5", "\x7F"}) {
+        expect_refusal([&](ice::ProgramInfo& program) { program.sections[0].name = name; });
+        expect_refusal([&](ice::ProgramInfo& program) { program.imports[0].name = name; });
+        expect_refusal(
+            [&](ice::ProgramInfo& program) { program.imports[0].functions[0].name = name; });
+        expect_refusal([&](ice::ProgramInfo& program) { program.exports[0].name = name; });
+        expect_refusal([&](ice::ProgramInfo& program) { program.exports[1].forwarded_to = name; });
+        expect_refusal([&](ice::ProgramInfo& program) { program.own_name = name; });
+    }
+    for (const double entropy : {-0.1, 8.1, std::numeric_limits<double>::infinity(),
+                                 std::numeric_limits<double>::quiet_NaN()}) {
+        expect_refusal([&](ice::ProgramInfo& program) { program.sections[0].entropy = entropy; });
+        expect_refusal([&](ice::ProgramInfo& program) { program.overlay_entropy = entropy; });
+    }
+    expect_refusal([](ice::ProgramInfo& program) {
+        program.processor = static_cast<ice::Processor>(static_cast<int>(ice::last_processor) + 1);
+    });
+    expect_refusal([](ice::ProgramInfo& program) {
+        program.kind = static_cast<ice::ProgramKind>(static_cast<int>(ice::last_program_kind) + 1);
+    });
+    expect_refusal([](ice::ProgramInfo& program) {
+        program.problems[0] =
+            static_cast<ice::ProgramProblem>(static_cast<int>(ice::last_program_problem) + 1);
+    });
 }
 
 // Otherwise, the name of a rule could wipe the line above it in the window, or write a new one.
