@@ -25,6 +25,15 @@ inline void put(std::string& program, std::size_t place, std::uint64_t number, s
     program.replace(place, size, to_bytes_of(number, size));
 }
 
+[[nodiscard]] inline std::uint32_t number_at(const std::string& program, std::size_t place)
+{
+    std::uint32_t number = 0;
+    for (std::size_t i = 4; i > 0; --i) {
+        number = number << 8 | static_cast<std::uint8_t>(program.at(place + i - 1));
+    }
+    return number;
+}
+
 // Puts together a small Windows program for a test. There is no code in it, so it can't do
 // anything.
 struct TestProgram {

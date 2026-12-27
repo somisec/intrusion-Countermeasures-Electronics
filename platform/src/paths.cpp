@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace ice::platform {
 namespace {
@@ -22,17 +23,6 @@ constexpr std::wstring_view long_prefix = LR"(\\?\)";
 constexpr std::wstring_view long_network_prefix = LR"(\\?\UNC\)";
 constexpr std::wstring_view network_prefix = LR"(\\)";
 constexpr std::wstring_view device_prefix = LR"(\\.\)";
-
-// Characters that change how the text around them looks, or control the console.
-bool is_invisible(wchar_t character)
-{
-    return character < 0x20 ||                             // line breaks, escape codes
-           (character >= 0x7F && character <= 0x9F) ||     // more control codes
-           character == 0x061C ||                          // the rest switches between
-           character == 0x200E || character == 0x200F ||   // left-to-right and
-           (character >= 0x202A && character <= 0x202E) || // right-to-left text
-           (character >= 0x2066 && character <= 0x2069);
-}
 
 // One of the folders that Windows knows by a name. Empty if it doesn't exist.
 std::filesystem::path known_folder(const KNOWNFOLDERID& id)
@@ -76,8 +66,7 @@ std::string to_display(const std::filesystem::path& path)
         text.erase(0, long_prefix.size());
     }
 
-    std::replace_if(text.begin(), text.end(), is_invisible, static_cast<wchar_t>(0xFFFD));
-    return to_utf8(text);
+    return to_safe_utf8(std::move(text));
 }
 
 bool is_inside(const std::filesystem::path& path, const std::filesystem::path& folder)

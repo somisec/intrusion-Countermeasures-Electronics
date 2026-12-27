@@ -14,6 +14,7 @@ add_library(ice_engine STATIC
     include/ice/rule_info.h
     include/ice/scan_messages.h
     include/ice/sha256.h
+    include/ice/signature_info.h
     include/ice/verdict.h
     src/byte_io.cpp
     src/changed_files.cpp

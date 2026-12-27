@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/platform/signature.h"
 
+#include "ice/platform/text.h"
 #include "open_file.h"
 #include "sha256_stream.h"
 
@@ -25,8 +26,8 @@
 #include <string_view>
 #include <vector>
 
-// Windows signs its files in two ways. Some carry the signature inside. For most
-// of them, the hash is on a signed list in Windows' catalog folder.
+// There are two kinds of signatures. Most programs carry it inside. For most files of Windows,
+// and for many drivers, the hash is on a signed list in Windows' catalog folder.
 
 namespace ice::platform {
 namespace {
@@ -68,8 +69,40 @@ bool leads_to_microsoft(PCCERT_CHAIN_CONTEXT chain)
            answer.dwError == 0;
 }
 
+// The same name that Windows shows when a program asks for more rights. Somebody who makes a
+// certificate at home can write anything in there.
+std::string name_in(PCCERT_CONTEXT certificate)
+{
+    std::array<wchar_t, 200> name{};
+    CertGetNameStringW(certificate, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nullptr, name.data(),
+                       static_cast<DWORD>(name.size()));
+    return to_safe_utf8(name.data());
+}
+
+SignatureInfo::State to_state(LONG result, DWORD details)
+{
+    switch (result) {
+    case ERROR_SUCCESS:
+        return SignatureInfo::State::genuine;
+    case TRUST_E_BAD_DIGEST:
+        return SignatureInfo::State::changed;
+    case TRUST_E_NOSIGNATURE:
+        // Windows also says this about a signature that makes no sense.
+        return details == static_cast<DWORD>(TRUST_E_NOSIGNATURE) ||
+                       details == static_cast<DWORD>(TRUST_E_SUBJECT_FORM_UNKNOWN) ||
+                       details == static_cast<DWORD>(TRUST_E_PROVIDER_UNKNOWN)
+                   ? SignatureInfo::State::none
+                   : SignatureInfo::State::not_trusted;
+    case TRUST_E_SUBJECT_FORM_UNKNOWN: // such as a text file
+    case TRUST_E_PROVIDER_UNKNOWN:
+        return SignatureInfo::State::none;
+    default:
+        return SignatureInfo::State::not_trusted;
+    }
+}
+
 // Lets Windows check a signature, and then looks at who made it.
-bool signed_as_windows(WINTRUST_DATA& data)
+SignatureInfo check(WINTRUST_DATA& data)
 {
     data.cbStruct = sizeof(data);
     data.dwUIChoice = WTD_UI_NONE;
@@ -79,27 +112,31 @@ bool signed_as_windows(WINTRUST_DATA& data)
 
     GUID action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
     const auto no_window = static_cast<HWND>(INVALID_HANDLE_VALUE);
-    bool genuine = false;
-    if (WinVerifyTrust(no_window, &action, &data) == ERROR_SUCCESS) {
-        CRYPT_PROVIDER_DATA* const details = WTHelperProvDataFromStateData(data.hWVTStateData);
-        const CRYPT_PROVIDER_SGNR* const signer =
-            details == nullptr ? nullptr : WTHelperGetProvSignerFromChain(details, 0, FALSE, 0);
-        if (signer != nullptr && signer->pChainContext != nullptr &&
-            signer->pChainContext->cChain > 0 && signer->pChainContext->rgpChain[0]->cElement > 0) {
-            // The first certificate is the one that made the signature.
-            const CERT_CHAIN_ELEMENT& first = *signer->pChainContext->rgpChain[0]->rgpElement[0];
-            genuine =
-                leads_to_microsoft(signer->pChainContext) && may_sign_windows(first.pCertContext);
-        }
+    const LONG result = WinVerifyTrust(no_window, &action, &data);
+    SignatureInfo info;
+    info.state = to_state(result, GetLastError());
+
+    CRYPT_PROVIDER_DATA* const details = WTHelperProvDataFromStateData(data.hWVTStateData);
+    const CRYPT_PROVIDER_SGNR* const signer =
+        details == nullptr ? nullptr : WTHelperGetProvSignerFromChain(details, 0, FALSE, 0);
+    if (info.state != SignatureInfo::State::none && signer != nullptr &&
+        signer->pChainContext != nullptr && signer->pChainContext->cChain > 0 &&
+        signer->pChainContext->rgpChain[0]->cElement > 0) {
+        // The first certificate is the one that made the signature.
+        const PCCERT_CONTEXT first =
+            signer->pChainContext->rgpChain[0]->rgpElement[0]->pCertContext;
+        info.signer = name_in(first);
+        info.is_windows = info.state == SignatureInfo::State::genuine &&
+                          leads_to_microsoft(signer->pChainContext) && may_sign_windows(first);
     }
 
     // Windows keeps its notes until it is told to throw them away.
     data.dwStateAction = WTD_STATEACTION_CLOSE;
     WinVerifyTrust(no_window, &action, &data);
-    return genuine;
+    return info;
 }
 
-bool signed_inside(const std::filesystem::path& path, HANDLE file)
+SignatureInfo signature_inside(const std::filesystem::path& path, HANDLE file)
 {
     WINTRUST_FILE_INFO info{};
     info.cbStruct = sizeof(info);
@@ -109,7 +146,7 @@ bool signed_inside(const std::filesystem::path& path, HANDLE file)
     WINTRUST_DATA data{};
     data.dwUnionChoice = WTD_CHOICE_FILE;
     data.pFile = &info;
-    return signed_as_windows(data);
+    return check(data);
 }
 
 // Goes through the catalogs that have a certain hash on their list.
@@ -169,12 +206,15 @@ private:
     HCATINFO catalog_ = nullptr;
 };
 
-bool signed_in_a_catalog(const std::filesystem::path& path, HANDLE file)
+// Gives the best one that there is. A catalog that Windows doesn't trust says nothing, because
+// anybody can put any hash on a list.
+SignatureInfo signature_in_a_catalog(const std::filesystem::path& path, HANDLE file)
 {
+    SignatureInfo best;
     CatalogSearch search;
     std::vector<BYTE> hash = search.hash(file);
     if (hash.empty()) {
-        return false;
+        return best;
     }
     // A catalog calls its files by their hash, in capitals.
     std::wstring name;
@@ -183,7 +223,7 @@ bool signed_in_a_catalog(const std::filesystem::path& path, HANDLE file)
     }
 
     CATALOG_INFO catalog{};
-    while (search.next(hash, catalog)) {
+    while (!best.is_windows && search.next(hash, catalog)) {
         WINTRUST_CATALOG_INFO info{};
         info.cbStruct = sizeof(info);
         info.pcwszCatalogFilePath = catalog.wszCatalogFile;
@@ -197,11 +237,12 @@ bool signed_in_a_catalog(const std::filesystem::path& path, HANDLE file)
         WINTRUST_DATA data{};
         data.dwUnionChoice = WTD_CHOICE_CATALOG;
         data.pCatalog = &info;
-        if (signed_as_windows(data)) {
-            return true;
+        const SignatureInfo found = check(data);
+        if (found.state == SignatureInfo::State::genuine) {
+            best = found;
         }
     }
-    return false;
+    return best;
 }
 
 Sha256Digest hash_of(OpenFile& file)
@@ -217,17 +258,32 @@ Sha256Digest hash_of(OpenFile& file)
 
 } // namespace
 
-bool is_part_of_windows(const std::filesystem::path& path, const Sha256Digest& expected) noexcept
+SignatureInfo signature_of(const std::filesystem::path& path, const Sha256Digest& expected) noexcept
 {
     try {
         // While this file is open, nobody can change or replace it. So the file
         // with the right hash is also the one whose signature gets checked.
         OpenFile file(path, GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING);
-        return hash_of(file) == expected &&
-               (signed_in_a_catalog(path, file.handle()) || signed_inside(path, file.handle()));
+        if (hash_of(file) != expected) {
+            return {};
+        }
+        const SignatureInfo inside = signature_inside(path, file.handle());
+        if (inside.is_windows) {
+            return inside;
+        }
+        const SignatureInfo in_a_catalog = signature_in_a_catalog(path, file.handle());
+        return in_a_catalog.state == SignatureInfo::State::genuine &&
+                       (in_a_catalog.is_windows || inside.state != SignatureInfo::State::genuine)
+                   ? in_a_catalog
+                   : inside;
     } catch (const std::exception&) {
-        return false; // for example because the file is gone
+        return {}; // for example because the file is gone
     }
+}
+
+bool is_part_of_windows(const std::filesystem::path& path, const Sha256Digest& expected) noexcept
+{
+    return signature_of(path, expected).is_windows;
 }
 
 } // namespace ice::platform
