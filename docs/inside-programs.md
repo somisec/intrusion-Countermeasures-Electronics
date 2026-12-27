@@ -38,7 +38,7 @@ None of these proves anything. Many harmless programs are packed as well.
 | It only runs in the [sandbox](sandbox.md) | If there is still a mistake in it, a file that uses it can't get anywhere |
 | ICE checks everything again that the worker says | A program that takes over the worker could send anything |
 | Every number gets checked before ICE uses it | Everything in the file can be wrong, on purpose or not |
-| There is a limit for everything | 2,048 sections, 65,536 functions, 2 MB of names. Otherwise, a small file could keep ICE busy for hours |
+| There is a limit for everything | 65,536 functions, 2 MB of names, 256 MB for the entropy. Otherwise, a small file could keep ICE busy for hours |
 | If a part is damaged, ICE still shows the others | And it says what is wrong |
 | Names only have letters that everybody can see | Everything else turns into something like `\x1b`. A name can't change the colours of the window, or look like a message from ICE |
 
@@ -53,27 +53,42 @@ Every row is an automated test, some of them with smaller numbers.
 | Lists and names without an end | ICE stops at the limit |
 | Names spread all over a huge file, so that ICE has to jump around in it | ICE stops after 8,192 pieces of the file |
 | 2,048 sections that are all the same 200 MB | ICE measures 256 MB in total, and that takes 0.6 seconds |
-| Let a section seem to start somewhere else | Windows rounds that number, and so does ICE |
-| Hide the list of functions behind the end of a section, or in the wrong list | ICE looks where Windows looks |
-| Add wrong entries after the end of a list | ICE stops where Windows stops |
 | Take over the worker and send details that nobody asked for | ICE ends the worker and calls the file suspicious |
+| Show ICE other functions than Windows | ICE reads the lists [exactly like Windows](#what-windows-really-does) |
 
-For the last rows, it matters what Windows really does. `tests/windows_loader_test.cpp` doesn't take anybody's word for it: it makes tiny programs with such oddities and lets Windows start them. They only run on GitHub, because Defender could mistake them for malware.
+## What Windows really does
+
+A program can have headers that mislead other programs, while Windows still starts it. Then ICE would show harmless functions, and the program would use other ones. Books and websites describe the format, but not what Windows does with strange numbers in it. So a test asks Windows itself: `tests/windows_loader_test.cpp` makes 28 tiny programs, each with one oddity, and lets Windows start them. ICE has to find the function in them exactly when Windows does.
+
+| Oddity | What Windows does, and ICE as well |
+| --- | --- |
+| A section seems to start or end at an odd place in the file | It rounds the start down to 512 bytes, and the end up to the next step |
+| There are more than 16 lists in the headers | It only looks at 16 |
+| The list of libraries doesn't start in a section | It ignores the list, unless the headers name the place for the addresses of the functions |
+| A library has two lists of functions, and they are different | The first one counts, even if it's in the headers. The second one only counts if the first one is missing or outside of the program |
+| The second list is empty | It doesn't load the library, whatever the first one says |
+| An entry without a name, or without a second list | The list of libraries ends there |
+| There are 65,535 sections | That's allowed. ICE looks for the lists in all of them, but only shows the first 2,048 |
+
+If a program has a list that Windows ignores, ICE says so. None of the programs below has one.
+
+The answers are the same on Windows Server 2022 and 2025, for 64-bit and 32-bit programs. The test only runs on GitHub, because Defender could mistake such programs for malware. The rules for drivers can't be checked that way, because Windows only loads those with a signature.
 
 ## Numbers
 
 | What | Result |
 | --- | --- |
-| Programs that ICE and the Python library [pefile](https://github.com/erocarrera/pefile) read in exactly the same way | All 3,229, from Wine, .NET, Python packages, Qt and others. For x86, x64, ARM and ARM64 |
+| Programs that ICE and the Python library [pefile](https://github.com/erocarrera/pefile) read in the same way | All 15,508 in `System32`, `SysWOW64`, .NET and Git on GitHub's Windows machine, and 3,229 others from Wine, Python packages and Qt. They are for x86, x64, ARM and ARM64 |
 | Problems that ICE reported in those programs | None |
 | Time for one of them | 1 millisecond on average, and 32 for the largest one with 190 MB |
 | Damaged programs from the fuzzer | More than 10 million, without a crash |
 | Mistakes that somebody made in the parser on purpose, to see if a test notices | 44. The tests noticed 28 at first, and 43 after adding more. The last one changes nothing about the result |
 
-Every pull request that changes the parser repeats the first row with all programs in `C:\Windows\System32`. The [workflow](../.github/workflows/compare-with-pefile.yml) for that is called **compare with pefile**.
+Every pull request that changes the parser repeats the first row on GitHub. The [workflow](../.github/workflows/compare-with-pefile.yml) for that is called **compare with pefile**.
 
 ## What went wrong on the way
 
+- **Two rules of Windows were different than expected.** The parser followed what is known about older versions. The first run of the test that asks Windows found both, and more questions found a third one: malware could have added libraries that look harmless, but that Windows never loads.
 - **A normal library was over the limit.** `Qt5Gui.dll` offers 25,323 functions, and their names take 1.4 MB. The first limit was 1 MB.
 - **Libraries for .NET on Linux looked damaged.** Their sections are closer together than Windows allows, and ICE read them like a small driver.
 - **The tests looked better than they were.** All of them passed, but 16 mistakes on purpose went unnoticed. With one of them, ICE would have shown libraries that Windows never loads.
