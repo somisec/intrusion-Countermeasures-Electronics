@@ -1,13 +1,26 @@
 # Compares ICE's parser for programs with pefile, on every program in System32 and a few other
-# folders. Start it by hand after a change to the parser: Actions > compare with pefile > Run
-# workflow.
+# folders. It runs for every pull request that changes the parser.
 name: compare with pefile
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - engine/include/ice/contents.h
+      - engine/include/ice/entropy.h
+      - engine/include/ice/program_*.h
+      - engine/src/entropy.cpp
+      - engine/src/program_*.cpp
+      - tests/compare-with-pefile.py
+      - tests/program_dump.cpp
+      - .github/workflows/compare-with-pefile.yml
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 # See build.yml for the long codes after "uses:".
 jobs:

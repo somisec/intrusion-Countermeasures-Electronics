@@ -70,7 +70,7 @@ For the last rows, it matters what Windows really does. `tests/windows_loader_te
 | Damaged programs from the fuzzer | More than 10 million, without a crash |
 | Mistakes that somebody made in the parser on purpose, to see if a test notices | 44. The tests noticed 28 at first, and 43 after adding more. The last one changes nothing about the result |
 
-The [workflow](../.github/workflows/compare-with-pefile.yml) **compare with pefile** repeats the first row with every program in `C:\Windows\System32`.
+Every pull request that changes the parser repeats the first row with all programs in `C:\Windows\System32`. The [workflow](../.github/workflows/compare-with-pefile.yml) for that is called **compare with pefile**.
 
 ## What went wrong on the way
 
