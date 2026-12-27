@@ -258,6 +258,10 @@ GitHub Actions builds and tests every push. Each run keeps the finished programs
 
 To make a release, set the new version in `CMakeLists.txt` and `vcpkg.json`, write its text in `docs/releases`, and start the **release** workflow under **Actions**. It makes a draft that you check and publish by hand.
 
+## Security
+
+If you find a way to attack ICE, please [report it privately](SECURITY.md).
+
 ## Licence
 
 ICE's own code is under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE).
