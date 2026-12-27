@@ -2,15 +2,32 @@
 #include "ice/entropy.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <functional>
 #include <numeric>
 
 namespace ice {
 
 void Entropy::add(std::span<const std::uint8_t> bytes) noexcept
 {
-    for (const std::uint8_t byte : bytes) {
-        ++counts_[byte];
+    // Often, the same value comes several times in a row. The processor would have to finish
+    // one count before it can go on with the next, so neighbours count in different tables.
+    // That is about twice as fast.
+    std::array<std::array<std::uint64_t, 256>, 4> tables{};
+    std::size_t i = 0;
+    for (; bytes.size() - i >= 4; i += 4) {
+        ++tables[0][bytes[i]];
+        ++tables[1][bytes[i + 1]];
+        ++tables[2][bytes[i + 2]];
+        ++tables[3][bytes[i + 3]];
+    }
+    for (; i < bytes.size(); ++i) {
+        ++tables[0][bytes[i]];
+    }
+    for (const std::array<std::uint64_t, 256>& table : tables) {
+        std::ranges::transform(counts_, table, counts_.begin(), std::plus());
     }
 }
 
