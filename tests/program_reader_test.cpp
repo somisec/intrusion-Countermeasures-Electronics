@@ -503,7 +503,7 @@ TEST(ReadProgram, StopsWhereWindowsStops)
     }
 }
 
-// Visual C++ 5 wrote complete addresses into the list of delayed libraries.
+// Visual C++ 6 wrote complete addresses into the lists of delayed libraries and functions.
 TEST(ReadProgram, FindsDelayedFunctionsInVeryOldPrograms)
 {
     TestProgram program;
@@ -513,7 +513,9 @@ TEST(ReadProgram, FindsDelayedFunctionsInVeryOldPrograms)
     data.resize(0x100);
     data += "OLD.dll";
     data.resize(0x120);
-    data += to_bytes_of(0x8000'0009, 4);
+    data += to_bytes_of(0x8000'0009, 4) + to_bytes_of(0x40'1140, 4);
+    data.resize(0x142);
+    data += "RegCloseKey";
     data.resize(0x200);
     program.sections = {{".data", data}};
     std::string bytes = program.build();
@@ -521,7 +523,8 @@ TEST(ReadProgram, FindsDelayedFunctionsInVeryOldPrograms)
     const ice::ProgramInfo info = read(bytes);
     ASSERT_EQ(info.imports.size(), 1U);
     EXPECT_EQ(info.imports[0].name, "OLD.dll");
-    EXPECT_EQ(names_of(info.imports[0]), Names{"#9"});
+    EXPECT_EQ(names_of(info.imports[0]), (Names{"#9", "RegCloseKey"}));
+    EXPECT_EQ(info.problems, Problems{});
 }
 
 // In memory, the sections are right behind each other.

@@ -447,9 +447,10 @@ private:
     std::size_t text_;
 };
 
-// Reads what a program uses from one library, up to the zero at the end of the list.
-void read_functions(Image& image, std::uint64_t address, bool is_64_bit, Allowance& allowance,
-                    std::vector<ImportedFunction>& functions)
+// Reads what a program uses from one library, up to the zero at the end of the list. In a normal
+// program, the places of the names count from its start, and `base` is 0.
+void read_functions(Image& image, std::uint64_t address, std::uint64_t base, bool is_64_bit,
+                    Allowance& allowance, std::vector<ImportedFunction>& functions)
 {
     const std::size_t size = is_64_bit ? 8 : 4;
     const std::uint64_t only_a_number = std::uint64_t{1} << (8 * size - 1);
@@ -465,7 +466,8 @@ void read_functions(Image& image, std::uint64_t address, bool is_64_bit, Allowan
             continue;
         }
         // In front of the name, there is a hint for Windows where to look for it first.
-        const std::uint64_t name = static_cast<std::uint32_t>(entry) + std::uint64_t{2};
+        const std::uint64_t name =
+            (base == 0 ? std::uint64_t{static_cast<std::uint32_t>(entry)} : entry - base) + 2;
         functions.push_back({.name = allowance.use(image.text(name)), .number = 0});
         if (functions.back().name.empty()) {
             functions.pop_back();
@@ -524,7 +526,7 @@ void read_imports(Image& image, const Headers& headers, const std::vector<Sectio
         }
         ImportedLibrary& library = info.imports.emplace_back();
         library.name = allowance.use(image.text(name));
-        read_functions(image, has_both ? names : functions, headers.is_64_bit, allowance,
+        read_functions(image, has_both ? names : functions, 0, headers.is_64_bit, allowance,
                        library.functions);
     }
 }
@@ -537,13 +539,13 @@ void read_delayed_imports(Image& image, const Headers& headers, Allowance& allow
         if (line.number32(4) == 0) {
             return;
         }
-        // Very old programs have complete addresses in here.
+        // Programs from Visual C++ 6 have complete addresses in here, and in the list as well.
         const std::uint64_t base = (line.number32(0) & 1) != 0 ? 0 : headers.base;
         allowance.use_one();
         ImportedLibrary& library = info.imports.emplace_back();
         library.delayed = true;
         library.name = allowance.use(image.text(line.number32(4) - base));
-        read_functions(image, line.number32(16) - base, headers.is_64_bit, allowance,
+        read_functions(image, line.number32(16) - base, base, headers.is_64_bit, allowance,
                        library.functions);
     }
 }
