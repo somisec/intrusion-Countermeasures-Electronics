@@ -78,11 +78,11 @@ The answers are the same on Windows Server 2022 and 2025, for 64-bit and 32-bit 
 
 | What | Result |
 | --- | --- |
-| Programs that ICE and the Python library [pefile](https://github.com/erocarrera/pefile) read in the same way | All 15,508 in `System32`, `SysWOW64`, .NET and Git on GitHub's Windows machine, and 3,229 others from Wine, Python packages and Qt. They are for x86, x64, ARM and ARM64 |
+| Programs that ICE and the Python library [pefile](https://github.com/erocarrera/pefile) read in the same way | All of more than 18,000: about 15,500 in `System32`, `SysWOW64`, .NET and Git on GitHub's Windows machine, and 3,229 others from Wine, Python packages and Qt. They are for x86, x64, ARM and ARM64 |
 | Problems that ICE reported in those programs | None |
 | Time for one of them | 1 millisecond on average, and 32 for the largest one with 190 MB |
-| Damaged programs from the fuzzer | More than 10 million, without a crash |
-| Mistakes that somebody made in the parser on purpose, to see if a test notices | 44. The tests noticed 28 at first, and 43 after adding more. The last one changes nothing about the result |
+| Damaged programs from the fuzzer | More than 14 million, without a crash |
+| Mistakes that somebody made in the parser on purpose, to see if a test notices | 60. The tests noticed 42 at first, and 58 after adding more. The other two make no difference |
 
 Every pull request that changes the parser repeats the first row on GitHub. The [workflow](../.github/workflows/compare-with-pefile.yml) for that is called **compare with pefile**.
 
@@ -90,8 +90,9 @@ Every pull request that changes the parser repeats the first row on GitHub. The 
 
 - **Two rules of Windows were different than expected.** The parser followed what is known about older versions. The first run of the test that asks Windows found both, and more questions found a third one: malware could have added libraries that look harmless, but that Windows never loads.
 - **A normal library was over the limit.** `Qt5Gui.dll` offers 25,323 functions, and their names take 1.4 MB. The first limit was 1 MB.
+- **pefile isn't always right either.** In four of Microsoft's own libraries it stopped after 10,000 functions, because many of them share their code. ICE found all 14,000.
 - **Libraries for .NET on Linux looked damaged.** Their sections are closer together than Windows allows, and ICE read them like a small driver.
-- **The tests looked better than they were.** All of them passed, but 16 mistakes on purpose went unnoticed. With one of them, ICE would have shown libraries that Windows never loads.
+- **The tests looked better than they were.** All of them passed, but 18 mistakes on purpose went unnoticed. With one of them, ICE would have shown libraries that Windows never loads.
 
 ## What it can't do yet
 
