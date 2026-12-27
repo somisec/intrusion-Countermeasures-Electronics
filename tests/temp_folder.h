@@ -23,6 +23,12 @@
     return GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
 }
 
+// Whether somebody has set this environment variable.
+[[nodiscard]] inline bool is_set(const wchar_t* variable)
+{
+    return GetEnvironmentVariableW(variable, nullptr, 0) != 0;
+}
+
 // Gives every test its own empty folder and removes it afterwards. The folder
 // is a \\?\ path, so tests can use very long and unusual names.
 class TempFolder : public testing::Test {

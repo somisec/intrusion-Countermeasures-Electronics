@@ -99,7 +99,13 @@ ExitCode inspect_command(Arguments arguments)
     }
     print_line(stdout, std::format("    type: {}", ice::to_string(details.type)));
     print_line(stdout, std::format("    size: {}", size_text(details.size)));
-    print_line(stdout, std::format("    SHA-256: {}\n", ice::to_hex(*details.result.sha256())));
+    print_line(stdout, std::format("    SHA-256: {}", ice::to_hex(*details.result.sha256())));
+    print_line(stdout, std::format("    signature: {}", describe_signature(details.signature)));
+    const bool has_score = details.type == ice::FileType::windows_program;
+    if (has_score && details.score.points < ice::warning_from) { // otherwise, it's up there
+        print_line(stdout, describe_reason(ice::to_reason(details.score)));
+    }
+    print_line(stdout, "");
     print_line(stdout, what_is_inside(details, options.show_functions));
     return verdict == ice::Verdict::clean ? ExitCode::ok : ExitCode::malware_found;
 }

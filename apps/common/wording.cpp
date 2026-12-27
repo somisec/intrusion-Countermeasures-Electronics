@@ -53,13 +53,22 @@ std::string local_time(std::uint64_t windows_time)
                        local.wHour, local.wMinute);
 }
 
+std::string describe_reason(const ice::Reason& reason)
+{
+    std::string text = std::format("    {}: {}", reason.source, reason.detail);
+    for (const std::string& line : reason.more) {
+        text += std::format("\n        {}", line);
+    }
+    return text;
+}
+
 std::string describe(const std::filesystem::path& path, const ice::ScanResult& result)
 {
     const bool ignored = !result.dismissed_because().empty();
     std::string text = std::format("{}: {}", ignored ? "ignored" : ice::to_string(result.verdict()),
                                    ice::platform::to_display(path));
     for (const ice::Reason& reason : result.reasons()) {
-        text += std::format("\n    {}: {}", reason.source, reason.detail);
+        text += '\n' + describe_reason(reason);
     }
     if (ignored) {
         text += std::format("\n    but {}", result.dismissed_because());

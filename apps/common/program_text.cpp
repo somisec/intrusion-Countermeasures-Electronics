@@ -74,11 +74,6 @@ std::string basics(const ice::ProgramInfo& program)
         text += std::format("\n    It starts at address {:#x}, {}.", program.entry_point,
                             place_of_entry_point(program));
     }
-    if (program.signature.size > 0) {
-        text += std::format("\n    It has a digital signature ({}), but ICE doesn't check here "
-                            "whether it's genuine.",
-                            size_text(program.signature.size));
-    }
     return text;
 }
 
@@ -149,6 +144,30 @@ std::string exports(const ice::ProgramInfo& program, bool show_functions)
 }
 
 } // namespace
+
+std::string describe_signature(const ice::SignatureInfo& signature)
+{
+    using State = ice::SignatureInfo::State;
+    const std::string signer =
+        signature.signer.empty() ? "somebody without a name" : signature.signer;
+    switch (signature.state) {
+    case State::none:
+        return "none. So nobody can tell who has made the file, and whether somebody has changed "
+               "it";
+    case State::genuine:
+        return std::format("genuine. It's signed by {}{}, and nobody has changed it since", signer,
+                           signature.is_windows ? " as a part of Windows" : "");
+    case State::changed:
+        return std::format("wrong. Somebody has changed the file since {} signed it, or the "
+                           "signature comes from another file",
+                           signer);
+    case State::not_trusted:
+        break;
+    }
+    return std::format("doubtful. It says that it's from {}, but Windows doesn't trust it. Anybody "
+                       "can make a signature like that",
+                       signer);
+}
 
 std::string describe_program(const ice::ProgramInfo& program, bool show_functions)
 {

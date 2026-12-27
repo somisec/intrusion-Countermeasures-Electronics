@@ -22,6 +22,9 @@ struct Reason {
     Verdict verdict;
     std::string source; // the part that found it, for example "hash list"
     std::string detail; // what it found, in plain words
+
+    // More lines, for whoever wants to know exactly.
+    std::vector<std::string> more{};
 };
 
 // The result of scanning one file. It starts out clean, and every finding can

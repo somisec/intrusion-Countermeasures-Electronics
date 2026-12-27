@@ -5,6 +5,7 @@
 #include "ice/program_info.h"
 #include "ice/rule_info.h"
 #include "ice/sha256.h"
+#include "ice/signs.h"
 
 #include <cstdint>
 #include <optional>
@@ -68,6 +69,7 @@ struct FileReport {
     bool rules_left_out = false;   // see is_virtual_disk()
     std::vector<RuleInfo> matches; // the rules that found something
     std::string problem;           // why the rules couldn't finish. Empty if they could
+    std::vector<FoundSign> signs;  // only for a Windows program
 
     // Only for a Windows program, and only if the order was to look inside.
     std::optional<ProgramInfo> program;

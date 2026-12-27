@@ -3,6 +3,7 @@
 
 #include "ice/hash_list.h"
 #include "ice/rule_info.h"
+#include "ice/score.h"
 #include "ice/sha256.h"
 #include "ice/verdict.h"
 
@@ -17,9 +18,9 @@ struct Knowledge {
     HashList trusted{"trusted files", {}};
 };
 
-// Decides about a file from its hash and the rules that match it. If the user
-// trusts the file, the findings are dismissed.
+// Decides about a file from its hash, the rules that match it and its score. If
+// the user trusts the file, the findings are dismissed.
 [[nodiscard]] ScanResult judge(const Sha256Digest& hash, std::span<const RuleInfo> matches,
-                               const Knowledge& knowledge);
+                               const Score& score, const Knowledge& knowledge);
 
 } // namespace ice

@@ -219,7 +219,8 @@ const CheckedFiles::File* FileScanner::find_unchanged(const std::filesystem::pat
 }
 
 // Decides about a file from what the worker has found in it.
-ScanResult FileScanner::decide(const std::filesystem::path& path, const FileReport& report) const
+ScanResult FileScanner::decide(const std::filesystem::path& path, const FileReport& report,
+                               FileDetails* details) const
 {
     std::vector<RuleInfo> matches = report.matches;
     const std::string trick = misleading_name(report.type, name_of(path));
@@ -227,14 +228,28 @@ ScanResult FileScanner::decide(const std::filesystem::path& path, const FileRepo
         matches.push_back(
             {.name = "misleading_name", .description = trick, .verdict = Verdict::suspicious});
     }
-    ScanResult result = judge(report.hash, matches, knowledge_);
+    SignatureInfo signature;
+    Score score = score_of(report.signs, signature);
+    ScanResult result = judge(report.hash, matches, score, knowledge_);
 
     // Attackers use files from Windows too, so those end up on lists of malware. And a rule
     // can be wrong about any file. But if a program from Windows has a misleading name,
     // somebody has made a copy to hide what it is.
-    if (result.verdict() != Verdict::clean && trick.empty() &&
-        is_part_of_windows(path, report.hash)) {
+    const auto could_be_a_mistake = [&] {
+        return result.verdict() != Verdict::clean && trick.empty();
+    };
+    // Windows needs a while for this, and keeps its certificates in ICE's memory from then on.
+    if (details != nullptr || could_be_a_mistake() || signature_matters(report.signs)) {
+        signature = signature_of(path, report.hash);
+        score = score_of(report.signs, signature);
+        result = judge(report.hash, matches, score, knowledge_);
+    }
+    if (could_be_a_mistake() && signature.is_windows) {
         result.dismiss("it's part of Windows, and Microsoft's signature on it is intact");
+    }
+    if (details != nullptr) {
+        details->signature = std::move(signature);
+        details->score = std::move(score);
     }
     // Without the rules, only half of the work is done, so the file isn't clean.
     // For a dismissed file, that makes no difference.
@@ -293,7 +308,7 @@ ScanResult FileScanner::scan_with(WorkerLine& line, const std::filesystem::path&
         throw std::runtime_error(std::format("{} is too large", to_display(path)));
     }
 
-    ScanResult result = decide(path, *report);
+    ScanResult result = decide(path, *report, details);
     if (mark && !result.reasons().empty()) {
         checked_->forget(*mark);
     } else if (remember) {

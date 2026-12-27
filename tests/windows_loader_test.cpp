@@ -23,15 +23,6 @@
 
 namespace {
 
-std::uint32_t number_at(const std::string& bytes, std::size_t place)
-{
-    std::uint32_t number = 0;
-    for (std::size_t i = 4; i > 0; --i) {
-        number = number << 8 | static_cast<std::uint8_t>(bytes.at(place + i - 1));
-    }
-    return number;
-}
-
 enum class Layout {
     normal,
     many_sections, // 3,000, and the lists are in the last one
@@ -296,11 +287,6 @@ std::string run(const std::filesystem::path& path)
     CloseHandle(started.hThread);
     CloseHandle(started.hProcess);
     return result;
-}
-
-bool is_set(const wchar_t* variable)
-{
-    return GetEnvironmentVariableW(variable, nullptr, 0) != 0;
 }
 
 class WindowsLoader : public TempFolder {};

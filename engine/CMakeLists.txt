@@ -13,7 +13,10 @@ add_library(ice_engine STATIC
     include/ice/quarantine_record.h
     include/ice/rule_info.h
     include/ice/scan_messages.h
+    include/ice/score.h
     include/ice/sha256.h
+    include/ice/signature_info.h
+    include/ice/signs.h
     include/ice/verdict.h
     src/byte_io.cpp
     src/changed_files.cpp
@@ -27,6 +30,7 @@ add_library(ice_engine STATIC
     src/program_message.cpp
     src/quarantine_record.cpp
     src/scan_messages.cpp
+    src/score.cpp
     src/sha256.cpp
     src/verdict.cpp
 )
@@ -44,6 +48,7 @@ add_library(ice_parsers STATIC
     include/ice/program_reader.h
     src/entropy.cpp
     src/program_reader.cpp
+    src/signs.cpp
 )
 target_link_libraries(ice_parsers PUBLIC ice_engine PRIVATE ice_flags)
 

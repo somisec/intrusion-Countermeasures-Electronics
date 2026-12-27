@@ -5,6 +5,7 @@
 #include "ice/byte_io.h"
 #include "ice/platform/windows_error.h"
 #include "ice/program_reader.h"
+#include "ice/signs.h"
 #include "open_file.h"
 
 #include <algorithm>
@@ -33,6 +34,7 @@ void FileInspector::start(std::uint64_t size, std::string extension, bool look_i
     type_ = FileType::unknown;
     rules_left_out_ = false;
     look_inside_ = look_inside;
+    signs_.clear();
     program_.reset();
     program_problem_.clear();
     sha256_.emplace();
@@ -54,7 +56,7 @@ bool FileInspector::read(HANDLE file, std::uint64_t most_bytes,
             throw WindowsError("can't read the file", GetLastError());
         }
         if (count == 0) {
-            if (look_inside_ && type_ == FileType::windows_program) {
+            if (type_ == FileType::windows_program) {
                 read_program_in(file);
             }
             return true;
@@ -89,9 +91,15 @@ void FileInspector::read_program_in(HANDLE file)
 {
     FileContents contents(file, bytes_);
     try {
-        program_ = read_program(contents);
+        ProgramInfo program = read_program(contents, {.measure_everything = look_inside_});
+        signs_ = find_signs(program);
+        if (look_inside_) {
+            program_ = std::move(program);
+        }
     } catch (const DamagedData& error) {
-        program_problem_ = error.what();
+        if (look_inside_) {
+            program_problem_ = error.what();
+        }
     }
 }
 
@@ -102,6 +110,7 @@ FileReport FileInspector::report()
     sha256_.reset(); // the next file has to start from the beginning
     report.type = type_;
     report.rules_left_out = rules_left_out_;
+    report.signs = std::move(signs_);
     report.program = std::move(program_);
     report.program_problem = std::move(program_problem_);
     if (rules_left_out_) {
