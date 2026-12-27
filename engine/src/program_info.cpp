@@ -45,13 +45,15 @@ std::string_view to_string(ProgramProblem problem) noexcept
     case ProgramProblem::file_ends_early:
         return "The file ends too early, so a part of the program is missing";
     case ProgramProblem::too_many_sections:
-        return "It has so many sections that ICE doesn't read all of them";
+        return "It has so many sections that ICE doesn't show all of them";
     case ProgramProblem::imports_damaged:
         return "The list of the functions that it uses is damaged";
     case ProgramProblem::exports_damaged:
         return "The list of the functions that it offers is damaged";
     case ProgramProblem::too_many_functions:
         return "It has so many functions that ICE doesn't read all of them";
+    case ProgramProblem::ignored_imports:
+        return "It has a list of functions that Windows ignores, which could mislead a scanner";
     }
     return "Something is wrong with it";
 }

@@ -27,6 +27,12 @@ jobs:
   compare:
     runs-on: windows-2025
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: # both take about as long
+        folders:
+          - C:\Windows\System32
+          - C:\Windows\SysWOW64 C:\Windows\Microsoft.NET 'C:\Program Files\Git'
     env:
       VCPKG_ROOT: C:\vcpkg
     steps:
@@ -49,5 +55,4 @@ jobs:
       - name: Compare
         run: >
           python tests/compare-with-pefile.py
-          build/windows/tests/Release/program_dump.exe
-          C:\Windows\System32 C:\Windows\SysWOW64 C:\Windows\Microsoft.NET 'C:\Program Files\Git'
+          build/windows/tests/Release/program_dump.exe ${{ matrix.folders }}

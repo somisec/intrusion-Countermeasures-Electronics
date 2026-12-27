@@ -336,13 +336,111 @@ TEST(ReadProgram, UsesTheSecondListIfTheFirstOneIsMissing)
     const std::string good = program.build();
     const ice::ProgramInfo expected = read(good);
     const std::size_t table = place_of_imports(program, good);
-    // Zero, somewhere in the headers, and far outside of the program.
-    for (const std::uint32_t first_list : {0U, 0x3FFU, 0x7FFF'0000U}) {
+    // The program has 0x3000 bytes in memory.
+    for (const std::uint32_t first_list : {0U, 0x3001U, 0x7FFF'0000U}) {
         std::string bytes = good;
         put(bytes, table, first_list, 4);
         EXPECT_EQ(read(bytes).imports, expected.imports) << first_list;
         EXPECT_EQ(read(bytes).problems, Problems{}) << first_list;
     }
+    // Windows still accepts this one, and then the program crashes.
+    std::string bytes = good;
+    put(bytes, table, 0x3000, 4);
+    EXPECT_EQ(read(bytes).problems, Problems{ProgramProblem::imports_damaged});
+}
+
+// Windows doesn't mind if a list is in the headers. So the real one could hide there, and the
+// second one could have harmless names in it.
+TEST(ReadProgram, FindsAListOfFunctionsInTheHeaders)
+{
+    TestProgram program;
+    program.imports = {{"KERNEL32.dll", {"ReadFile"}}};
+    std::string bytes = program.build();
+    put(bytes, place_of_imports(program, bytes), 0x300, 4);
+    put(bytes, 0x300, 0x8000'0000'0000'0063, 8);
+    const ice::ProgramInfo info = read(bytes);
+    ASSERT_EQ(info.imports.size(), 1U);
+    EXPECT_EQ(names_of(info.imports[0]), Names{"#99"});
+    EXPECT_EQ(info.problems, Problems{});
+}
+
+// If the second list is empty, Windows doesn't load the library, whatever the first one says.
+TEST(ReadProgram, LeavesOutLibrariesThatWindowsLeavesOut)
+{
+    TestProgram program;
+    program.imports = {{"decoy.dll", {"one", "two"}}, {"real.dll", {"three"}}};
+    const std::string good = program.build();
+    const std::size_t table = place_of_imports(program, good);
+    std::string bytes = good;
+    put(bytes, table + 16, 0x1FF0, 4); // there are only zeros
+    ice::ProgramInfo info = read(bytes);
+    ASSERT_EQ(info.imports.size(), 1U);
+    EXPECT_EQ(info.imports[0].name, "real.dll");
+    EXPECT_EQ(info.problems, Problems{ProgramProblem::ignored_imports});
+
+    // Without any functions, nobody can be misled.
+    put(bytes, table, 0, 4);
+    info = read(bytes);
+    EXPECT_EQ(info.imports.size(), 1U);
+    EXPECT_EQ(info.problems, Problems{});
+
+    // For a driver, only the first list counts.
+    bytes = good;
+    put(bytes, table + 16, 0x1FF0, 4);
+    put(bytes, TestProgram::start + 24 + 68, 1, 2);
+    EXPECT_EQ(read(bytes).imports.size(), 2U);
+    EXPECT_EQ(read(bytes).problems, Problems{});
+}
+
+// Windows looks for the section with the list, and it believes the headers.
+TEST(ReadProgram, IgnoresAListThatWindowsIgnores)
+{
+    TestProgram program;
+    program.imports = {{"KERNEL32.dll", {"ReadFile"}}};
+    const std::string good = program.build();
+    const ice::ProgramInfo expected = read(good);
+    const std::size_t offset = place_of_imports(program, good) - 0x800;
+
+    std::string too_short = good;
+    put(too_short, program.section(1) + 16, offset, 4);
+    std::string in_headers = good;
+    in_headers.replace(0x300, 40, good.substr(0x800 + offset, 40));
+    put(in_headers, program.directory(1), 0x300, 4);
+    for (const std::string& bytes : {too_short, in_headers}) {
+        const ice::ProgramInfo info = read(bytes);
+        EXPECT_TRUE(info.imports.empty());
+        EXPECT_EQ(info.problems, Problems{ProgramProblem::ignored_imports});
+
+        std::string with_addresses = bytes; // now Windows knows where they belong
+        put(with_addresses, program.directory(12), 0x2000, 4);
+        EXPECT_EQ(read(with_addresses).imports, expected.imports);
+        std::string driver = bytes;
+        put(driver, TestProgram::start + 24 + 68, 1, 2);
+        EXPECT_EQ(read(driver).imports, expected.imports);
+    }
+
+    std::string nothing_in_it = in_headers;
+    put(nothing_in_it, 0x300 + 12, 0, 4);
+    EXPECT_EQ(read(nothing_in_it).problems, Problems{});
+
+    std::string just_enough = good;
+    put(just_enough, program.section(1) + 16, offset + 1, 4);
+    EXPECT_EQ(read(just_enough).imports, expected.imports);
+    EXPECT_EQ(read(just_enough).problems, Problems{});
+}
+
+// Windows accepts up to 65,535 of them.
+TEST(ReadProgram, FindsAListInTheLastOfManySections)
+{
+    TestProgram program;
+    program.sections.resize(3000, {"x", "", TestProgram::can_read, 0x1000});
+    program.imports = {{"KERNEL32.dll", {"ReadFile"}}};
+    const ice::ProgramInfo info = read(program.build());
+    EXPECT_EQ(info.problems, Problems{ProgramProblem::too_many_sections});
+    EXPECT_EQ(info.sections.size(), 2048U);
+    ASSERT_EQ(info.imports.size(), 1U);
+    EXPECT_EQ(names_of(info.imports[0]), Names{"ReadFile"});
+    EXPECT_EQ(info.overlay, ice::FilePart{}) << "the last section belongs to the program";
 }
 
 // A section with one library in it. The list of its functions is at the end of the data.
@@ -472,22 +570,23 @@ TEST(ReadProgram, IsNotImpressedByTheNumberOfLists)
 
 TEST(ReadProgram, FindsHeadersInUnusualPlaces)
 {
-    TestProgram program = full_program();
+    TestProgram program;
+    program.imports = {{"KERNEL32.dll", {"ReadFile"}}};
     const std::string good = program.build();
     const ice::ProgramInfo expected = read(good);
-    // The real headers come after everything else, and their size has a gap in it.
+    // They start later, and there is a gap in front of the table with the sections.
     std::string bytes = good;
-    const std::size_t end = bytes.size();
     const std::size_t table = program.section(0);
-    bytes += good.substr(TestProgram::start, table - TestProgram::start);
-    bytes += std::string(100, 'x');
-    bytes += good.substr(table, 40 * expected.sections.size());
-    put(bytes, 60, end, 4);
-    put(bytes, end + 20, table - TestProgram::start - 24 + 100, 2);
-    const ice::ProgramInfo info = read(bytes);
-    EXPECT_EQ(info.sections, expected.sections);
-    EXPECT_EQ(info.imports, expected.imports);
-    EXPECT_GT(info.overlay.size, expected.overlay.size) << "Windows doesn't load this part";
+    const std::string headers = good.substr(TestProgram::start, table - TestProgram::start) +
+                                std::string(40, 'x') +
+                                good.substr(table, 40 * expected.sections.size());
+    constexpr std::size_t start = 0x200;
+    bytes.replace(TestProgram::start, start - TestProgram::start,
+                  std::string(start - TestProgram::start, 'x'));
+    bytes.replace(start, headers.size(), headers);
+    put(bytes, 60, start, 4);
+    put(bytes, start + 20, table - TestProgram::start - 24 + 40, 2);
+    EXPECT_EQ(read(bytes), expected);
 }
 
 // If the sections have to share pages in memory, Windows takes the whole file as it is. So it
@@ -499,6 +598,7 @@ TEST(ReadProgram, ReadsSmallDrivers)
     std::string bytes = program.build() + std::string(0x200, '\0');
     put(bytes, TestProgram::start + 24 + 32, 0x20, 4);
     put(bytes, TestProgram::start + 24 + 36, 0x20, 4);
+    put(bytes, TestProgram::start + 24 + 68, 1, 2);
     put(bytes, program.section(0) + 12, 0x400, 4); // the same in memory as in the file
     put(bytes, program.directory(1), 0x500, 4);
     put(bytes, 0x500 + 12, 0x600, 4);
@@ -510,6 +610,27 @@ TEST(ReadProgram, ReadsSmallDrivers)
     ASSERT_EQ(info.imports.size(), 1U);
     EXPECT_EQ(info.imports[0].name, "ntoskrnl.exe");
     EXPECT_EQ(names_of(info.imports[0]), Names{"DbgPrint"});
+}
+
+// The file can be longer than the part that Windows takes.
+TEST(ReadProgram, KnowsWhereASmallDriverEnds)
+{
+    TestProgram program;
+    std::string bytes = program.build();
+    bytes.resize(0x1100);
+    bytes += std::string(12, '\0') + to_bytes_of(0x300, 4) + to_bytes_of(0x310, 4);
+    bytes.resize(0x1200);
+    bytes.replace(0x300, 9, "hal.dll\0\x07", 9);
+    put(bytes, 0x310, 0x8000'0000'0000'0007, 8);
+    put(bytes, TestProgram::start + 24 + 32, 0x200, 4);
+    put(bytes, TestProgram::start + 24 + 68, 1, 2);
+    put(bytes, program.section(0) + 12, 0x400, 4);
+    put(bytes, program.directory(1), 0x1100, 4);
+
+    put(bytes, TestProgram::start + 24 + 56, 0x1200, 4);
+    EXPECT_EQ(read(bytes).imports.size(), 1U);
+    put(bytes, TestProgram::start + 24 + 56, 0x1000, 4);
+    EXPECT_TRUE(read(bytes).imports.empty());
 }
 
 // Libraries for .NET on Linux have small steps too, but .NET loads them section by section.

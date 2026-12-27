@@ -59,6 +59,14 @@ def find_programs(places):
                     yield path
 
 
+def is_left_out(program, entry):
+    """Windows doesn't load a library if its second list is empty. pefile still shows it."""
+    is_64_bit = program.PE_TYPE == pefile.OPTIONAL_HEADER_MAGIC_PE_PLUS
+    read = program.get_qword_at_rva if is_64_bit else program.get_dword_at_rva
+    is_driver = program.OPTIONAL_HEADER.Subsystem == 1
+    return not is_driver and read(entry.struct.FirstThunk) == 0
+
+
 def libraries(entries, delayed):
     # For a few libraries, pefile knows the names behind the numbers. The file only has numbers.
     return [[printable(entry.dll), delayed,
@@ -88,7 +96,8 @@ def ask_pefile(path):
                       one.PointerToRawData, one.SizeOfRawData, one.IMAGE_SCN_MEM_READ,
                       one.IMAGE_SCN_MEM_WRITE, one.IMAGE_SCN_MEM_EXECUTE, one.get_entropy()]
                      for one in program.sections],
-        "imports": libraries(getattr(program, "DIRECTORY_ENTRY_IMPORT", []), False)
+        "imports": libraries([entry for entry in getattr(program, "DIRECTORY_ENTRY_IMPORT", [])
+                              if not is_left_out(program, entry)], False)
                    + libraries(getattr(program, "DIRECTORY_ENTRY_DELAY_IMPORT", []), True),
         "exports": [[printable(one.name), one.ordinal, printable(one.forwarder)]
                     for one in exports.symbols] if exports else [],
@@ -104,8 +113,9 @@ def simplify(ice, size):
     # ICE knows more about what comes after the last section. pefile calls all of it overlay.
     parts = [ice.pop("signature"), ice.pop("symbols"), ice.pop("overlay")[:2]]
     end = max([0] + [one[3] + one[4] for one in ice["sections"]])
-    ice["end_of_sections"] = min([start for start, length in parts if length and start >= end],
-                                 default=size)
+    first = min([start for start, length in parts if length and start >= end], default=size)
+    # A few bytes only fill up the space in front of a signature. ICE leaves them out.
+    ice["end_of_sections"] = end if 0 < first - end < 8 else first
     return ice
 
 

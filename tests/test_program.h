@@ -56,8 +56,7 @@ struct TestProgram {
     std::string overlay;           // behind the last section
     std::string signature;         // behind that
 
-    // Where things are in the finished program. The first section is at 0x400 in the file, and
-    // at 0x1000 in memory.
+    // Where things are in the finished program.
     static constexpr std::size_t start = 0x80; // of the real headers
     [[nodiscard]] std::size_t directory(std::size_t number) const
     {
@@ -168,10 +167,20 @@ private:
 
 inline std::string TestProgram::build() const
 {
+    // The first section starts at 0x400 in the file and at 0x1000 in memory, unless the headers
+    // need more space because there are a lot of sections.
+    const std::size_t section_count = sections.size() + (imports.empty() ? 0U : 1U) +
+                                      (delayed_imports.empty() ? 0U : 1U) +
+                                      (exports.empty() ? 0U : 1U);
+    const std::size_t size_of_headers =
+        std::max<std::size_t>((section(section_count) + 511) / 512 * 512, 0x400);
+    const auto first_address =
+        static_cast<std::uint32_t>((size_of_headers + 0xFFF) / 0x1000 * 0x1000);
+
     std::string directories(128, '\0');
     std::vector<Section> all = sections;
-    const auto next_address = [&all] {
-        std::uint32_t address = 0x1000;
+    const auto next_address = [&all, first_address] {
+        std::uint32_t address = first_address;
         for (const Section& one : all) {
             const auto size =
                 std::max(one.memory_size, static_cast<std::uint32_t>(one.data.size()));
@@ -198,10 +207,7 @@ inline std::string TestProgram::build() const
 
     std::string table;
     std::string contents;
-    // The first section starts at 0x400, unless there are a lot of them.
-    const std::size_t size_of_headers =
-        std::max<std::size_t>((section(all.size()) + 511) / 512 * 512, 0x400);
-    std::uint32_t address = 0x1000;
+    std::uint32_t address = first_address;
     for (const Section& one : all) {
         std::string data = one.data;
         data.resize((data.size() + 511) / 512 * 512);
@@ -231,13 +237,17 @@ inline std::string TestProgram::build() const
     program += to_bytes_of(all.size(), 2) + to_bytes_of(1'700'000'000, 4) + std::string(8, '\0');
     program += to_bytes_of(is_64_bit ? 240 : 224, 2) + to_bytes_of(is_library ? 0x2022 : 0x22, 2);
     program += to_bytes_of(is_64_bit ? 0x20B : 0x10B, 2) + std::string(14, '\0');
-    program += to_bytes_of(0x1010, 4) + to_bytes_of(0x1000, 4); // the first code that runs
+    // The first code that runs, and the start of all code
+    program += to_bytes_of(first_address + 0x10, 4) + to_bytes_of(first_address, 4);
     program +=
         is_64_bit ? to_bytes_of(0x1'4000'0000, 8) : to_bytes_of(0, 4) + to_bytes_of(0x40'0000, 4);
     program += to_bytes_of(0x1000, 4) + to_bytes_of(0x200, 4) + to_bytes_of(6, 8);
     program += to_bytes_of(6, 8) + to_bytes_of(address, 4) + to_bytes_of(size_of_headers, 4);
     program += std::string(4, '\0') + to_bytes_of(3, 2) + std::string(2, '\0');
-    program += std::string(is_64_bit ? 36 : 20, '\0') + to_bytes_of(16, 4);
+    for (const std::uint32_t memory : {0x10'0000U, 0x1000U, 0x10'0000U, 0x1000U}) {
+        program += to_bytes_of(memory, is_64_bit ? 8 : 4); // for the program to work with
+    }
+    program += std::string(4, '\0') + to_bytes_of(16, 4);
     program += directories + table;
     program.resize(size_of_headers);
     return program + contents;

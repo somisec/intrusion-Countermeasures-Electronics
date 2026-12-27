@@ -78,15 +78,16 @@ struct ExportedFunction {
     bool operator==(const ExportedFunction&) const = default;
 };
 
-// What ICE couldn't read, or not completely.
+// What ICE couldn't read, or not completely, and what doesn't make sense.
 enum class ProgramProblem : std::uint8_t {
     file_ends_early,
     too_many_sections,
     imports_damaged,
     exports_damaged,
     too_many_functions,
+    ignored_imports, // a list of functions that only other programs look at, but not Windows
 };
-inline constexpr ProgramProblem last_program_problem = ProgramProblem::too_many_functions;
+inline constexpr ProgramProblem last_program_problem = ProgramProblem::ignored_imports;
 
 struct ProgramInfo {
     Processor processor = Processor::other;

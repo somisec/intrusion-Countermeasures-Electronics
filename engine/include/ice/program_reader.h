@@ -12,7 +12,7 @@ namespace ice {
 // Somebody can make a small file that keeps a parser busy for hours, or fills its memory. So
 // there is an end to everything. Normal programs stay far below all of this.
 struct ProgramLimits {
-    std::size_t sections = 2048;
+    std::size_t sections = 2048; // in the result. It looks for the lists in all of them
 
     // For the functions that a program uses, and once more for those that it offers.
     std::size_t functions = 65'536;

@@ -181,11 +181,18 @@ struct Headers {
     [[nodiscard]] const Directory& imports() const { return directories[1]; }
     [[nodiscard]] const Directory& signature() const { return directories[4]; }
     [[nodiscard]] const Directory& debug() const { return directories[6]; }
+    [[nodiscard]] const Directory& addresses() const { return directories[12]; }
     [[nodiscard]] const Directory& delayed_imports() const { return directories[13]; }
     [[nodiscard]] const Directory& dotnet() const { return directories[14]; }
 
     // Normally, every section starts with a new page in memory.
     [[nodiscard]] bool has_pages() const { return section_alignment >= memory_page; }
+    [[nodiscard]] bool is_driver() const { return subsystem == 1; }
+};
+
+struct Section {
+    ProgramSection info;
+    std::uint32_t size_in_headers = 0; // how much of it should be in the file
 };
 
 Headers read_headers(File& file)
@@ -259,16 +266,14 @@ std::string section_name(const Record<40>& line)
     return name;
 }
 
-void read_sections(File& file, const Headers& headers, std::size_t most, ProgramInfo& info)
+std::vector<Section> read_sections(File& file, const Headers& headers, ProgramInfo& info)
 {
-    if (headers.section_count > most) {
-        add_problem(info, ProgramProblem::too_many_sections);
-    }
-    for (std::size_t i = 0; i < std::min<std::size_t>(headers.section_count, most); ++i) {
+    std::vector<Section> sections;
+    for (std::size_t i = 0; i < headers.section_count; ++i) {
         Record<40> line;
         if (file.read(headers.section_table + 40 * i, line.bytes()) < 40) {
             add_problem(info, ProgramProblem::file_ends_early);
-            return;
+            break;
         }
         ProgramSection section;
         section.name = section_name(line);
@@ -293,28 +298,30 @@ void read_sections(File& file, const Headers& headers, std::size_t most, Program
                 section.in_file = {real_start, std::min(end, file.size()) - real_start};
             }
         }
-        info.sections.push_back(std::move(section));
+        sections.push_back({std::move(section), size});
     }
+    return sections;
 }
 
 // Finds things by their address in memory, as if Windows had loaded the program.
 class Image {
 public:
-    Image(File& file, const Headers& headers, const std::vector<ProgramSection>& sections)
-        : file_(file)
+    Image(File& file, const Headers& headers, const std::vector<Section>& sections) : file_(file)
     {
         // Some drivers are so small that several sections share a page. Then Windows doesn't
         // load them one by one, but takes the whole file as it is.
-        const auto is_in_place = [](const ProgramSection& section) {
-            return section.in_file.size == 0 || section.in_file.start == section.address;
+        const auto is_in_place = [](const Section& section) {
+            return section.info.in_file.size == 0 ||
+                   section.info.in_file.start == section.info.address;
         };
         if (!headers.has_pages() && std::ranges::all_of(sections, is_in_place)) {
-            regions_.push_back({.size = file.size(), .in_file = {0, file.size()}});
+            regions_.push_back({.size = round_up(headers.size_in_memory, memory_page),
+                                .in_file = {0, file.size()}});
             return;
         }
         regions_.push_back({.size = round_up(headers.size_of_headers, memory_page),
                             .in_file = {0, headers.size_of_headers}});
-        for (const ProgramSection& section : sections) {
+        for (const auto& [section, size_in_headers] : sections) {
             Region region;
             region.address = section.address;
             region.size = round_up(
@@ -467,8 +474,36 @@ void read_functions(Image& image, std::uint64_t address, bool is_64_bit, Allowan
     }
 }
 
-void read_imports(Image& image, const Headers& headers, Allowance& allowance, ProgramInfo& info)
+// Windows doesn't always look at the list of libraries. If the headers don't say where the
+// addresses of the functions belong, the list has to start in a section, and in the part of it
+// that the headers have promised. Drivers are different, because another part of Windows loads
+// them.
+bool does_windows_read_imports(const Headers& headers, const std::vector<Section>& sections)
 {
+    const std::uint32_t start = headers.imports().address;
+    return headers.addresses().address != 0 || headers.is_driver() ||
+           std::ranges::any_of(sections, [start](const Section& section) {
+               return start >= section.info.address &&
+                      start - section.info.address < section.size_in_headers;
+           });
+}
+
+// The way through this list is exactly the one of Windows, so nobody can show ICE other functions
+// than those that the program really gets. windows_loader_test.cpp compares both.
+void read_imports(Image& image, const Headers& headers, const std::vector<Section>& sections,
+                  Allowance& allowance, ProgramInfo& info)
+{
+    if (headers.imports().address != 0 && !does_windows_read_imports(headers, sections)) {
+        const Record<20> line = image.record<20>(headers.imports().address);
+        if (line.number32(12) != 0 && line.number32(16) != 0) {
+            add_problem(info, ProgramProblem::ignored_imports);
+        }
+        return;
+    }
+    const auto is_empty = [&](std::uint32_t list) {
+        return (headers.is_64_bit ? image.record<8>(list).number64(0)
+                                  : image.record<4>(list).number32(0)) == 0;
+    };
     for (std::uint64_t address = headers.imports().address; address != 0; address += 20) {
         const Record<20> line = image.record<20>(address);
         const std::uint32_t names = line.number32(0);
@@ -478,11 +513,17 @@ void read_imports(Image& image, const Headers& headers, Allowance& allowance, Pr
             return; // here, Windows stops too
         }
         allowance.use_one();
-        ImportedLibrary& library = info.imports.emplace_back();
-        library.name = allowance.use(image.text(name));
         // There are two lists with the same functions, because Windows writes over the second
         // one. Some old programs only have that, and then Windows uses it for both.
-        const bool has_both = names >= headers.size_of_headers && names < headers.size_in_memory;
+        const bool has_both = names != 0 && names <= headers.size_in_memory;
+        if (is_empty(functions) && !headers.is_driver()) {
+            if (has_both && !is_empty(names)) {
+                add_problem(info, ProgramProblem::ignored_imports);
+            }
+            continue; // Windows doesn't even load this library
+        }
+        ImportedLibrary& library = info.imports.emplace_back();
+        library.name = allowance.use(image.text(name));
         read_functions(image, has_both ? names : functions, headers.is_64_bit, allowance,
                        library.functions);
     }
@@ -652,11 +693,11 @@ std::vector<FilePart> without(const std::vector<FilePart>& parts, const FilePart
 }
 
 std::vector<FilePart> find_overlay(const File& file, const Headers& headers,
-                                   const ProgramInfo& info)
+                                   const std::vector<Section>& sections, const ProgramInfo& info)
 {
     std::uint64_t end = std::min<std::uint64_t>(headers.size_of_headers, file.size());
-    for (const ProgramSection& section : info.sections) {
-        end = std::max(end, section.in_file.start + section.in_file.size);
+    for (const Section& section : sections) {
+        end = std::max(end, section.info.in_file.start + section.info.in_file.size);
     }
     return without(without({{end, file.size() - end}}, info.signature), info.symbols);
 }
@@ -764,9 +805,16 @@ ProgramInfo read_program(Contents& contents, const ProgramLimits& limits)
     info.kind = to_kind(headers);
     info.is_64_bit = headers.is_64_bit;
     info.entry_point = headers.entry_point;
-    read_sections(file, headers, limits.sections, info);
+    const std::vector<Section> sections = read_sections(file, headers, info);
+    for (const Section& section : sections) {
+        if (info.sections.size() == limits.sections) {
+            add_problem(info, ProgramProblem::too_many_sections);
+            break;
+        }
+        info.sections.push_back(section.info);
+    }
 
-    Image image(file, headers, info.sections);
+    Image image(file, headers, sections);
     info.is_dotnet = is_true([&] { return is_dotnet(image, headers); });
     if (headers.date != 0 && !is_true([&] { return has_no_date(image, headers); })) {
         info.date = headers.date;
@@ -776,7 +824,7 @@ ProgramInfo read_program(Contents& contents, const ProgramLimits& limits)
 
     Allowance for_imports(limits);
     try_to_read(info, ProgramProblem::imports_damaged,
-                [&] { read_imports(image, headers, for_imports, info); });
+                [&] { read_imports(image, headers, sections, for_imports, info); });
     try_to_read(info, ProgramProblem::imports_damaged,
                 [&] { read_delayed_imports(image, headers, for_imports, info); });
     Allowance for_exports(limits);
@@ -787,7 +835,8 @@ ProgramInfo read_program(Contents& contents, const ProgramLimits& limits)
     for (ProgramSection& section : info.sections) {
         section.entropy = meter.measure({section.in_file});
     }
-    if (const std::vector<FilePart> overlay = find_overlay(file, headers, info); !overlay.empty()) {
+    const std::vector<FilePart> overlay = find_overlay(file, headers, sections, info);
+    if (!overlay.empty()) {
         info.overlay.start = overlay.front().start;
         for (const FilePart& part : overlay) {
             info.overlay.size += part.size;
