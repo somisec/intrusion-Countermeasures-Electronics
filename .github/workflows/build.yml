@@ -485,15 +485,16 @@ jobs:
       - name: Test
         run: ctest --preset linux
 
-      # Rule files can come from anyone, so garbage must never crash the parser. The same goes
-      # for the answers of the worker, because a file could have taken it over.
-      - name: Throw random data at both parsers
+      # Rule files and programs can come from anyone, so garbage must never crash a parser. The
+      # same goes for the answers of the worker, because a file could have taken it over.
+      - name: Throw random data at the parsers
         run: |
           cmake --preset linux-fuzz
           cmake --build --preset linux-fuzz
           mkdir -p build/corpus
           ./build/linux-fuzz/fuzz/rule_fuzzer -max_total_time=60 -print_final_stats=1 build/corpus rules
           ./build/linux-fuzz/fuzz/scan_messages_fuzzer -max_total_time=30 -print_final_stats=1
+          ./build/linux-fuzz/fuzz/program_fuzzer -max_total_time=60 -print_final_stats=1
 
       # ThreadSanitizer finds threads that use the same data at the same time.
       - name: Test again with checks for threading mistakes

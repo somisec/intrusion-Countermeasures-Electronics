@@ -52,7 +52,7 @@ bool read_file(Pipe& pipe, FileInspector& inspector, const ScanOrder& order)
 {
     const UniqueHandle file = to_handle(order.file);
     if (order.is_new) {
-        inspector.start(order.size, order.extension);
+        inspector.start(order.size, order.extension, order.look_inside);
     }
     Clock::time_point last_message = Clock::now();
     return inspector.read(file.get(), order.most_bytes, [&] {

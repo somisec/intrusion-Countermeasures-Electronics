@@ -3,6 +3,7 @@
 
 #include "arguments.h"
 #include "cli.h"
+#include "inspect_command.h"
 #include "quarantine_command.h"
 #include "scan_command.h"
 #include "trust_command.h"
@@ -41,10 +42,11 @@ constexpr std::string_view usage =
     "  ice trust                         Show how many files you trust\n"
     "  ice hash <file>                   Print the SHA-256 of a file\n"
     "  ice type <file>                   Say what a file is, whatever its name says\n"
+    "  ice inspect <file>                Show what is inside a program\n"
     "  ice --version                     Print the version\n"
     "  ice --help                        Show this text\n"
     "\n"
-    "Options for scan, start and watch:\n"
+    "Options for scan, start, watch and inspect:\n"
     "  --hashes <file>      A list of known malware, with one SHA-256 per line\n"
     "  --rules <file>       More rules, written in the YARA language\n"
     "  --no-builtin-rules   Don't use the rules that come with ICE\n"
@@ -66,7 +68,10 @@ constexpr std::string_view usage =
     "\n"
     "Options for start and watch:\n"
     "  <folder>             What to check instead of your own folder. There can be several\n"
-    "  --show-all           Show every file that gets checked. Only for watch";
+    "  --show-all           Show every file that gets checked. Only for watch\n"
+    "\n"
+    "Options for inspect:\n"
+    "  --functions          Show the names of all functions that the program uses and offers";
 
 // Switches the console to UTF-8, so letters like å, ä and ö show up correctly,
 // and puts the old setting back at the end.
@@ -158,6 +163,9 @@ ExitCode run(Arguments arguments)
     }
     if (command == L"type") {
         return type_command(std::move(arguments));
+    }
+    if (command == L"inspect") {
+        return inspect_command(std::move(arguments));
     }
     if (command == L"--version") {
         print_line(stdout, "ice " ICE_VERSION);

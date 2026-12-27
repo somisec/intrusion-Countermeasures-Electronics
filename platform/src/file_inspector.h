@@ -26,8 +26,9 @@ public:
     // The engine has to stay in memory as long as the inspector is in use.
     explicit FileInspector(const RuleEngine& rules);
 
-    // Forgets the last file. `size` is how large the new one was when ICE opened it.
-    void start(std::uint64_t size, std::string extension);
+    // Forgets the last file. `size` is how large the new one was when ICE opened it. With
+    // `look_inside`, the report also says what is inside a Windows program.
+    void start(std::uint64_t size, std::string extension, bool look_inside);
 
     // Reads the next part of the file. Gives true at its end. `on_block` gets a call after
     // every block. Throws WindowsError if Windows doesn't give it the contents, and
@@ -43,6 +44,7 @@ public:
 
 private:
     void add(std::span<const std::uint8_t> block);
+    void read_program_in(HANDLE file);
 
     std::unique_ptr<RuleScan> rules_;
     std::vector<std::uint8_t> block_; // the part of the file that was just read
@@ -52,6 +54,9 @@ private:
     std::uint64_t bytes_ = 0;
     FileType type_ = FileType::unknown;
     bool rules_left_out_ = false;
+    bool look_inside_ = false;
+    std::optional<ProgramInfo> program_;
+    std::string program_problem_;
     std::optional<Sha256Stream> sha256_; // only from the start of a file to its end
 };
 

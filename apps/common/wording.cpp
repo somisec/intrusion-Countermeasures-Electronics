@@ -23,6 +23,21 @@ std::string count(std::uint64_t number, std::string_view one, std::string_view m
     return std::format("{} {}", with_commas(number), number == 1 ? one : many);
 }
 
+std::string size_text(std::uint64_t bytes)
+{
+    const double number = static_cast<double>(bytes);
+    if (number >= 1e9) {
+        return std::format("{:.1f} GB", number / 1e9);
+    }
+    if (number >= 1e6) {
+        return std::format("{:.1f} MB", number / 1e6);
+    }
+    if (number >= 1e3) {
+        return std::format("{:.1f} KB", number / 1e3);
+    }
+    return count(bytes, "byte", "bytes");
+}
+
 std::string local_time(std::uint64_t windows_time)
 {
     // Steps of 100 nanoseconds since the year 1601.

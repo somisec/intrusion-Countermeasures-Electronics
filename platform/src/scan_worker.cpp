@@ -25,8 +25,9 @@ namespace ice::platform {
 namespace {
 
 // Nobody reads more than this about a single file. If somebody has taken over the worker, it
-// can't fill ICE's memory or the user's screen.
-constexpr std::size_t largest_answer = 1024 * 1024;
+// can't fill ICE's memory or the user's screen. Everything that ProgramLimits allows for the
+// inside of a program fits in here.
+constexpr std::size_t largest_answer = 8 * 1024 * 1024;
 
 // The rules of the user can be larger. ICE has written these messages itself.
 constexpr std::size_t largest_setup = 1024 * 1024 * 1024;
@@ -194,6 +195,7 @@ void WorkerLine::send(const OpenFile& file, ScanOrder order)
     bytes_ = order.is_new ? 0 : bytes_;
     stop_at_ =
         bytes_ + std::min(order.most_bytes, std::numeric_limits<std::uint64_t>::max() - bytes_);
+    looks_inside_ = order.is_new ? order.look_inside : looks_inside_;
     order.file = worker_->give(file);
     try {
         pipe_->send(to_bytes(order));
@@ -220,6 +222,11 @@ WorkerAnswer WorkerLine::next_answer()
         WorkerAnswer answer = read_worker_answer(pipe_->receive());
         if (const auto* const progress = std::get_if<ReadSoFar>(&answer)) {
             check(*progress);
+        }
+        const auto* const report = std::get_if<FileReport>(&answer);
+        if (report != nullptr && !looks_inside_ &&
+            (report->program || !report->program_problem.empty())) {
+            throw DamagedData("it says something that nobody has asked for");
         }
         return answer;
     } catch (const std::exception& error) {

@@ -14,6 +14,9 @@
 // "1 file" or "2 files"
 [[nodiscard]] std::string count(std::uint64_t number, std::string_view one, std::string_view many);
 
+// For example "1.5 MB"
+[[nodiscard]] std::string size_text(std::uint64_t bytes);
+
 // A time in Windows' own unit, for example as 2026-12-24 15:05
 [[nodiscard]] std::string local_time(std::uint64_t windows_time);
 

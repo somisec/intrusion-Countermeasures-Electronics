@@ -2,8 +2,10 @@
 #pragma once
 
 #include "ice/checked_files.h"
+#include "ice/file_type.h"
 #include "ice/knowledge.h"
 #include "ice/platform/scan_worker.h"
+#include "ice/program_info.h"
 #include "ice/scan_messages.h"
 #include "ice/verdict.h"
 
@@ -12,6 +14,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <string>
 
 namespace ice::platform {
 
@@ -23,6 +26,15 @@ class WindowsError;
 //
 // The result has no hash, so nobody can move this file to quarantine or trust it.
 [[nodiscard]] ScanResult result_without_contents(const WindowsError& error);
+
+// Everything that ICE can find out about a file.
+struct FileDetails {
+    ScanResult result; // the same as from a scan
+    std::uint64_t size = 0;
+    FileType type = FileType::unknown;
+    std::optional<ProgramInfo> program; // only for a Windows program
+    std::string program_problem;        // why there is nothing about the program
+};
 
 // Scans one file after another. Every thread needs its own.
 //
@@ -53,6 +65,10 @@ public:
     scan(const std::filesystem::path& path,
          std::uint64_t largest_size = std::numeric_limits<std::uint64_t>::max());
 
+    // Does the same for a file that somebody asks about, and also says what is inside. If the
+    // result is an error, there is nothing else.
+    [[nodiscard]] FileDetails inspect(const std::filesystem::path& path);
+
     // Scans a large file in small steps, so there is time for other work in between. The
     // file is closed then, so other programs hardly ever have to wait for ICE. Call start()
     // once, and then go_on() until it gives the result.
@@ -67,8 +83,10 @@ private:
 
     [[nodiscard]] WorkerLine& shared_line();
     [[nodiscard]] const CheckedFiles::File* find_unchanged(const std::filesystem::path& path) const;
+    [[nodiscard]] ScanResult read_and_decide(const std::filesystem::path& path,
+                                             std::uint64_t largest_size, FileDetails* details);
     [[nodiscard]] ScanResult scan_with(WorkerLine& line, const std::filesystem::path& path,
-                                       std::uint64_t largest_size);
+                                       std::uint64_t largest_size, FileDetails* details);
     [[nodiscard]] ScanResult decide(const std::filesystem::path& path,
                                     const FileReport& report) const;
     [[nodiscard]] ScanResult result_if_it_breaks_the_worker(const std::filesystem::path& path,

@@ -65,7 +65,17 @@ These are scans on GitHub's Windows machine with 2 logical processors, 26 Decemb
 | 20 files of 62 to 500 MB (3.1 GB) | 16 s | 16 s |
 | Memory for those, with 16 threads | 190 MB | 200 MB in both programs together |
 
-Every file costs about 0.08 milliseconds more, because the two programs have to talk to each other. With half a million files and 16 logical processors, that should add up to about 3 seconds, and the first scan of such a PC takes 12 minutes. To start the worker, ICE needs 0.03 seconds.
+Every file costs about 0.08 milliseconds more, because the two programs have to talk to each other. To start the worker, ICE needs 0.03 seconds.
+
+A Windows 11 PC with 16 logical processors shows what that means for a whole disk. Defender was running as well:
+
+| First scan of drive C: | Before, 26 December 2026 | With the sandbox, 27 December 2026 |
+| --- | --- | --- |
+| Files | 581,445 (244.5 GB) | 577,005 (242.9 GB) |
+| Time | 721 s | 734 s |
+| Speed | 339 MB per second | 331 MB per second |
+
+So the sandbox costs about 2%. The next scan read the 916 files that were new or had changed, and took 29 seconds.
 
 While nothing happens in the background, ICE needs less memory than before: 17 MB instead of 21, with a list of a million hashes. `ice-watch.exe` doesn't have any rules in it anymore.
 
