@@ -58,13 +58,15 @@ if(WIN32)
         signature_test.cpp
         small_program.h
         temp_folder.h
+        test_program.h
         text_test.cpp
         trusted_files_test.cpp
         unchanged_files_test.cpp
+        windows_loader_test.cpp
         worker_settings.h
     )
     target_link_libraries(platform_tests PRIVATE
-        ice_platform ice_flags GTest::gtest_main userenv ws2_32)
+        ice_parsers ice_platform ice_flags GTest::gtest_main userenv ws2_32)
     target_compile_definitions(platform_tests PRIVATE
         ICE_WORKER=L"$<TARGET_FILE:ice-worker>" ICE_TEST_WORKER=L"$<TARGET_FILE:test_worker>")
     add_dependencies(platform_tests ice-worker test_worker)
@@ -73,6 +75,7 @@ if(WIN32)
     add_executable(app_tests
         finding_filter_test.cpp
         options_test.cpp
+        program_text_test.cpp
         temp_folder.h
     )
     target_link_libraries(app_tests PRIVATE ice_app ice_flags GTest::gtest_main)
@@ -143,6 +146,24 @@ if(WIN32)
     add_test(NAME ice.scan_warns_without_the_sandbox COMMAND ice scan "${data}" --no-sandbox)
     set_tests_properties(ice.scan_warns_without_the_sandbox PROPERTIES PASS_REGULAR_EXPRESSION
         "Careful: without the sandbox, a file that attacks ICE can do everything .+Checked")
+
+    set(inspect ice inspect --no-builtin-rules)
+    if(ICE_TESTS_WITHOUT_SANDBOX)
+        list(APPEND inspect --no-sandbox)
+    endif()
+    add_test(NAME ice.inspect_shows_what_is_in_a_program COMMAND ${inspect} "$<TARGET_FILE:ice>")
+    set_tests_properties(ice.inspect_shows_what_is_in_a_program PROPERTIES PASS_REGULAR_EXPRESSION
+        "clean: .+type: Windows program.+program for the terminal.+\\.text .+read, run.+KERNEL32")
+
+    add_test(NAME ice.inspect_shows_the_names_of_functions
+        COMMAND ${inspect} "$<TARGET_FILE:ice>" --functions)
+    set_tests_properties(ice.inspect_shows_the_names_of_functions PROPERTIES
+        PASS_REGULAR_EXPRESSION "KERNEL32.+ CreateFileW")
+
+    add_test(NAME ice.inspect_explains_that_a_text_is_no_program
+        COMMAND ${inspect} "${data}/abc.txt")
+    set_tests_properties(ice.inspect_explains_that_a_text_is_no_program PROPERTIES
+        PASS_REGULAR_EXPRESSION "type: unknown.+only look inside Windows programs")
 
     # This one stops before it changes the list of trusted files on this PC.
     add_test(NAME ice.trust_refuses_a_folder COMMAND ice trust "${data}")

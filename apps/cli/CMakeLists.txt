@@ -1,5 +1,7 @@
 add_executable(ice
     cli.h
+    inspect_command.cpp
+    inspect_command.h
     main.cpp
     quarantine_command.cpp
     quarantine_command.h

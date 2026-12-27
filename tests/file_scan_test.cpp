@@ -8,6 +8,7 @@
 
 #include "small_program.h"
 #include "temp_folder.h"
+#include "test_program.h"
 #include "worker_settings.h"
 
 #include <gtest/gtest.h>
@@ -348,6 +349,60 @@ TEST_F(ScanFile, ReportsAFileThatIsMadeToTakeForever)
     ASSERT_EQ(result.reasons().size(), 1U);
     EXPECT_NE(result.reasons()[0].detail.find("the rules didn't get through"), std::string::npos);
     EXPECT_TRUE(result.sha256().has_value()); // so the user can trust the file
+}
+
+TEST_F(ScanFile, SaysWhatIsInsideAProgram)
+{
+    TestProgram program;
+    program.imports = {{"KERNEL32.dll", {"ReadFile", "#17"}}};
+    program.overlay = std::string(3 * 1024 * 1024, 'x'); // the worker reads this in blocks
+    const std::string contents = program.build();
+    const std::filesystem::path path = write(L"program.exe", contents);
+
+    const ice::platform::FileDetails details = FileScanner(knowledge_, *workers_).inspect(path);
+    EXPECT_EQ(details.result.verdict(), Verdict::clean);
+    EXPECT_EQ(details.result.sha256(), ice::platform::hash_file(path));
+    EXPECT_EQ(details.type, ice::FileType::windows_program);
+    EXPECT_EQ(details.size, contents.size());
+    EXPECT_EQ(details.program_problem, "");
+    ASSERT_TRUE(details.program.has_value());
+    ASSERT_EQ(details.program->imports.size(), 1U);
+    EXPECT_EQ(details.program->imports[0].functions.size(), 2U);
+    EXPECT_EQ(details.program->overlay.size, 3U * 1024 * 1024);
+}
+
+TEST_F(ScanFile, SaysWhyItCannotLookInside)
+{
+    const auto inspect = [this](const std::filesystem::path& path) {
+        return FileScanner(knowledge_, *workers_).inspect(path);
+    };
+    const ice::platform::FileDetails damaged = inspect(write(L"a.exe", small_program()));
+    EXPECT_EQ(damaged.type, ice::FileType::windows_program);
+    EXPECT_FALSE(damaged.program.has_value());
+    EXPECT_NE(damaged.program_problem, "");
+
+    const ice::platform::FileDetails malware = inspect(write(L"b.exe", "abc"));
+    EXPECT_EQ(malware.result.verdict(), Verdict::malicious);
+    EXPECT_FALSE(malware.program.has_value());
+    EXPECT_EQ(malware.program_problem, "") << "it isn't a program";
+
+    const ice::platform::FileDetails missing = inspect(in_folder(L"missing.exe"));
+    EXPECT_EQ(missing.result.verdict(), Verdict::error);
+    EXPECT_FALSE(missing.program.has_value());
+}
+
+// The worker keeps what it knows about a file until the next one.
+TEST_F(ScanFile, DoesNotMixUpTwoPrograms)
+{
+    FileScanner scanner(knowledge_, *workers_);
+    TestProgram program;
+    program.exports = {{"one", ""}};
+    const std::filesystem::path first = write(L"first.exe", program.build());
+    const std::filesystem::path second = write(L"second.txt", "no program");
+    EXPECT_TRUE(scanner.inspect(first).program.has_value());
+    EXPECT_FALSE(scanner.inspect(second).program.has_value());
+    EXPECT_EQ(scanner.scan(first).verdict(), Verdict::clean);
+    EXPECT_EQ(scanner.inspect(first).program->exports.size(), 1U);
 }
 
 TEST_F(ScanFile, StartsAgainForEveryFile)

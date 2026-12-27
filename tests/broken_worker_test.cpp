@@ -64,8 +64,9 @@ protected:
 TEST_F(BrokenWorker, IsAReasonToReportTheFile)
 {
     settings_.longest_silence = 1s; // nobody wants to wait for minutes until it hangs
-    std::vector<std::string> files{"crash now",         "abort",       "leave", "hang", "garbage",
-                                   "lie: not done yet", "lie: stopped"};
+    std::vector<std::string> files{"crash now",    "abort",       "leave",
+                                   "hang",         "garbage",     "lie: not done yet",
+                                   "lie: stopped", "lie: details"};
     if (!on_wine()) {
         files.emplace_back("much memory"); // Wine has no limit for that
     }

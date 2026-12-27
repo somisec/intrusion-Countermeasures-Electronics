@@ -244,9 +244,9 @@ void send_to_ice(std::span<const std::uint8_t> data)
 }
 
 // This looks like a real message, but it isn't true.
-void send_lie(const ice::ReadSoFar& lie)
+void send_lie(const ice::WorkerAnswer& lie)
 {
-    const std::vector<std::uint8_t> message = to_bytes(ice::WorkerAnswer(lie));
+    const std::vector<std::uint8_t> message = to_bytes(lie);
     ice::ByteWriter writer;
     writer.number32(static_cast<std::uint32_t>(message.size()));
     writer.bytes(message);
@@ -293,10 +293,15 @@ public:
             send_to_ice(std::vector<std::uint8_t>(100, 1));
         }
         if (is("lie: not done yet")) {
-            send_lie({ice::ReadSoFar::State::still_reading, 0});
+            send_lie(ice::ReadSoFar{ice::ReadSoFar::State::still_reading, 0});
         }
         if (is("lie: stopped")) {
-            send_lie({ice::ReadSoFar::State::stopped, 0});
+            send_lie(ice::ReadSoFar{ice::ReadSoFar::State::stopped, 0});
+        }
+        if (is("lie: details")) {
+            ice::FileReport report;
+            report.program.emplace();
+            send_lie(report);
         }
         if (is("too slow")) {
             throw ice::RulesTooSlow("the rules didn't get through");

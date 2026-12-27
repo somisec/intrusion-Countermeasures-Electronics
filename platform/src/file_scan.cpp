@@ -264,8 +264,9 @@ ScanResult FileScanner::result_if_it_breaks_the_worker(const std::filesystem::pa
     return decide(path, report);
 }
 
+// If the caller wants to know more than the result, the rest goes to `details`.
 ScanResult FileScanner::scan_with(WorkerLine& line, const std::filesystem::path& path,
-                                  std::uint64_t largest_size)
+                                  std::uint64_t largest_size, FileDetails* details)
 {
     std::optional<OpenFile> file = open_for_reading(path);
     const std::optional<FileMark> mark = checked_ != nullptr ? mark_of(*file) : std::nullopt;
@@ -281,9 +282,13 @@ ScanResult FileScanner::scan_with(WorkerLine& line, const std::filesystem::path&
     line.send(*file, {.most_bytes = most_bytes,
                       .is_new = true,
                       .size = file->size(),
-                      .extension = extension_of(path)});
+                      .extension = extension_of(path),
+                      .look_inside = details != nullptr});
+    if (details != nullptr) {
+        details->size = file->size();
+    }
     std::uint64_t bytes = 0;
-    const std::optional<FileReport> report = wait_for_report(line, path, bytes, on_end_of_file);
+    std::optional<FileReport> report = wait_for_report(line, path, bytes, on_end_of_file);
     if (!report) {
         throw std::runtime_error(std::format("{} is too large", to_display(path)));
     }
@@ -294,7 +299,32 @@ ScanResult FileScanner::scan_with(WorkerLine& line, const std::filesystem::path&
     } else if (remember) {
         checked_->add({*mark, start_of(*result.sha256()), report->type, result.rules_left_out()});
     }
+    if (details != nullptr) {
+        details->type = report->type;
+        details->program = std::move(report->program);
+        details->program_problem = std::move(report->program_problem);
+    }
     return result;
+}
+
+ScanResult FileScanner::read_and_decide(const std::filesystem::path& path,
+                                        std::uint64_t largest_size, FileDetails* details)
+{
+    try {
+        return scan_with(shared_line(), path, largest_size, details);
+    } catch (const WorkerLost&) {
+        // It could also be the fault of a file from another thread. So this one gets a second
+        // chance, with a worker that looks at nothing else.
+        line_.reset();
+    }
+    try {
+        const std::unique_lock turn = workers_.wait_for_turn();
+        WorkerLine line(workers_.one_more());
+        return scan_with(line, path, largest_size, details);
+    } catch (const WorkerLost& error) {
+        workers_.make_sure_that_they_work();
+        return result_if_it_breaks_the_worker(path, error);
+    }
 }
 
 ScanResult FileScanner::scan(const std::filesystem::path& path, std::uint64_t largest_size)
@@ -308,23 +338,16 @@ ScanResult FileScanner::scan(const std::filesystem::path& path, std::uint64_t la
             }
             return result;
         }
-
-        try {
-            return scan_with(shared_line(), path, largest_size);
-        } catch (const WorkerLost&) {
-            // It could also be the fault of a file from another thread. So this one gets a
-            // second chance, with a worker that looks at nothing else.
-            line_.reset();
-        }
-        try {
-            const std::unique_lock turn = workers_.wait_for_turn();
-            WorkerLine line(workers_.one_more());
-            return scan_with(line, path, largest_size);
-        } catch (const WorkerLost& error) {
-            workers_.make_sure_that_they_work();
-            return result_if_it_breaks_the_worker(path, error);
-        }
+        return read_and_decide(path, largest_size, nullptr);
     });
+}
+
+FileDetails FileScanner::inspect(const std::filesystem::path& path)
+{
+    FileDetails details;
+    details.result = result_of(
+        [&] { return read_and_decide(path, std::numeric_limits<std::uint64_t>::max(), &details); });
+    return details;
 }
 
 void FileScanner::start(const std::filesystem::path& path)

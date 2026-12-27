@@ -160,6 +160,7 @@ private:
     std::unique_ptr<Pipe> pipe_;
     std::uint64_t bytes_ = 0;   // how far the worker has come with the file
     std::uint64_t stop_at_ = 0; // where it should stop
+    bool looks_inside_ = false; // whether it should say what is inside a program
 };
 
 } // namespace ice::platform
