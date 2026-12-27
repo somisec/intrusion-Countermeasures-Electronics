@@ -76,7 +76,9 @@ def libraries(entries, delayed):
 
 
 def ask_pefile(path):
-    program = pefile.PE(path, fast_load=True, max_symbol_exports=65536)
+    # pefile also gives up if many functions have the same address. In MFC, that's normal.
+    program = pefile.PE(path, fast_load=True, max_symbol_exports=65536,
+                        max_repeated_symbol=65536)
     program.parse_data_directories(
         [pefile.DIRECTORY_ENTRY[f"IMAGE_DIRECTORY_ENTRY_{name}"] for name in DIRECTORIES])
 
@@ -139,8 +141,11 @@ def describe(first, second):
 
 
 def compare(line):
+    """Gives the path, what is different, and which problems ICE has found."""
     ice = json.loads(line)
     path = ice.pop("file")
+    if not os.path.exists(path):
+        return path, None, []
     try:
         other = ask_pefile(path)
     except pefile.PEFormatError as error:
@@ -172,15 +177,25 @@ def main():
         sys.exit(f"program_dump only gave {len(lines)} answers")
 
     different = 0
+    gone = 0
+    kinds = collections.Counter()
     all_problems = collections.Counter()
     with multiprocessing.Pool() as pool:
         for path, differences, problems in pool.imap(compare, lines, chunksize=8):
             all_problems.update(problems)
-            if differences:
+            if differences is None:
+                gone += 1  # Windows is running, so it can delete a file at any time
+            elif differences:
                 different += 1
+                kinds.update(one.split(":")[0] for one in differences)
                 if different <= options.show:
                     print(path, *differences, sep="\n    ")
-    print(f"{len(programs) - different:,} programs are the same, and {different:,} are different.")
+    same = len(programs) - different - gone
+    print(f"{same:,} programs are the same, and {different:,} are different.")
+    if gone:
+        print(f"{gone:,} programs are gone in the meantime.")
+    for kind, count in kinds.most_common():
+        print(f"Different in {count:,} programs: {kind}.")
     for problem, count in all_problems.most_common():
         print(f"ICE says {count:,} times: {problem}.")
     sys.exit(1 if different else 0)
