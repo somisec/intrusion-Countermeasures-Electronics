@@ -20,6 +20,10 @@
 // A time in Windows' own unit, for example as 2026-12-24 15:05
 [[nodiscard]] std::string local_time(std::uint64_t windows_time);
 
+// One reason for a verdict, with all of its lines. They are indented, because this belongs under
+// the name of a file.
+[[nodiscard]] std::string describe_reason(const ice::Reason& reason);
+
 // What ICE found in a file and why, in a few lines without a line break at the end.
 [[nodiscard]] std::string describe(const std::filesystem::path& path,
                                    const ice::ScanResult& result);

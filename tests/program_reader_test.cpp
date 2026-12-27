@@ -5,6 +5,7 @@
 #include "ice/contents.h"
 #include "ice/program_info.h"
 #include "ice/scan_messages.h"
+#include "ice/signs.h"
 #include "test_program.h"
 
 #include <gtest/gtest.h>
@@ -855,6 +856,35 @@ TEST(ReadProgram, TakesPiecesFromAllOverALargeSection)
     EXPECT_LT(contents.bytes_read, 3 * 1024 * 1024);
 }
 
+// A scan leaves out a part of the work, but it has to come to the same result.
+TEST(ReadProgram, MeasuresLessForAScan)
+{
+    std::string random(30'000, '\0');
+    for (std::size_t i = 0; i < random.size(); ++i) {
+        random[i] = static_cast<char>(i * 2'654'435'761U >> 13);
+    }
+    TestProgram program;
+    program.sections = {{".text", random, TestProgram::can_run},
+                        {".small", std::string(5120, 'x')},
+                        {".rsrc", random + random}};
+    program.overlay = random;
+    const std::string bytes = program.build();
+
+    const ice::ProgramInfo everything_in_it = read(bytes);
+    const ice::ProgramInfo for_a_scan = read(bytes, {.measure_everything = false});
+    EXPECT_GT(everything_in_it.sections[0].entropy, 7.9);
+    EXPECT_EQ(everything_in_it.sections[1].entropy, 0.0);
+    EXPECT_GT(everything_in_it.overlay_entropy, 7.9);
+    EXPECT_EQ(for_a_scan.sections[0].entropy, everything_in_it.sections[0].entropy);
+    EXPECT_EQ(for_a_scan.sections[1].entropy, std::nullopt);
+    EXPECT_EQ(for_a_scan.sections[2].entropy, everything_in_it.sections[2].entropy);
+    EXPECT_EQ(for_a_scan.overlay_entropy, std::nullopt);
+    EXPECT_EQ(for_a_scan.overlay.size, everything_in_it.overlay.size);
+
+    EXPECT_EQ(find_signs(for_a_scan), find_signs(everything_in_it));
+    EXPECT_FALSE(find_signs(for_a_scan).empty());
+}
+
 // The rest are attacks without a plan. Nothing here may crash, take forever or give an answer
 // that ICE wouldn't accept from the worker.
 
@@ -866,6 +896,7 @@ void attack_with(const std::string& bytes)
     ice::FileReport report;
     try {
         report.program = read_program(contents);
+        report.signs = find_signs(*report.program);
     } catch (const ice::DamagedData& error) {
         report.program_problem = error.what();
     }
@@ -873,6 +904,7 @@ void attack_with(const std::string& bytes)
     const std::vector<std::uint8_t> message = to_bytes(ice::WorkerAnswer(report));
     const ice::WorkerAnswer answer = ice::read_worker_answer(message);
     ASSERT_EQ(std::get<ice::FileReport>(answer).program, report.program);
+    ASSERT_EQ(std::get<ice::FileReport>(answer).signs, report.signs);
 }
 
 } // namespace

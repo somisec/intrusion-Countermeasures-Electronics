@@ -44,8 +44,25 @@ TEST(DescribeProgram, SaysTheMostImportantThingsFirst)
                                  "(64-bit).\n"));
     expect_text(text, "It says that it's from 2023-11-14.");
     expect_text(text, "It starts at address 0x1234, in .text.");
-    EXPECT_EQ(text.find("signature"), std::string::npos);
     EXPECT_EQ(text.find("wrong"), std::string::npos);
+}
+
+TEST(DescribeSignature, SaysWhatItIsWorth)
+{
+    using State = ice::SignatureInfo::State;
+    EXPECT_TRUE(describe_signature({}).starts_with("none. "));
+    EXPECT_EQ(describe_signature({State::genuine, "Mozilla Corporation", false}),
+              "genuine. It's signed by Mozilla Corporation, and nobody has changed it since");
+    EXPECT_EQ(describe_signature({State::genuine, "Microsoft Windows", true}),
+              "genuine. It's signed by Microsoft Windows as a part of Windows, and nobody has "
+              "changed it since");
+    EXPECT_TRUE(
+        describe_signature({State::changed, "Mozilla Corporation", false})
+            .starts_with("wrong. Somebody has changed the file since Mozilla Corporation "));
+    EXPECT_TRUE(describe_signature({State::not_trusted, "Microsoft Windows", false})
+                    .starts_with("doubtful. It says that it's from Microsoft Windows, but "));
+    EXPECT_NE(describe_signature({State::not_trusted, "", false}).find("somebody without a name"),
+              std::string::npos);
 }
 
 TEST(DescribeProgram, HasATableOfTheSections)
@@ -89,7 +106,6 @@ TEST(DescribeProgram, SaysWhatIsUnusual)
     program.entry_point = 0x9000'0000;
     program.imports.clear();
     program.sections.clear();
-    program.signature = {5000, 9000};
     program.overlay = {3000, 2'000'000};
     program.overlay_entropy = 7.99;
     program.problems = {ice::ProgramProblem::file_ends_early};
@@ -97,7 +113,6 @@ TEST(DescribeProgram, SaysWhatIsUnusual)
     expect_text(text, "It starts at address 0x90000000, outside of every section.");
     expect_text(text, "It has no sections.");
     expect_text(text, "It doesn't say which functions of Windows it uses.");
-    expect_text(text, "It has a digital signature (9.0 KB), but ICE doesn't check here");
     expect_text(text, "there are 2.0 MB more, with an entropy of 7.99.");
     expect_text(text, "Something is wrong with this program:\n    The file ends too early");
 }

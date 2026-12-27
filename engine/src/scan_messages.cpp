@@ -46,6 +46,11 @@ void write(ByteWriter& writer, const FileReport& report)
         write_enum(writer, rule.verdict);
     }
     write_text(writer, report.problem);
+    writer.number16(static_cast<std::uint16_t>(report.signs.size()));
+    for (const FoundSign& found : report.signs) {
+        write_enum(writer, found.sign);
+        write_text(writer, found.detail);
+    }
     writer.number16(report.program ? 1 : 0);
     if (report.program) {
         write_program(writer, *report.program);
@@ -80,6 +85,16 @@ FileReport read_report(ByteReader& reader)
         report.matches.push_back(std::move(rule));
     }
     report.problem = read_text_for_user(reader, Lines::one);
+    for (std::uint16_t left = reader.number16(); left > 0; --left) {
+        FoundSign found;
+        found.sign = read_enum(reader, last_sign);
+        found.detail = read_text_for_user(reader, Lines::one);
+        // Every sign only counts once.
+        if (!report.signs.empty() && report.signs.back().sign >= found.sign) {
+            throw DamagedData("the signs in a message aren't in the right order");
+        }
+        report.signs.push_back(std::move(found));
+    }
     if (read_bool(reader)) {
         report.program = read_program_info(reader);
     }

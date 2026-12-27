@@ -27,7 +27,8 @@ public:
     explicit FileInspector(const RuleEngine& rules);
 
     // Forgets the last file. `size` is how large the new one was when ICE opened it. With
-    // `look_inside`, the report also says what is inside a Windows program.
+    // `look_inside`, the report has everything that is inside a Windows program. Without it,
+    // there are only the suspicious signs.
     void start(std::uint64_t size, std::string extension, bool look_inside);
 
     // Reads the next part of the file. Gives true at its end. `on_block` gets a call after
@@ -55,6 +56,7 @@ private:
     FileType type_ = FileType::unknown;
     bool rules_left_out_ = false;
     bool look_inside_ = false;
+    std::vector<FoundSign> signs_;
     std::optional<ProgramInfo> program_;
     std::string program_problem_;
     std::optional<Sha256Stream> sha256_; // only from the start of a file to its end

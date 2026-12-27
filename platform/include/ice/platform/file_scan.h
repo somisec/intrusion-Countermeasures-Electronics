@@ -7,6 +7,8 @@
 #include "ice/platform/scan_worker.h"
 #include "ice/program_info.h"
 #include "ice/scan_messages.h"
+#include "ice/score.h"
+#include "ice/signature_info.h"
 #include "ice/verdict.h"
 
 #include <cstdint>
@@ -32,7 +34,9 @@ struct FileDetails {
     ScanResult result; // the same as from a scan
     std::uint64_t size = 0;
     FileType type = FileType::unknown;
-    std::optional<ProgramInfo> program; // only for a Windows program
+    SignatureInfo signature;
+    Score score;                        // it's only more than 0 for a Windows program
+    std::optional<ProgramInfo> program; // the same
     std::string program_problem;        // why there is nothing about the program
 };
 
@@ -87,8 +91,8 @@ private:
                                              std::uint64_t largest_size, FileDetails* details);
     [[nodiscard]] ScanResult scan_with(WorkerLine& line, const std::filesystem::path& path,
                                        std::uint64_t largest_size, FileDetails* details);
-    [[nodiscard]] ScanResult decide(const std::filesystem::path& path,
-                                    const FileReport& report) const;
+    [[nodiscard]] ScanResult decide(const std::filesystem::path& path, const FileReport& report,
+                                    FileDetails* details = nullptr) const;
     [[nodiscard]] ScanResult result_if_it_breaks_the_worker(const std::filesystem::path& path,
                                                             const WorkerLost& error) const;
 

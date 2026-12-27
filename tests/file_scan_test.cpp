@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +21,7 @@
 #include <fstream>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -28,6 +30,31 @@ namespace {
 
 using ice::Verdict;
 using ice::platform::FileScanner;
+
+// It has code that looks random, and only asks for one function. So it seems to be packed.
+std::string packed_program()
+{
+    TestProgram program;
+    std::string& code = program.sections[0].data;
+    code.resize(30'000);
+    std::mt19937 random(1);
+    std::ranges::generate(code, [&random] { return static_cast<char>(random()); });
+    program.imports = {{"KERNEL32.dll", {"ReadFile"}}};
+    return program.build();
+}
+
+// The same, but the list of functions is in a place where Windows doesn't look for it.
+std::string misleading_program()
+{
+    std::string bytes = packed_program();
+    const std::size_t directory = TestProgram().directory(1);
+    const std::size_t section = TestProgram().section(1);
+    const std::size_t list = number_at(bytes, directory) - number_at(bytes, section + 12) +
+                             number_at(bytes, section + 20);
+    bytes.replace(0x300, 40, bytes.substr(list, 40));
+    put(bytes, directory, 0x300, 4);
+    return bytes;
+}
 
 class ScanFile : public TempFolder {
 protected:
@@ -289,6 +316,13 @@ TEST_F(ScanInSteps, SaysTheSameAsAnyOtherScan)
     }
 }
 
+TEST_F(ScanInSteps, LooksIntoProgramsToo)
+{
+    const std::filesystem::path path =
+        write(L"large.exe", misleading_program() + std::string(20 * 1024 * 1024, '.'));
+    EXPECT_EQ(scan_in_steps(path, [] {}).verdict(), Verdict::suspicious);
+}
+
 TEST_F(ScanInSteps, NoticesAnotherFileInTheSamePlace)
 {
     const std::filesystem::path path = write(L"file.bin", std::string(20 * 1024 * 1024, '.'));
@@ -369,6 +403,40 @@ TEST_F(ScanFile, SaysWhatIsInsideAProgram)
     ASSERT_EQ(details.program->imports.size(), 1U);
     EXPECT_EQ(details.program->imports[0].functions.size(), 2U);
     EXPECT_EQ(details.program->overlay.size, 3U * 1024 * 1024);
+}
+
+TEST_F(ScanFile, OnlyWarnsIfThereIsMoreThanOneKindOfSign)
+{
+    const std::filesystem::path packed = write(L"packed.exe", packed_program());
+    EXPECT_EQ(scan(packed).verdict(), Verdict::clean);
+
+    const std::filesystem::path misleading = write(L"misleading.exe", misleading_program());
+    const ice::ScanResult result = scan(misleading);
+    EXPECT_EQ(result.verdict(), Verdict::suspicious);
+    ASSERT_EQ(result.reasons().size(), 1U);
+    EXPECT_EQ(result.reasons()[0].source, "score");
+    EXPECT_FALSE(result.reasons()[0].more.empty());
+
+    knowledge_.trusted =
+        ice::HashList("trusted", {ice::start_of(ice::platform::hash_file(misleading))});
+    EXPECT_EQ(scan(misleading).dismissed_because(), "you trust this file");
+}
+
+TEST_F(ScanFile, ShowsTheScoreOfEveryProgram)
+{
+    FileScanner scanner(knowledge_, *workers_);
+    EXPECT_EQ(scanner.inspect(write(L"a.exe", TestProgram().build())).score.points, 0);
+
+    const ice::Score score = scanner.inspect(write(L"b.exe", packed_program())).score;
+    EXPECT_GT(score.points, 0);
+    EXPECT_LT(score.points, ice::warning_from);
+
+    // Something else can be wrong with the file as well.
+    knowledge_.malware.emplace_back(
+        "another list", std::vector{ice::start_of(ice::platform::hash_file(in_folder(L"b.exe")))});
+    const ice::platform::FileDetails both = scanner.inspect(in_folder(L"b.exe"));
+    EXPECT_EQ(both.result.verdict(), Verdict::malicious);
+    EXPECT_EQ(both.score.points, score.points);
 }
 
 TEST_F(ScanFile, SaysWhyItCannotLookInside)

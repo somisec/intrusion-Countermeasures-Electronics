@@ -3,6 +3,7 @@
 
 #include "ice/byte_io.h"
 #include "ice/entropy.h"
+#include "ice/signs.h"
 
 #include <algorithm>
 #include <array>
@@ -834,8 +835,11 @@ ProgramInfo read_program(Contents& contents, const ProgramLimits& limits)
                 [&] { read_exports(image, headers, for_exports, info); });
 
     Meter meter(contents, limits);
+    const std::uint64_t size = size_of_sections(info);
     for (ProgramSection& section : info.sections) {
-        section.entropy = meter.measure({section.in_file});
+        if (limits.measure_everything || needs_entropy(section, size)) {
+            section.entropy = meter.measure({section.in_file});
+        }
     }
     const std::vector<FilePart> overlay = find_overlay(file, headers, sections, info);
     if (!overlay.empty()) {
@@ -843,7 +847,9 @@ ProgramInfo read_program(Contents& contents, const ProgramLimits& limits)
         for (const FilePart& part : overlay) {
             info.overlay.size += part.size;
         }
-        info.overlay_entropy = meter.measure(overlay);
+        if (limits.measure_everything) {
+            info.overlay_entropy = meter.measure(overlay);
+        }
     }
     return info;
 }

@@ -281,9 +281,4 @@ SignatureInfo signature_of(const std::filesystem::path& path, const Sha256Digest
     }
 }
 
-bool is_part_of_windows(const std::filesystem::path& path, const Sha256Digest& expected) noexcept
-{
-    return signature_of(path, expected).is_windows;
-}
-
 } // namespace ice::platform

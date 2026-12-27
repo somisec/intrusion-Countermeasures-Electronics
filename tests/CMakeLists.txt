@@ -22,7 +22,9 @@ add_executable(engine_tests
     quarantine_record_test.cpp
     rule_test.cpp
     scan_messages_test.cpp
+    score_test.cpp
     sha256_test.cpp
+    signs_test.cpp
     test_program.h
     verdict_test.cpp
 )

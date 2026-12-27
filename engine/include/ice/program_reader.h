@@ -23,8 +23,11 @@ struct ProgramLimits {
 
     // How much it reads for the entropy. If a section is larger than this, it takes pieces
     // from all over it.
-    std::uint64_t measured_per_section = 16 * 1024 * 1024;
+    std::uint64_t measured_per_section = 1024 * 1024;
     std::uint64_t measured = 256 * 1024 * 1024;
+
+    // Measuring takes most of the time. A scan can do without everything that no sign needs.
+    bool measure_everything = true;
 };
 
 // Reads the inside of a Windows program. If a part of it is damaged, the result has everything

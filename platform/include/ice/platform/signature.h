@@ -20,9 +20,4 @@ namespace ice::platform {
 [[nodiscard]] SignatureInfo signature_of(const std::filesystem::path& path,
                                          const Sha256Digest& expected) noexcept;
 
-// Whether a file is a genuine part of Windows: Microsoft signed it as one, and
-// nobody has changed it since. Its name and its place don't matter.
-[[nodiscard]] bool is_part_of_windows(const std::filesystem::path& path,
-                                      const Sha256Digest& expected) noexcept;
-
 } // namespace ice::platform

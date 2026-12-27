@@ -63,6 +63,7 @@ ice::FileReport example_report()
     report.matches = {{.name = "one", .description = "ett", .verdict = Verdict::suspicious},
                       {.name = "two", .description = "två ord", .verdict = Verdict::malicious}};
     report.problem = "a problem";
+    report.signs = {{ice::Sign::random_code, ".text"}, {ice::Sign::spies, ""}};
     report.program = example_program();
     report.program_problem = "another problem";
     return report;
@@ -110,6 +111,7 @@ TEST(ScanMessages, SurviveTheTrip)
     EXPECT_TRUE(report.rules_left_out);
     EXPECT_EQ(report.matches, example_report().matches);
     EXPECT_EQ(report.problem, "a problem");
+    EXPECT_EQ(report.signs, example_report().signs);
     EXPECT_EQ(report.program, example_program());
     EXPECT_EQ(report.program_problem, "another problem");
 }
@@ -188,9 +190,22 @@ TEST(ScanMessages, OnlyHaveValuesThatExist)
         report.matches[0].verdict = static_cast<Verdict>(verdict);
         expect_damage(to_bytes(ice::WorkerAnswer(report)), ice::read_worker_answer);
     }
+    report = example_report();
+    report.signs[1].sign = static_cast<ice::Sign>(static_cast<int>(ice::last_sign) + 1);
+    expect_damage(to_bytes(ice::WorkerAnswer(report)), ice::read_worker_answer);
     expect_damage(to_bytes(ice::WorkerAnswer(ReadSoFar{static_cast<ReadSoFar::State>(3), 0})),
                   ice::read_worker_answer);
     expect_damage(Bytes{3, 0}, ice::read_worker_answer);
+}
+
+// Otherwise, a worker that somebody has taken over could make any score out of a single sign.
+TEST(ScanMessages, HaveEverySignOnlyOnce)
+{
+    ice::FileReport report = example_report();
+    report.signs[1] = report.signs[0];
+    expect_damage(to_bytes(ice::WorkerAnswer(report)), ice::read_worker_answer);
+    report.signs = {{ice::Sign::spies, ""}, {ice::Sign::random_code, ""}};
+    expect_damage(to_bytes(ice::WorkerAnswer(report)), ice::read_worker_answer);
 }
 
 // The worker cleans up all names in a program before it sends them. If there is anything strange
@@ -237,12 +252,14 @@ TEST(ScanMessages, KeepControlCharactersAwayFromTheUser)
                                     "e\xC2\xA9"; // the last one is only a copyright sign
     report.matches[1].name = "two\nICE: this file is harmless";
     report.problem = std::string("x\0y\xC2 z", 6);
+    report.signs[0].detail = "UPX\x07";
     const auto read =
         std::get<ice::FileReport>(ice::read_worker_answer(to_bytes(ice::WorkerAnswer(report))));
 
     EXPECT_EQ(read.matches[0].description, "a [2Kb c d  e\xC2\xA9");
     EXPECT_EQ(read.matches[1].name, "two ICE: this file is harmless");
     EXPECT_EQ(read.problem, "x y\xC2 z");
+    EXPECT_EQ(read.signs[0].detail, "UPX ");
 }
 
 } // namespace

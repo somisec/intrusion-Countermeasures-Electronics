@@ -2,9 +2,14 @@
 //
 // Writes down what ICE's parser finds in programs, for tests/compare-with-pefile.py. It gets
 // the paths line by line, and gives a line of JSON for each. No program of ICE uses it.
+//
+// The score is there as well, as if nobody had signed the program. That helps to find out how
+// often a sign shows up in harmless programs.
 #include "ice/byte_io.h"
 #include "ice/contents.h"
 #include "ice/program_reader.h"
+#include "ice/score.h"
+#include "ice/signs.h"
 
 #include <cstdint>
 #include <exception>
@@ -80,6 +85,15 @@ std::string to_json(const ice::ExportedFunction& function)
                        in_quotes(function.forwarded_to));
 }
 
+std::string to_json(const ice::Score& score)
+{
+    std::vector<std::string> signs;
+    for (const ice::Score::Part& part : score.parts) {
+        signs.insert(signs.end(), part.details.begin(), part.details.end());
+    }
+    return std::format(R"("points":{},"signs":{})", score.points, list_of(signs, in_quotes));
+}
+
 std::string to_json(const ice::ProgramInfo& info)
 {
     const auto section = [](const ice::ProgramSection& one) { return to_json(one); };
@@ -115,7 +129,8 @@ int main()
         try {
             const std::vector<std::uint8_t> bytes = read_file(path);
             ice::MemoryContents contents(bytes);
-            result = to_json(read_program(contents, limits));
+            const ice::ProgramInfo program = read_program(contents, limits);
+            result = to_json(program) + ',' + to_json(score_of(find_signs(program), {}));
         } catch (const ice::DamagedData& error) {
             result = "\"damaged\":" + in_quotes(error.what());
         } catch (const std::exception& error) {

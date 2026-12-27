@@ -24,7 +24,6 @@ namespace {
 
 using ice::SignatureInfo;
 using ice::platform::hash_file;
-using ice::platform::is_part_of_windows;
 using ice::platform::signature_of;
 using State = SignatureInfo::State;
 
@@ -69,28 +68,24 @@ protected:
         }
     }
 
-    static bool check(const std::filesystem::path& path)
-    {
-        return is_part_of_windows(path, hash_file(path));
-    }
-
     static SignatureInfo ask(const std::filesystem::path& path)
     {
         return signature_of(path, hash_file(path));
     }
+    static bool is_windows(const std::filesystem::path& path) { return ask(path).is_windows; }
 };
 
 // The second one was on a real malware list by mistake.
 TEST_F(Signature, RecognisesFilesFromWindowsCatalogs)
 {
-    EXPECT_TRUE(check(windows_folder() / "System32" / "cmd.exe"));
-    EXPECT_TRUE(check(windows_folder() / "System32" / "cryptext.dll"));
+    EXPECT_TRUE(is_windows(windows_folder() / "System32" / "cmd.exe"));
+    EXPECT_TRUE(is_windows(windows_folder() / "System32" / "cryptext.dll"));
 }
 
 TEST_F(Signature, RecognisesFilesWithTheSignatureInside)
 {
-    EXPECT_TRUE(check(windows_folder() / "explorer.exe"));
-    EXPECT_TRUE(check(windows_folder() / "System32" / "ntoskrnl.exe"));
+    EXPECT_TRUE(is_windows(windows_folder() / "explorer.exe"));
+    EXPECT_TRUE(is_windows(windows_folder() / "System32" / "ntoskrnl.exe"));
 }
 
 TEST_F(Signature, SaysWhoHasSignedAFile)
@@ -123,7 +118,7 @@ TEST_F(Signature, DoesNotCareAboutTheNameOrThePlace)
     const std::filesystem::path copy = in_folder(L"holiday.jpg");
     ASSERT_TRUE(CopyFileW((windows_folder() / "System32" / "cmd.exe").c_str(), copy.c_str(), TRUE));
 
-    EXPECT_TRUE(check(copy));
+    EXPECT_TRUE(is_windows(copy));
 }
 
 // --- Attacks ---
@@ -141,7 +136,7 @@ TEST_F(Signature, NoticesAChangedByte)
         ASSERT_TRUE(file.good());
     }
 
-    EXPECT_FALSE(check(copy));
+    EXPECT_FALSE(is_windows(copy));
 }
 
 TEST_F(Signature, NoticesAChangeInASignedProgram)
@@ -207,7 +202,7 @@ TEST_F(Signature, DoesNotBelieveAHomemadeCertificate)
 
 TEST_F(Signature, IsNotImpressedByAName)
 {
-    EXPECT_FALSE(check(write(L"Windows/System32/cmd.exe", "malware")));
+    EXPECT_FALSE(is_windows(write(L"Windows/System32/cmd.exe", "malware")));
 }
 
 // These programs have a valid signature, but they aren't part of Windows. Not
@@ -221,7 +216,7 @@ TEST_F(Signature, DoesNotAcceptOtherSignedPrograms)
         const std::filesystem::path path = (programs / program).make_preferred();
         if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES) {
             ++checked;
-            EXPECT_FALSE(check(path)) << path;
+            EXPECT_FALSE(is_windows(path)) << path;
         }
     }
     if (checked == 0) {
@@ -234,8 +229,6 @@ TEST_F(Signature, ChecksTheContentsFromTheScan)
 {
     const ice::Sha256Digest scanned = hash_file(write(L"malware.exe", "malware"));
 
-    EXPECT_FALSE(is_part_of_windows(windows_folder() / "System32" / "cmd.exe", scanned));
-    EXPECT_FALSE(is_part_of_windows(in_folder(L"missing.exe"), scanned));
     EXPECT_EQ(signature_of(windows_folder() / "System32" / "cmd.exe", scanned), SignatureInfo());
     EXPECT_EQ(signature_of(in_folder(L"missing.exe"), scanned), SignatureInfo());
 }
