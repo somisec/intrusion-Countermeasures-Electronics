@@ -16,6 +16,7 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 | Someone sending a broken file on purpose | Crash the scanner, or take it over through a bug | Checks before every read, and fuzzing. Only `ice-worker.exe` looks into files, in a [sandbox](sandbox.md). If a file breaks it, that file is suspicious |
 | Someone hiding malware on the PC | Use odd names, very long paths or looping links to keep the scanner away | Open every path in its exact form, don't follow links, and show invisible characters in names |
 | | Give a program the name of a document or a picture | Look at the first bytes of every file, and report a program that hides what it is |
+| | Write headers that show the scanner something else than Windows | [Read a program](inside-programs.md) the way Windows does, and let Windows prove it in a test |
 | | Add hundreds of megabytes to a file, so that the scanner gives up on it | No size limit. If the rules need far too long for a file, it's suspicious |
 | | Change a file that was clean, and put back its size and all of its dates | Compare the number that Windows gives to every change on a drive. Only an administrator could fake that one |
 | Someone who shares a file with rules | Crash ICE, fill the memory or read other files with a rule | Limits on everything in a rule file, a time limit for every scanned file, no `include`, and a fuzzer that throws random rules at our own parser |

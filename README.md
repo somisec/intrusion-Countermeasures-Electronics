@@ -117,7 +117,7 @@ A hash only recognises an exact copy of a file. Rules look for patterns inside i
 
 A rule calls a file malicious or suspicious. Suspicious means that ICE isn't sure, and it never moves those files. A write-up about hacking, for example, can contain code from an attack without doing any harm.
 
-Much of today's malware is packed: its real code is squeezed or encrypted, and only comes out when it runs. The rules can't see that code yet. [docs/stage-2.md](docs/stage-2.md) shows how easy that is, and stage 3 works on it.
+Much of today's malware is packed: its real code is squeezed or encrypted, and only comes out when it runs. The rules can't see that code yet. [docs/stage-2.md](docs/stage-2.md) shows how easy that is, and stage 3 works on it. The first step is there: [`ice inspect`](#what-is-inside-a-program) shows how a program is built.
 
 You can add rules of your own:
 
@@ -144,6 +144,16 @@ A scan reports a program as suspicious if its name hides that it is one:
 - `holiday.jpg` is a program and not a picture. A double-click doesn't start it, but other malware can.
 - `invoice.pdf.exe` looks like `invoice.pdf`, because Windows normally doesn't show the last part.
 - An invisible character turns a part of the name around. Then `photo_[...]gpj.exe` looks like `photo_exe.jpg`.
+
+### What is inside a program
+
+```powershell
+.\ice.exe inspect C:\Users\me\Downloads\setup.exe
+```
+
+This shows everything that ICE can find out about a file without starting it. For a program, those are its sections and how random they are, the functions of Windows that it uses, and what somebody has added after its end. Packed programs look different from normal ones there. Add `--functions` to see the names of all functions.
+
+It only shows facts, and doesn't judge them yet. [docs/inside-programs.md](docs/inside-programs.md) explains what to look for.
 
 ### Lists of known malware
 
@@ -242,7 +252,7 @@ If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a
 | `tests` | Automated tests |
 | `fuzz` | Throws random data at the parsers, to find crashes |
 | `third_party` | From other projects: [YARA-X](https://virustotal.github.io/yara-x/), which runs the rules, and the [rules for malware families](third_party/families/README.md) |
-| `docs` | [Stage 1](docs/stage-1.md), [stage 2](docs/stage-2.md), [in the background](docs/background.md), [sandbox](docs/sandbox.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
+| `docs` | [Stage 1](docs/stage-1.md), [stage 2](docs/stage-2.md), [in the background](docs/background.md), [sandbox](docs/sandbox.md), [inside programs](docs/inside-programs.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
 
 GitHub Actions builds and tests every push. Each run keeps the finished programs under **Artifacts**.
 
