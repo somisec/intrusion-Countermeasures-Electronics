@@ -161,6 +161,15 @@ def compare(line):
                   if not are_equal(ice[key], other[key])], problems
 
 
+def ask_ice(program_dump, programs):
+    answer = subprocess.run([program_dump], input="\n".join(programs) + "\n",
+                            stdout=subprocess.PIPE, check=True, encoding="utf-8")
+    lines = answer.stdout.splitlines()
+    if len(lines) != len(programs):
+        sys.exit(f"program_dump only gave {len(lines)} answers")
+    return lines
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("program_dump", help="the program from the build")
@@ -170,32 +179,30 @@ def main():
 
     programs = sorted(set(find_programs(options.places)))
     print(f"Comparing {len(programs):,} programs.", flush=True)
-    answer = subprocess.run([options.program_dump], input="\n".join(programs) + "\n",
-                            stdout=subprocess.PIPE, check=True, encoding="utf-8")
-    lines = answer.stdout.splitlines()
-    if len(lines) != len(programs):
-        sys.exit(f"program_dump only gave {len(lines)} answers")
-
-    different = 0
-    gone = 0
-    kinds = collections.Counter()
-    all_problems = collections.Counter()
+    results = {}
     with multiprocessing.Pool() as pool:
-        for path, differences, problems in pool.imap(compare, lines, chunksize=8):
-            all_problems.update(problems)
-            if differences is None:
-                gone += 1  # Windows is running, so it can delete a file at any time
-            elif differences:
-                different += 1
-                kinds.update(one.split(":")[0] for one in differences)
-                if different <= options.show:
-                    print(path, *differences, sep="\n    ")
-    same = len(programs) - different - gone
-    print(f"{same:,} programs are the same, and {different:,} are different.")
+        answers = ask_ice(options.program_dump, programs)
+        for path, differences, problems in pool.imap(compare, answers, chunksize=8):
+            results[path] = differences, problems
+
+    # Windows is running, so it can update a program after ICE has read it, and before pefile
+    # does. If something is different, both look at it again right away.
+    for path in [path for path, (differences, _) in results.items() if differences]:
+        for answer in ask_ice(options.program_dump, [path]):
+            results[path] = compare(answer)[1:]
+
+    different = {path: found for path, (found, _) in results.items() if found}
+    gone = sum(found is None for found, _ in results.values())
+    for path in list(different)[:options.show]:
+        print(path, *different[path], sep="\n    ")
+    same = len(results) - len(different) - gone
+    print(f"{same:,} programs are the same, and {len(different):,} are different.")
     if gone:
         print(f"{gone:,} programs are gone in the meantime.")
+    kinds = collections.Counter(one.split(":")[0] for found in different.values() for one in found)
     for kind, count in kinds.most_common():
         print(f"Different in {count:,} programs: {kind}.")
+    all_problems = collections.Counter(one for _, problems in results.values() for one in problems)
     for problem, count in all_problems.most_common():
         print(f"ICE says {count:,} times: {problem}.")
     sys.exit(1 if different else 0)
