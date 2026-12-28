@@ -75,6 +75,11 @@ def libraries(entries, delayed):
             for entry in entries]
 
 
+def size_of_directory(program, number):
+    directories = program.OPTIONAL_HEADER.DATA_DIRECTORY
+    return directories[number].Size if len(directories) > number else 0
+
+
 def ask_pefile(path):
     # pefile also gives up if many functions have the same address. In MFC, that's normal.
     program = pefile.PE(path, fast_load=True, max_symbol_exports=65536,
@@ -92,6 +97,8 @@ def ask_pefile(path):
         "is_64_bit": program.PE_TYPE == pefile.OPTIONAL_HEADER_MAGIC_PE_PLUS,
         "is_dotnet": program.OPTIONAL_HEADER.DATA_DIRECTORY[14].VirtualAddress != 0
                      if len(program.OPTIONAL_HEADER.DATA_DIRECTORY) > 14 else False,
+        "has_resources": size_of_directory(program, 2) > 0,
+        "has_debug_info": size_of_directory(program, 6) > 0,
         "date": date if has_date and date else None,
         "entry_point": program.OPTIONAL_HEADER.AddressOfEntryPoint,
         "sections": [[printable(one.Name.rstrip(b"\0")), one.VirtualAddress, one.Misc_VirtualSize,

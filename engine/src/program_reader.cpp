@@ -180,6 +180,7 @@ struct Headers {
     std::array<Directory, 16> directories{};
     [[nodiscard]] const Directory& exports() const { return directories[0]; }
     [[nodiscard]] const Directory& imports() const { return directories[1]; }
+    [[nodiscard]] const Directory& resources() const { return directories[2]; }
     [[nodiscard]] const Directory& signature() const { return directories[4]; }
     [[nodiscard]] const Directory& debug() const { return directories[6]; }
     [[nodiscard]] const Directory& addresses() const { return directories[12]; }
@@ -807,6 +808,8 @@ ProgramInfo read_program(Contents& contents, const ProgramLimits& limits)
     info.processor = to_processor(headers.machine);
     info.kind = to_kind(headers);
     info.is_64_bit = headers.is_64_bit;
+    info.has_resources = headers.resources().size > 0;
+    info.has_debug_info = headers.debug().size > 0;
     info.entry_point = headers.entry_point;
     const std::vector<Section> sections = read_sections(file, headers, info);
     for (const Section& section : sections) {
@@ -847,7 +850,7 @@ ProgramInfo read_program(Contents& contents, const ProgramLimits& limits)
         for (const FilePart& part : overlay) {
             info.overlay.size += part.size;
         }
-        if (limits.measure_everything) {
+        if (limits.measure_everything || needs_entropy_of_overlay(info)) {
             info.overlay_entropy = meter.measure(overlay);
         }
     }

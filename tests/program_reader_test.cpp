@@ -176,6 +176,21 @@ TEST(ReadProgram, FindsTheFunctionsThatItOffers)
     EXPECT_EQ(info.exports, expected);
 }
 
+TEST(ReadProgram, KnowsWhetherThereAreResourcesAndDebugInformation)
+{
+    TestProgram program;
+    std::string bytes = program.build();
+    EXPECT_FALSE(read(bytes).has_resources);
+    EXPECT_FALSE(read(bytes).has_debug_info);
+    put(bytes, program.directory(2) + 4, 1000, 4);
+    EXPECT_TRUE(read(bytes).has_resources);
+    EXPECT_FALSE(read(bytes).has_debug_info);
+    put(bytes, program.directory(2) + 4, 0, 4);
+    put(bytes, program.directory(6) + 4, 28, 4);
+    EXPECT_FALSE(read(bytes).has_resources);
+    EXPECT_TRUE(read(bytes).has_debug_info);
+}
+
 TEST(ReadProgram, FindsWhatComesAfterTheLastSection)
 {
     TestProgram program;
@@ -866,23 +881,26 @@ TEST(ReadProgram, MeasuresLessForAScan)
     TestProgram program;
     program.sections = {{".text", random, TestProgram::can_run},
                         {".small", std::string(5120, 'x')},
-                        {".rsrc", random + random}};
-    program.overlay = random;
-    const std::string bytes = program.build();
+                        {".rsrc", random + random},
+                        {".data", random.substr(0, 25'000), TestProgram::can_write}};
+    for (const bool has_large_overlay : {false, true}) {
+        program.overlay = std::string(has_large_overlay ? 200'000 : 30'000, 'o');
+        const std::string bytes = program.build();
+        const ice::ProgramInfo everything_in_it = read(bytes);
+        const ice::ProgramInfo for_a_scan = read(bytes, {.measure_everything = false});
+        EXPECT_GT(everything_in_it.sections[0].entropy, 7.9);
+        EXPECT_EQ(everything_in_it.sections[1].entropy, 0.0);
+        EXPECT_EQ(everything_in_it.overlay_entropy, 0.0);
+        EXPECT_EQ(for_a_scan.sections[1].entropy, std::nullopt);
+        for (const std::size_t i : {0U, 2U, 3U}) {
+            EXPECT_EQ(for_a_scan.sections[i].entropy, everything_in_it.sections[i].entropy) << i;
+        }
+        EXPECT_EQ(for_a_scan.overlay.size, everything_in_it.overlay.size);
+        EXPECT_EQ(for_a_scan.overlay_entropy.has_value(), has_large_overlay);
 
-    const ice::ProgramInfo everything_in_it = read(bytes);
-    const ice::ProgramInfo for_a_scan = read(bytes, {.measure_everything = false});
-    EXPECT_GT(everything_in_it.sections[0].entropy, 7.9);
-    EXPECT_EQ(everything_in_it.sections[1].entropy, 0.0);
-    EXPECT_GT(everything_in_it.overlay_entropy, 7.9);
-    EXPECT_EQ(for_a_scan.sections[0].entropy, everything_in_it.sections[0].entropy);
-    EXPECT_EQ(for_a_scan.sections[1].entropy, std::nullopt);
-    EXPECT_EQ(for_a_scan.sections[2].entropy, everything_in_it.sections[2].entropy);
-    EXPECT_EQ(for_a_scan.overlay_entropy, std::nullopt);
-    EXPECT_EQ(for_a_scan.overlay.size, everything_in_it.overlay.size);
-
-    EXPECT_EQ(find_signs(for_a_scan), find_signs(everything_in_it));
-    EXPECT_FALSE(find_signs(for_a_scan).empty());
+        EXPECT_EQ(find_signs(for_a_scan), find_signs(everything_in_it));
+        EXPECT_EQ(find_signs(for_a_scan).size(), has_large_overlay ? 5U : 4U);
+    }
 }
 
 // The rest are attacks without a plan. Nothing here may crash, take forever or give an answer

@@ -7,24 +7,24 @@
 
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ice {
 
-// How suspicious a program is. Every sign gives it points, and a genuine signature takes some
-// away. From warning_from on, ICE warns the user about it.
+// How suspicious a program is. Every sign gives it points, and from warning_from on, ICE warns
+// the user about it. One sign is never enough for that, no matter which one it is.
 //
-// Signs of the same kind often come together: a packer leaves several of them at once. So
-// there is a maximum for every kind, and none of them is enough for a warning on its own.
+// The points come from more than three million programs. docs/score.md explains how.
 struct Score {
     struct Part {
         int points = 0; // below 0 if it speaks for the program
-        std::string what;
-        std::vector<std::string> details;
+        std::string text;
     };
 
     int points = 0; // never below 0
     std::vector<Part> parts;
+    std::vector<std::string_view> summary; // what speaks against the program, in a few words
 };
 
 inline constexpr int warning_from = 100;

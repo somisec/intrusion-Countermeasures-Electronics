@@ -138,6 +138,8 @@ void write_program(ByteWriter& writer, const ProgramInfo& program)
     write_enum(writer, program.kind);
     writer.number16(program.is_64_bit ? 1 : 0);
     writer.number16(program.is_dotnet ? 1 : 0);
+    writer.number16(program.has_resources ? 1 : 0);
+    writer.number16(program.has_debug_info ? 1 : 0);
     writer.number16(program.date ? 1 : 0);
     writer.number32(program.date.value_or(0));
     writer.number32(program.entry_point);
@@ -168,6 +170,8 @@ ProgramInfo read_program_info(ByteReader& reader)
     program.kind = read_enum(reader, last_program_kind);
     program.is_64_bit = read_bool(reader);
     program.is_dotnet = read_bool(reader);
+    program.has_resources = read_bool(reader);
+    program.has_debug_info = read_bool(reader);
     const bool has_date = read_bool(reader);
     const std::uint32_t date = reader.number32();
     if (has_date) {

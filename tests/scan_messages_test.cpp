@@ -27,6 +27,7 @@ ice::ProgramInfo example_program()
     program.kind = ice::ProgramKind::library;
     program.is_64_bit = true;
     program.is_dotnet = true;
+    program.has_resources = true;
     program.date = 1'700'000'000;
     program.entry_point = 0x1234;
     program.sections = {{.name = ".text",
@@ -63,7 +64,7 @@ ice::FileReport example_report()
     report.matches = {{.name = "one", .description = "ett", .verdict = Verdict::suspicious},
                       {.name = "two", .description = "två ord", .verdict = Verdict::malicious}};
     report.problem = "a problem";
-    report.signs = {{ice::Sign::random_code, ".text"}, {ice::Sign::spies, ""}};
+    report.signs = {{ice::Sign::random_code, ".text"}, {ice::Sign::no_resources, ""}};
     report.program = example_program();
     report.program_problem = "another problem";
     return report;
@@ -204,7 +205,7 @@ TEST(ScanMessages, HaveEverySignOnlyOnce)
     ice::FileReport report = example_report();
     report.signs[1] = report.signs[0];
     expect_damage(to_bytes(ice::WorkerAnswer(report)), ice::read_worker_answer);
-    report.signs = {{ice::Sign::spies, ""}, {ice::Sign::random_code, ""}};
+    report.signs = {{ice::Sign::no_resources, ""}, {ice::Sign::random_code, ""}};
     expect_damage(to_bytes(ice::WorkerAnswer(report)), ice::read_worker_answer);
 }
 
