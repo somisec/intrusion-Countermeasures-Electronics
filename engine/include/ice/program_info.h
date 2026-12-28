@@ -94,6 +94,8 @@ struct ProgramInfo {
     ProgramKind kind = ProgramKind::other;
     bool is_64_bit = false;
     bool is_dotnet = false;
+    bool has_resources = false;  // such as an icon, pictures, texts and the version
+    bool has_debug_info = false; // or only a note where it is, for whoever looks for mistakes
 
     // In seconds since 1970. Nothing if there is no date. Many programs only have another
     // number in its place, for example those from Windows.

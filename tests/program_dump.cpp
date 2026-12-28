@@ -87,11 +87,10 @@ std::string to_json(const ice::ExportedFunction& function)
 
 std::string to_json(const ice::Score& score)
 {
-    std::vector<std::string> signs;
-    for (const ice::Score::Part& part : score.parts) {
-        signs.insert(signs.end(), part.details.begin(), part.details.end());
-    }
-    return std::format(R"("points":{},"signs":{})", score.points, list_of(signs, in_quotes));
+    return std::format(R"("points":{},"signs":{})", score.points,
+                       list_of(score.parts, [](const ice::Score::Part& part) {
+                           return in_quotes(std::format("{:+} {}", part.points, part.text));
+                       }));
 }
 
 std::string to_json(const ice::ProgramInfo& info)
@@ -101,11 +100,13 @@ std::string to_json(const ice::ProgramInfo& info)
     const auto function = [](const ice::ExportedFunction& one) { return to_json(one); };
     const auto problem = [](ice::ProgramProblem one) { return in_quotes(to_string(one)); };
     return std::format(
-        R"("processor":{},"kind":{},"is_64_bit":{},"is_dotnet":{},"date":{},"entry_point":{},)"
+        R"("processor":{},"kind":{},"is_64_bit":{},"is_dotnet":{},"has_resources":{},)"
+        R"("has_debug_info":{},"date":{},"entry_point":{},)"
         R"("sections":{},"imports":{},"exports":{},"own_name":{},"signature":[{},{}],)"
         R"("symbols":[{},{}],"overlay":[{},{},{}],"problems":{})",
         in_quotes(to_string(info.processor)), in_quotes(to_string(info.kind)), info.is_64_bit,
-        info.is_dotnet, info.date ? std::to_string(*info.date) : "null", info.entry_point,
+        info.is_dotnet, info.has_resources, info.has_debug_info,
+        info.date ? std::to_string(*info.date) : "null", info.entry_point,
         list_of(info.sections, section), list_of(info.imports, library),
         list_of(info.exports, function), in_quotes(info.own_name), info.signature.start,
         info.signature.size, info.symbols.start, info.symbols.size, info.overlay.start,

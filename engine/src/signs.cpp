@@ -8,37 +8,41 @@
 #include <string_view>
 #include <utility>
 
-// The limits in here come from looking at more than 70,000 harmless programs. See docs/score.md.
+// The limits in here come from looking at millions of programs. See docs/score.md.
 
 namespace ice {
 namespace {
 
 // Normal code is at 6 to 6.8. Above this, it's nearly always compressed or encrypted.
-constexpr double random_code_from = 7.2;
+constexpr double random_code_from = 7.0;
 
 // Pictures are also compressed, and some programs hardly have anything else in them.
 constexpr double random_data_from = 7.5;
+
+// Even compressed pictures hardly ever get this far.
+constexpr double very_random_from = 7.9;
 
 // Less than this doesn't say much. A small program can have a large picture.
 constexpr std::uint64_t enough_code = 2 * 1024;
 constexpr std::uint64_t enough_data = 20 * 1024;
 
-// A normal program of this size uses far more than so many functions.
-constexpr std::uint64_t enough_for_functions = 20 * 1024;
-constexpr std::size_t few_functions = 15;
+// The same goes for a small part of a large program. ffmpeg, for example, has tables that look
+// random, and for some reason, Windows may run them and write to them.
+bool is_small_part(std::uint64_t size, std::uint64_t size_of_sections)
+{
+    return size <= size_of_sections / 20;
+}
+
+// The compilers for .NET make up to three: the code, the resources, and a list of addresses.
+constexpr std::size_t sections_of_dotnet = 3;
 
 // What somebody can do with a function of Windows.
 enum Use : unsigned {
-    write_elsewhere = 1U << 0U, // into the memory of another program
-    run_elsewhere = 1U << 1U,   // code in there
-    load_library = 1U << 2U,
-    find_function = 1U << 3U,
-    download_file = 1U << 4U,
-    start_program = 1U << 5U,
-    see_keys = 1U << 6U,
-    see_screen = 1U << 7U,
-    see_clipboard = 1U << 8U,
-    read_passwords = 1U << 9U,
+    get_memory_elsewhere = 1U << 0U, // in another program
+    write_elsewhere = 1U << 1U,
+    run_elsewhere = 1U << 2U,
+    download_file = 1U << 3U,
+    start_program = 1U << 4U,
 };
 
 struct KnownFunction {
@@ -46,14 +50,13 @@ struct KnownFunction {
     Use use;
 };
 
-// Windows has two versions of everything with a text in it, such as LoadLibraryA and
-// LoadLibraryW. They are here without the last letter.
+// Windows has two versions of everything with a text in it, such as CreateProcessA and
+// CreateProcessW. They are here without the last letter.
 constexpr std::array known_functions{
+    KnownFunction{"VirtualAllocEx", get_memory_elsewhere},
     KnownFunction{"WriteProcessMemory", write_elsewhere},
     KnownFunction{"NtWriteVirtualMemory", write_elsewhere},
     KnownFunction{"ZwWriteVirtualMemory", write_elsewhere},
-    KnownFunction{"NtMapViewOfSection", write_elsewhere},
-    KnownFunction{"ZwMapViewOfSection", write_elsewhere},
     KnownFunction{"CreateRemoteThread", run_elsewhere},
     KnownFunction{"CreateRemoteThreadEx", run_elsewhere},
     KnownFunction{"NtCreateThreadEx", run_elsewhere},
@@ -63,32 +66,13 @@ constexpr std::array known_functions{
     KnownFunction{"NtQueueApcThread", run_elsewhere},
     KnownFunction{"SetThreadContext", run_elsewhere},
     KnownFunction{"Wow64SetThreadContext", run_elsewhere},
-    KnownFunction{"LoadLibrary", load_library},
-    KnownFunction{"LoadLibraryEx", load_library},
-    KnownFunction{"GetModuleHandle", load_library},
-    KnownFunction{"LdrLoadDll", load_library},
-    KnownFunction{"GetProcAddress", find_function},
-    KnownFunction{"LdrGetProcedureAddress", find_function},
     KnownFunction{"URLDownloadToFile", download_file},
     KnownFunction{"URLDownloadToCacheFile", download_file},
     KnownFunction{"CreateProcess", start_program},
     KnownFunction{"ShellExecute", start_program},
     KnownFunction{"ShellExecuteEx", start_program},
     KnownFunction{"WinExec", start_program},
-    KnownFunction{"GetAsyncKeyState", see_keys},
-    KnownFunction{"BitBlt", see_screen},
-    KnownFunction{"GetClipboardData", see_clipboard},
-    KnownFunction{"CredEnumerate", read_passwords},
-    KnownFunction{"VaultEnumerateItems", read_passwords},
-    KnownFunction{"LsaRetrievePrivateData", read_passwords},
-    KnownFunction{"LsaEnumerateLogonSessions", read_passwords},
-    KnownFunction{"SamConnect", read_passwords},
 };
-
-constexpr char to_small_letter(char letter)
-{
-    return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
-}
 
 std::string_view without_last_letter(std::string_view name)
 {
@@ -103,7 +87,6 @@ public:
     explicit Functions(const ProgramInfo& program)
     {
         for (const ImportedLibrary& library : program.imports) {
-            count_ += library.functions.size();
             for (const ImportedFunction& function : library.functions) {
                 const auto known = std::ranges::find(
                     known_functions, without_last_letter(function.name), &KnownFunction::name);
@@ -113,8 +96,6 @@ public:
             }
         }
     }
-
-    [[nodiscard]] std::size_t count() const noexcept { return count_; }
 
     [[nodiscard]] bool can(Use use) const
     {
@@ -142,33 +123,42 @@ private:
         return is_used_[static_cast<std::size_t>(&function - known_functions.data())];
     }
 
-    std::size_t count_ = 0;
     std::array<bool, known_functions.size()> is_used_{};
 };
 
-// The start of a section's name, and the packer that uses it.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 14> packers{{
-    {"UPX", "UPX"},
-    {".MPRESS", "MPRESS"},
-    {".aspack", "ASPack"},
-    {"ASPack", "ASPack"},
-    {"PEC2", "PECompact"},
-    {".petite", "Petite"},
-    {"nsp", "NsPack"},
-    {".nsp", "NsPack"},
-    {".vmp", "VMProtect"},
-    {".themida", "Themida"},
-    {".winlice", "WinLicense"},
-    {".enigma", "Enigma Protector"},
-    {".RLPack", "RLPack"},
-    {".y0da", "Yoda's Protector"},
-}};
+// The start of a section's name, and the program that puts it there.
+struct KnownName {
+    std::string_view start;
+    std::string_view program;
+};
 
-// Visual Studio puts an empty one into programs that somebody still works on. Such a program
-// can take in new code while it runs.
-bool is_for_debugging(const ProgramSection& section)
+// These make programs smaller. Many harmless ones are packed like this.
+constexpr std::array packers{
+    KnownName{"UPX", "UPX"},       KnownName{".MPRESS", "MPRESS"}, KnownName{".aspack", "ASPack"},
+    KnownName{"ASPack", "ASPack"}, KnownName{"PEC2", "PECompact"}, KnownName{".petite", "Petite"},
+    KnownName{"nsp", "NsPack"},    KnownName{".nsp", "NsPack"},
+};
+
+// These are there to hide the code, so that nobody can copy a program or find out how it works.
+constexpr std::array protectors{
+    KnownName{".vmp", "VMProtect"},
+    KnownName{".themida", "Themida"},
+    KnownName{".winlice", "WinLicense"},
+    KnownName{".enigma", "Enigma Protector"},
+};
+
+template <std::size_t count>
+std::string_view find_name(const ProgramInfo& program, const std::array<KnownName, count>& names)
 {
-    return section.name == ".textbss" && section.in_file.size == 0;
+    for (const ProgramSection& section : program.sections) {
+        const auto known = std::ranges::find_if(names, [&section](const KnownName& name) {
+            return section.name.starts_with(name.start);
+        });
+        if (known != names.end()) {
+            return known->program;
+        }
+    }
+    return {};
 }
 
 // Such as "\x00\x90". The parser writes everything like this that isn't a normal character.
@@ -191,10 +181,16 @@ std::optional<std::string> strange_start_of(const ProgramInfo& program)
         return "outside of every section";
     }
     const bool is_last = program.sections.size() > 2 && start == program.sections.end() - 1;
-    if (!start->can_run || start->can_write || is_last) {
+    if (!start->can_run || is_last) {
         return start->name;
     }
     return std::nullopt;
+}
+
+// Whether there is more after the end of the program than in front of it.
+bool has_large_overlay(const ProgramInfo& program)
+{
+    return program.overlay.size > program.overlay.start;
 }
 
 // Collects the signs.
@@ -210,16 +206,25 @@ public:
         if (program_.is_dotnet) {
             look_at_dotnet();
         } else {
-            look_at_sections();
-            look_at_functions();
+            look_for_hidden_code();
+            look_at_the_form();
         }
         look_at_problems();
-        look_at_uses();
-        std::ranges::stable_sort(signs_, {}, &FoundSign::sign);
+        look_at_functions();
+        if (!can_start()) {
+            add(Sign::not_startable);
+        }
+        std::ranges::sort(signs_, {}, &FoundSign::sign);
         return std::move(signs_);
     }
 
 private:
+    // Whether Windows starts it when the user opens it. It doesn't for libraries and drivers.
+    [[nodiscard]] bool can_start() const
+    {
+        return program_.kind == ProgramKind::window || program_.kind == ProgramKind::terminal;
+    }
+
     void add(Sign sign, std::string detail = {}) { signs_.push_back({sign, std::move(detail)}); }
 
     // Adds a sign if there is such a section, and says which one it is.
@@ -233,21 +238,30 @@ private:
 
     void look_at_dotnet()
     {
+        // The pictures of these programs are in the same section as the code, so it takes more
+        // than in others.
         add_if_any(Sign::random_dotnet, [](const ProgramSection& section) {
             return section.can_run && section.in_file.size >= enough_data &&
-                   section.entropy > random_data_from;
+                   section.entropy > very_random_from;
         });
+        if (program_.overlay.size > 0) {
+            add(Sign::dotnet_overlay);
+        }
+        // A program with parts in C++ gets functions from Windows, and has its sections too.
+        if (program_.sections.size() > sections_of_dotnet && program_.imports.size() <= 1) {
+            add(Sign::dotnet_sections, std::to_string(program_.sections.size()));
+        }
+        if (can_start() && !program_.has_debug_info) {
+            add(Sign::dotnet_without_debug_info);
+        }
     }
 
-    void look_at_sections()
+    void look_for_hidden_code()
     {
         add_if_any(Sign::random_code, [this](const ProgramSection& section) {
-            return section.can_run && needs_entropy(section, size_) &&
+            return section.can_run && section.in_file.size >= enough_code &&
+                   !is_small_part(section.in_file.size, size_) &&
                    section.entropy > random_code_from;
-        });
-        add_if_any(Sign::random_data, [this](const ProgramSection& section) {
-            return !section.can_run && needs_entropy(section, size_) &&
-                   section.entropy > random_data_from;
         });
         // Many drivers have a part that they only need at the start, and it's like this.
         if (program_.kind != ProgramKind::driver) {
@@ -255,19 +269,26 @@ private:
                 return section.can_run && section.can_write && section.in_file.size > 0;
             });
         }
-        add_if_any(Sign::code_only_in_memory, [](const ProgramSection& section) {
-            return section.can_run && section.in_file.size == 0 && section.memory_size >= 4096 &&
-                   !is_for_debugging(section);
+        add_if_any(Sign::random_data, [this](const ProgramSection& section) {
+            return !section.can_run && section.in_file.size >= enough_data &&
+                   section.in_file.size > size_ / 3 && section.entropy > random_data_from;
         });
-        for (const ProgramSection& section : program_.sections) {
-            const auto packer = std::ranges::find_if(packers, [&section](const auto& known) {
-                return section.name.starts_with(known.first);
-            });
-            if (packer != packers.end()) {
-                add(Sign::packer, std::string(packer->second));
-                break;
-            }
+        // The unpacked code is often here for a while. Pictures are in a part that can't change.
+        add_if_any(Sign::random_and_changing, [this](const ProgramSection& section) {
+            return section.can_write && section.in_file.size >= enough_data &&
+                   !is_small_part(section.in_file.size, size_) &&
+                   section.entropy > random_code_from;
+        });
+        if (const std::string_view name = find_name(program_, protectors); !name.empty()) {
+            add(Sign::protector, std::string(name));
         }
+        if (const std::string_view name = find_name(program_, packers); !name.empty()) {
+            add(Sign::packer, std::string(name));
+        }
+    }
+
+    void look_at_the_form()
+    {
         if (program_.entry_point != 0 && program_.kind != ProgramKind::driver) {
             if (const std::optional<std::string> place = strange_start_of(program_)) {
                 add(Sign::strange_start, *place);
@@ -275,29 +296,16 @@ private:
         }
         add_if_any(Sign::strange_name,
                    [](const ProgramSection& section) { return is_strange(section.name); });
-    }
-
-    // A program has to ask Windows for nearly everything that it does. If it hardly asks for
-    // anything, it finds the rest while it runs, and nobody can see that in the file.
-    void look_at_functions()
-    {
-        const bool is_library = program_.kind == ProgramKind::library;
-        const bool is_program =
-            program_.kind == ProgramKind::window || program_.kind == ProgramKind::terminal;
-        if (program_.entry_point == 0 || size_ < enough_for_functions ||
-            !(is_library || is_program)) {
-            return;
+        add_if_any(Sign::same_name, [this](const ProgramSection& section) {
+            return std::ranges::count(program_.sections, section.name, &ProgramSection::name) > 1;
+        });
+        if (can_start() && !program_.has_resources) {
+            add(Sign::no_resources);
         }
-        if (functions_.count() == 0) {
-            add(Sign::no_functions);
-            return;
-        }
-        if (is_program && functions_.count() <= few_functions) {
-            add(Sign::few_functions, std::to_string(functions_.count()));
-        }
-        if (functions_.count() <= few_functions + 5 && functions_.can(load_library) &&
-            functions_.can(find_function)) {
-            add(Sign::looks_up_functions, functions_.names(load_library | find_function));
+        // Installers have their files there, but those are compressed.
+        if (has_large_overlay(program_) && program_.overlay_entropy &&
+            *program_.overlay_entropy <= random_data_from) {
+            add(Sign::large_overlay);
         }
     }
 
@@ -314,33 +322,16 @@ private:
         }
     }
 
-    void look_at_uses()
+    void look_at_functions()
     {
-        if (functions_.can(write_elsewhere) && functions_.can(run_elsewhere)) {
-            add(Sign::gets_into_programs, functions_.names(write_elsewhere | run_elsewhere));
+        if (functions_.can(get_memory_elsewhere) ||
+            (functions_.can(write_elsewhere) && functions_.can(run_elsewhere))) {
+            add(Sign::gets_into_programs,
+                functions_.names(get_memory_elsewhere | write_elsewhere | run_elsewhere));
         }
         if (functions_.can(download_file) && functions_.can(start_program)) {
             add(Sign::downloads_and_starts, functions_.names(download_file | start_program));
         }
-        if (functions_.can(see_keys) &&
-            (functions_.can(see_screen) || functions_.can(see_clipboard)) && uses_network()) {
-            add(Sign::spies, functions_.names(see_keys | see_screen | see_clipboard));
-        }
-        if (functions_.can(read_passwords)) {
-            add(Sign::reads_passwords, functions_.names(read_passwords));
-        }
-    }
-
-    // Many programs only ask for the numbers of these functions, so the library has to do.
-    [[nodiscard]] bool uses_network() const
-    {
-        constexpr std::array<std::string_view, 4> libraries{"ws2_32.dll", "wsock32.dll",
-                                                            "wininet.dll", "winhttp.dll"};
-        return std::ranges::any_of(program_.imports, [&](const ImportedLibrary& library) {
-            return std::ranges::any_of(libraries, [&library](std::string_view name) {
-                return std::ranges::equal(library.name, name, {}, to_small_letter);
-            });
-        });
     }
 
     const ProgramInfo& program_;
@@ -354,8 +345,16 @@ private:
 bool needs_entropy(const ProgramSection& section, std::uint64_t size_of_sections)
 {
     const std::uint64_t size = section.in_file.size;
-    return section.can_run ? size >= enough_code
-                           : size >= enough_data && size > size_of_sections / 3;
+    if (is_small_part(size, size_of_sections)) {
+        return false;
+    }
+    return (section.can_run && size >= enough_code) ||
+           (size >= enough_data && (section.can_write || size > size_of_sections / 3));
+}
+
+bool needs_entropy_of_overlay(const ProgramInfo& program)
+{
+    return !program.is_dotnet && has_large_overlay(program);
 }
 
 std::uint64_t size_of_sections(const ProgramInfo& program)

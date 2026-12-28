@@ -405,7 +405,7 @@ TEST_F(ScanFile, SaysWhatIsInsideAProgram)
     EXPECT_EQ(details.program->overlay.size, 3U * 1024 * 1024);
 }
 
-TEST_F(ScanFile, OnlyWarnsIfThereIsMoreThanOneKindOfSign)
+TEST_F(ScanFile, OnlyWarnsIfThereAreEnoughSigns)
 {
     const std::filesystem::path packed = write(L"packed.exe", packed_program());
     EXPECT_EQ(scan(packed).verdict(), Verdict::clean);
@@ -425,10 +425,11 @@ TEST_F(ScanFile, OnlyWarnsIfThereIsMoreThanOneKindOfSign)
 TEST_F(ScanFile, ShowsTheScoreOfEveryProgram)
 {
     FileScanner scanner(knowledge_, *workers_);
-    EXPECT_EQ(scanner.inspect(write(L"a.exe", TestProgram().build())).score.points, 0);
+    const ice::Score normal = scanner.inspect(write(L"a.exe", TestProgram().build())).score;
+    EXPECT_EQ(normal.points, 40) << "it only has no icon and no version";
 
     const ice::Score score = scanner.inspect(write(L"b.exe", packed_program())).score;
-    EXPECT_GT(score.points, 0);
+    EXPECT_GT(score.points, normal.points);
     EXPECT_LT(score.points, ice::warning_from);
 
     // Something else can be wrong with the file as well.
