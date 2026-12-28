@@ -147,16 +147,17 @@ A scan reports a program as suspicious if its name hides that it is one:
 
 ### Suspicious programs
 
-No rule knows malware that is brand new. So ICE also looks at how a program is built and what it's able to do, and every suspicious sign gives it points. From 100 on, a scan warns you:
+No rule knows malware that is brand new. So ICE also looks at how a program is built and what it's able to do. Nearly every suspicious sign gives 40 points, and from 100 on, a scan warns you. So it takes three of them:
 
 ```text
 suspicious: C:\Users\me\Downloads\setup.exe
-    score: 100 points, because its real code seems to be hidden, and it's able to do what malware often does. ICE warns from 100 on
-        +60: a part of its code looks random (.text)
-        +40: it can put code into other programs (WriteProcessMemory, CreateRemoteThread)
+    score: 120 points, because its real code seems to be hidden, and it isn't built like most programs. ICE warns from 100 on
+        +40: a part of its code looks random (.text)
+        +40: it can change its own code (.text)
+        +40: two sections have the same name (.text)
 ```
 
-One property alone is never enough, because harmless programs can have it too. None of more than 70,000 harmless programs got a warning in the tests, but nobody has measured yet how much malware this finds. [docs/score.md](docs/score.md) explains all signs, and how to get past them.
+In a test with 5.8 million files from VirusTotal, ICE warned about 28% of the malware, and about one in 5,600 harmless files. It mostly notices malware that hides its code. Careful malware looks like a normal program, and gets past it. [docs/score.md](docs/score.md) explains all signs, how well they work and how to get past them.
 
 This shows the score of any program, who has signed it and what is inside:
 
