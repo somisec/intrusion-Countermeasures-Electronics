@@ -106,7 +106,7 @@ std::string name_of_signer(const SignatureInfo& signature)
     return signature.signer.empty() ? "somebody without a name" : signature.signer;
 }
 
-// The free tools Rufus and TeraCopy, for example, are packed. So are many others.
+// The free tools Rufus, GPU-Z and ImgBurn, for example, are packed with UPX.
 void limit_if_packed(std::span<const FoundSign> signs, Score& score)
 {
     const auto packer = std::ranges::find(signs, Sign::packer, &FoundSign::sign);

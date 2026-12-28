@@ -234,12 +234,12 @@ jobs:
           $folder = "$env:RUNNER_TEMP\score"
           New-Item -ItemType Directory -Force $folder | Out-Null
           $program = [IO.File]::ReadAllBytes($git)
-          $copy = [byte[]]::new(3 * $program.Length)
-          $program.CopyTo($copy, 0)
           $random = [byte[]]::new(13000)
           [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($random)
-          $random.CopyTo($copy, 1024)
-          [IO.File]::WriteAllBytes("$folder\scrambled.exe", $copy)
+          $random.CopyTo($program, 1024)
+          $headers = [BitConverter]::ToInt32($program, 60)
+          $program[$headers + 264] = 1 # the first letter in the name of the first section
+          [IO.File]::WriteAllBytes("$folder\scrambled.exe", $program)
           $output = & $ice scan $folder
           $output
           if ($LASTEXITCODE -ne 3) { throw "Expected exit code 3, but got $LASTEXITCODE" }

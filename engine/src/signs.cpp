@@ -57,8 +57,6 @@ constexpr std::array known_functions{
     KnownFunction{"WriteProcessMemory", write_elsewhere},
     KnownFunction{"NtWriteVirtualMemory", write_elsewhere},
     KnownFunction{"ZwWriteVirtualMemory", write_elsewhere},
-    KnownFunction{"NtMapViewOfSection", write_elsewhere},
-    KnownFunction{"ZwMapViewOfSection", write_elsewhere},
     KnownFunction{"CreateRemoteThread", run_elsewhere},
     KnownFunction{"CreateRemoteThreadEx", run_elsewhere},
     KnownFunction{"NtCreateThreadEx", run_elsewhere},

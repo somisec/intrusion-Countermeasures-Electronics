@@ -373,6 +373,10 @@ TEST(Signs, IncludeWhatAProgramCanDoToOthers)
     EXPECT_EQ(find(program, Sign::gets_into_programs), "VirtualAllocEx");
     program.imports.back() = library("KERNEL32.dll", {"VirtualAlloc"});
     expect_no_signs(program);
+
+    // Every program from the Zig compiler has these two, but it only uses them for itself.
+    program.imports.back() = library("ntdll.dll", {"NtMapViewOfSection", "NtCreateThreadEx"});
+    expect_no_signs(program);
 }
 
 TEST(Signs, OnlyNameTheFunctionsThatBelongToThem)
