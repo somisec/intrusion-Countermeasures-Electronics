@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
@@ -133,6 +134,7 @@ TEST(Signs, IncludeCodeThatLooksRandom)
     EXPECT_EQ(signs_of(program).size(), 1U);
 
     program.sections[0].in_file.size = 1000; // that's too little to say anything
+    program.sections[1].in_file.size = 1000;
     expect_no_signs(program);
 }
 
@@ -155,15 +157,17 @@ TEST(Signs, IncludeDataThatLooksRandom)
 TEST(Signs, IncludeRandomPartsThatCanChange)
 {
     ProgramInfo program = harmless();
-    program.sections[0].in_file.size = 1'000'000; // so it doesn't have to be a large part
+    program.sections[0].in_file.size = 500'000; // so it doesn't have to be a large part
     program.sections[1] = data(".data", 6.9);
     expect_no_signs(program);
     program.sections[1] = data(".data", 7.1);
     EXPECT_EQ(find(program, Sign::random_and_changing), ".data");
     EXPECT_EQ(signs_of(program).size(), 1U);
+    program.sections[0].in_file.size = 30'000;
     program.sections[1].in_file.size = 20'000;
     expect_no_signs(program);
 
+    program.sections[0].in_file.size = 500'000;
     program.sections[1] = pictures(".rdata", 7.9);
     expect_no_signs(program);
 }
@@ -196,6 +200,21 @@ TEST(Signs, CountAPackedPartThreeTimes)
     ProgramInfo program = harmless();
     program.sections[0] = code(".text", 7.9);
     program.sections[0].can_write = true;
+    EXPECT_EQ(signs_of(program),
+              (std::vector{Sign::random_code, Sign::changes_its_code, Sign::random_and_changing}));
+}
+
+// ffmpeg is like this, and many free programs come with a copy of it.
+TEST(Signs, DoNotCareAboutARandomTableInALargeProgram)
+{
+    ProgramInfo program = harmless();
+    program.sections[0].in_file.size = 80'000'000;
+    program.sections.push_back(code(".rodata", 7.9));
+    program.sections[2].in_file.size = 4'000'000;
+    program.sections[2].can_write = true;
+    EXPECT_EQ(signs_of(program), std::vector{Sign::changes_its_code});
+
+    program.sections[2].in_file.size = 5'000'000; // now it's more than a twentieth of all
     EXPECT_EQ(signs_of(program),
               (std::vector{Sign::random_code, Sign::changes_its_code, Sign::random_and_changing}));
 }
@@ -301,6 +320,30 @@ TEST(Signs, IncludeALotAfterTheEnd)
     expect_no_signs(program);
 }
 
+// Measuring takes most of the time, so a scan only does it where it can make a difference.
+TEST(Signs, OnlyNeedTheEntropyOfSomeParts)
+{
+    const auto needs = [](ProgramSection section, std::uint64_t size, std::uint64_t all) {
+        section.in_file.size = size;
+        return ice::needs_entropy(section, all);
+    };
+    EXPECT_FALSE(needs(code(), 2'000, 30'000));
+    EXPECT_TRUE(needs(code(), 3'000, 30'000));
+    EXPECT_FALSE(needs(code(), 3'000, 60'000)); // it's a small part of the program
+    EXPECT_FALSE(needs(data(), 20'000, 90'000));
+    EXPECT_TRUE(needs(data(), 21'000, 90'000)); // it can change
+    EXPECT_FALSE(needs(pictures(".rsrc", 7.9), 21'000, 90'000));
+    EXPECT_TRUE(needs(pictures(".rsrc", 7.9), 31'000, 90'000)); // it's a large part
+
+    ProgramInfo program = harmless();
+    program.overlay = {300'000, 200'000};
+    EXPECT_FALSE(ice::needs_entropy_of_overlay(program));
+    program.overlay.size = 400'000;
+    EXPECT_TRUE(ice::needs_entropy_of_overlay(program));
+    program.is_dotnet = true; // then it's a sign in any case
+    EXPECT_FALSE(ice::needs_entropy_of_overlay(program));
+}
+
 TEST(Signs, IncludeListsThatMislead)
 {
     ProgramInfo program = harmless();
@@ -330,6 +373,15 @@ TEST(Signs, IncludeWhatAProgramCanDoToOthers)
     EXPECT_EQ(find(program, Sign::gets_into_programs), "VirtualAllocEx");
     program.imports.back() = library("KERNEL32.dll", {"VirtualAlloc"});
     expect_no_signs(program);
+}
+
+TEST(Signs, OnlyNameTheFunctionsThatBelongToThem)
+{
+    ProgramInfo program = harmless();
+    program.imports.push_back(library("KERNEL32.dll", {"VirtualAllocEx", "WinExec"}));
+    program.imports.push_back(library("urlmon.dll", {"URLDownloadToFileA"}));
+    EXPECT_EQ(find(program, Sign::gets_into_programs), "VirtualAllocEx");
+    EXPECT_EQ(find(program, Sign::downloads_and_starts), "URLDownloadToFile, WinExec");
 }
 
 TEST(Signs, IncludeDownloadsOnlyTogetherWithAStart)

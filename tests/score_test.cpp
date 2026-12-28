@@ -212,6 +212,12 @@ TEST(Score, ExplainsItself)
     EXPECT_EQ(reason.more.back(), "+40: somebody has changed it since Mozilla Corporation signed "
                                   "it, or the signature comes from another program");
 
+    // This is exactly 100.
+    reason = to_reason(
+        ice::score_of(with({Sign::random_dotnet, Sign::dotnet_without_debug_info}), not_signed));
+    EXPECT_EQ(reason.detail, "100 points, because its real code seems to be hidden, and it isn't "
+                             "built like most programs. ICE warns from 100 on");
+
     // With only one kind of sign, there is no "and".
     reason = to_reason(ice::score_of(
         with({Sign::random_code, Sign::changes_its_code, Sign::random_data}), not_signed));

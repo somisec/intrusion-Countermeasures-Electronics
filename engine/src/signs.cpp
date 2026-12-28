@@ -26,6 +26,13 @@ constexpr double very_random_from = 7.9;
 constexpr std::uint64_t enough_code = 2 * 1024;
 constexpr std::uint64_t enough_data = 20 * 1024;
 
+// The same goes for a small part of a large program. ffmpeg, for example, has tables that look
+// random, and for some reason, Windows may run them and write to them.
+bool is_small_part(std::uint64_t size, std::uint64_t size_of_sections)
+{
+    return size <= size_of_sections / 20;
+}
+
 // The compilers for .NET make up to three: the code, the resources, and a list of addresses.
 constexpr std::size_t sections_of_dotnet = 3;
 
@@ -253,8 +260,9 @@ private:
 
     void look_for_hidden_code()
     {
-        add_if_any(Sign::random_code, [](const ProgramSection& section) {
+        add_if_any(Sign::random_code, [this](const ProgramSection& section) {
             return section.can_run && section.in_file.size >= enough_code &&
+                   !is_small_part(section.in_file.size, size_) &&
                    section.entropy > random_code_from;
         });
         // Many drivers have a part that they only need at the start, and it's like this.
@@ -268,8 +276,9 @@ private:
                    section.in_file.size > size_ / 3 && section.entropy > random_data_from;
         });
         // The unpacked code is often here for a while. Pictures are in a part that can't change.
-        add_if_any(Sign::random_and_changing, [](const ProgramSection& section) {
+        add_if_any(Sign::random_and_changing, [this](const ProgramSection& section) {
             return section.can_write && section.in_file.size >= enough_data &&
+                   !is_small_part(section.in_file.size, size_) &&
                    section.entropy > random_code_from;
         });
         if (const std::string_view name = find_name(program_, protectors); !name.empty()) {
@@ -338,6 +347,9 @@ private:
 bool needs_entropy(const ProgramSection& section, std::uint64_t size_of_sections)
 {
     const std::uint64_t size = section.in_file.size;
+    if (is_small_part(size, size_of_sections)) {
+        return false;
+    }
     return (section.can_run && size >= enough_code) ||
            (size >= enough_data && (section.can_write || size > size_of_sections / 3));
 }
