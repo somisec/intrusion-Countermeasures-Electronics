@@ -147,17 +147,21 @@ A scan reports a program as suspicious if its name hides that it is one:
 
 ### Suspicious programs
 
-No rule knows malware that is brand new. So ICE also looks at how a program is built and what it's able to do. Nearly every suspicious sign gives 40 points, and from 100 on, a scan warns you. So it takes three of them:
+No rule knows malware that is brand new. So ICE also looks at how a program is built and what it's able to do. It has learned from 1.8 million programs what malware looks like there, and gives points for it. From 100 on, a scan warns you and says why:
 
 ```text
 suspicious: C:\Users\me\Downloads\setup.exe
-    score: 120 points, because its real code seems to be hidden, and it isn't built like most programs. ICE warns from 100 on
-        +40: a part of its code looks random (.text)
-        +40: it can change its own code (.text)
-        +40: two sections have the same name (.text)
+    score: 113 points, because its real code seems to be hidden, and it isn't built like most programs. ICE warns from 100 on
+        +43: how random its parts are (.data: 7.88 of 8): a part of its code looks random, a part that it can change looks random
+        +35: how it's put together (3 sections, and it starts in .data): it can change its own code
+        +21: the functions that it uses (VirtualProtect)
+        +20: how large its parts are (1080 KB in the file, and 3184 KB in memory)
+        -6: how somebody has built it (linker 2.41, for Windows 5.2)
 ```
 
-In a test with 5.8 million files from VirusTotal, ICE warned about 28% of the malware, and about one in 5,600 harmless files. It mostly notices malware that hides its code. Careful malware looks like a normal program, and gets past it. [docs/score.md](docs/score.md) explains all signs, how well they work and how to get past them.
+In a test with 1.1 million files from VirusTotal, ICE warned about 65% of the malware, and about one in 13,500 harmless files. It works without the internet, and no file leaves your PC.
+
+A warning is no proof. Among 629 free programs that ICE had never seen, it was wrong about two. So it never moves these files, and you can [tell it](#when-a-list-or-a-rule-is-wrong) that you know one. And careful malware looks like a normal program, so it gets past the score. [docs/score.md](docs/score.md) explains where the points come from, and [docs/learned-model.md](docs/learned-model.md) how ICE has learned this and what it can't do.
 
 This shows the score of any program, who has signed it and what is inside:
 
@@ -261,10 +265,11 @@ If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a
 | `apps/worker` | `ice-worker`, which looks into files in a [sandbox](docs/sandbox.md) |
 | `apps/common` | What `ice` and `ice-watch` share |
 | `rules` | The [rules](rules/README.md) that come with ICE |
+| `model` | What ICE has [learned](model/README.md) about malware, and how to train it again |
 | `tests` | Automated tests |
 | `fuzz` | Throws random data at the parsers, to find crashes |
 | `third_party` | From other projects: [YARA-X](https://virustotal.github.io/yara-x/), which runs the rules, and the [rules for malware families](third_party/families/README.md) |
-| `docs` | [Stage 1](docs/stage-1.md), [stage 2](docs/stage-2.md), [in the background](docs/background.md), [sandbox](docs/sandbox.md), [inside programs](docs/inside-programs.md), [score](docs/score.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
+| `docs` | [Stage 1](docs/stage-1.md), [stage 2](docs/stage-2.md), [in the background](docs/background.md), [sandbox](docs/sandbox.md), [inside programs](docs/inside-programs.md), [score](docs/score.md), [learned model](docs/learned-model.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
 
 GitHub Actions builds and tests every push. Each run keeps the finished programs under **Artifacts**.
 
@@ -279,3 +284,5 @@ If you find a way to attack ICE, please [report it privately](SECURITY.md).
 ICE's own code is under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE).
 
 `ice-worker.exe` also contains YARA-X, the Rust libraries it needs, and the rules for malware families. Their licences are in `third-party-licences.txt`, next to the programs. The one for Malpedia's rules only [fits](https://www.gnu.org/licenses/license-list.html#ccbysa) to version 3 of the GPL, so the finished programs are under version 3 and not a later one.
+
+The learned model wouldn't be possible without [EMBER2024](https://huggingface.co/datasets/joyce8/EMBER2024). [model/README.md](model/README.md#where-the-knowledge-comes-from) says who made it.

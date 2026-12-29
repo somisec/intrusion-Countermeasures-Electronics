@@ -5,184 +5,255 @@
 #include <array>
 #include <cstddef>
 #include <format>
+#include <functional>
 #include <utility>
 
 namespace ice {
 namespace {
 
-// Nearly all signs are worth the same, and it takes three of them for a warning. That sounds
-// too simple, but the best points for more than two million programs hardly found more malware.
-constexpr int one_sign = 40;
+// In a few words, what speaks against a program. The user gets to read this first.
+constexpr std::string_view is_hidden = "its real code seems to be hidden";
+constexpr std::string_view is_unusual = "it isn't built like most programs";
+constexpr std::string_view is_misleading = "it seems to mislead programs that look into it";
+constexpr std::string_view is_able = "it's able to do what malware often does";
+constexpr std::string_view is_changed = "its signature doesn't fit";
 
-enum class Kind { hidden, unusual, misleading, able, harmless };
-
-struct Weight {
+struct Meaning {
     Sign sign;
-    Kind kind;
-    int points;
     std::string_view text; // the detail comes after it, in brackets
+
+    // The learned model already knows most signs. Then they only help to explain what it says
+    // about this topic.
+    std::optional<Topic> topic;
+
+    // The other ones give points of their own.
+    int points = 0;
+    std::string_view summary{};
 };
 
-constexpr std::array weights{
-    Weight{Sign::random_code, Kind::hidden, one_sign, "a part of its code looks random"},
-    Weight{Sign::changes_its_code, Kind::hidden, one_sign, "it can change its own code"},
-    Weight{Sign::random_data, Kind::hidden, one_sign, "a large part of its data looks random"},
-    Weight{Sign::random_and_changing, Kind::hidden, one_sign,
-           "a part that it can change looks random"},
-    Weight{Sign::protector, Kind::hidden, one_sign, "a special program has hidden its code"},
-    Weight{Sign::strange_start, Kind::unusual, one_sign,
-           "it doesn't start where programs normally do"},
-    Weight{Sign::strange_name, Kind::unusual, one_sign, "a section has a strange name"},
-    Weight{Sign::same_name, Kind::unusual, one_sign, "two sections have the same name"},
-    Weight{Sign::no_resources, Kind::unusual, one_sign,
-           "it has no icon, no version and nothing else like that"},
-    Weight{Sign::large_overlay, Kind::unusual, one_sign,
-           "more than half of the file comes after its end"},
-    // There are only a few signs for .NET, so here it matters which ones a program has.
-    Weight{Sign::random_dotnet, Kind::hidden, 40, "a large part of it looks completely random"},
-    Weight{Sign::dotnet_overlay, Kind::unusual, 40, "somebody has added something after its end"},
-    Weight{Sign::dotnet_sections, Kind::unusual, 20,
-           "it has more sections than the compilers for .NET make"},
-    Weight{Sign::dotnet_without_debug_info, Kind::unusual, 60,
-           "it doesn't say where its debug information is"},
-    // Only a program that wants to mislead has this one.
-    Weight{Sign::ignored_imports, Kind::misleading, 2 * one_sign,
-           "it has a list of functions that Windows ignores"},
-    Weight{Sign::damaged_imports, Kind::misleading, one_sign, "its list of functions is damaged"},
-    Weight{Sign::gets_into_programs, Kind::able, one_sign, "it can put code into other programs"},
-    Weight{Sign::downloads_and_starts, Kind::able, one_sign, "it can download a file and start it"},
-    Weight{Sign::packer, Kind::harmless, 0, ""}, // see limit_if_packed
-    Weight{Sign::not_startable, Kind::harmless, -3 * one_sign,
-           "nobody can start it directly, because it's only a part for other programs"},
+constexpr std::array meanings{
+    Meaning{Sign::random_code, "a part of its code looks random", Topic::randomness},
+    Meaning{Sign::changes_its_code, "it can change its own code", Topic::form},
+    Meaning{Sign::random_data, "a large part of its data looks random", Topic::randomness},
+    Meaning{Sign::random_and_changing, "a part that it can change looks random", Topic::randomness},
+    Meaning{Sign::protector, "a special program has hidden its code", Topic::randomness},
+    Meaning{Sign::strange_start, "it doesn't start where programs normally do", Topic::form},
+    Meaning{Sign::strange_name, "a section has a strange name", Topic::form},
+    Meaning{Sign::same_name, "two sections have the same name", Topic::form},
+    Meaning{Sign::no_resources, "it has no icon, no version and nothing else like that",
+            Topic::form},
+    Meaning{Sign::large_overlay, "more than half of the file comes after its end", Topic::size},
+    Meaning{Sign::gets_into_programs, "it can put code into other programs", Topic::functions},
+    Meaning{Sign::downloads_and_starts, "it can download a file and start it", Topic::functions},
+
+    // The model doesn't know programs for .NET, and there are only a few signs for them.
+    Meaning{Sign::random_dotnet, "a large part of it looks completely random", {}, 40, is_hidden},
+    Meaning{Sign::dotnet_overlay, "somebody has added something after its end", {}, 40, is_unusual},
+    Meaning{Sign::dotnet_sections,
+            "it has more sections than the compilers for .NET make",
+            {},
+            20,
+            is_unusual},
+    Meaning{Sign::dotnet_without_debug_info,
+            "it doesn't say where its debug information is",
+            {},
+            60,
+            is_unusual},
+
+    // The programs that the model has learned from don't have these. Only a program that wants
+    // to mislead has the first one or the last one.
+    Meaning{Sign::ignored_imports,
+            "it has a list of functions that Windows ignores",
+            {},
+            80,
+            is_misleading},
+    Meaning{Sign::damaged_imports, "its list of functions is damaged", {}, 40, is_misleading},
+    Meaning{Sign::too_many_sections,
+            "it has so many sections that ICE can't look at all of them",
+            {},
+            80,
+            is_misleading},
+
+    // These take points away, see below.
+    Meaning{Sign::packer, "", {}},
+    Meaning{Sign::not_startable, "", {}},
 };
 
-constexpr int points_if_changed = one_sign;
-
-// Many companies hide the code of their programs, and among signed programs, the signs hardly
-// tell harmless ones from malware. So it takes a lot more there.
-constexpr int points_if_genuine = -5 * one_sign;
-
-// A packer leaves many signs at once, but that's only one property.
-constexpr int most_points_if_packed = 2 * one_sign;
-
-constexpr std::string_view summary_of(Kind kind)
+constexpr const Meaning& meaning_of(Sign sign)
 {
-    switch (kind) {
-    case Kind::hidden:
-        return "its real code seems to be hidden";
-    case Kind::unusual:
-        return "it isn't built like most programs";
-    case Kind::misleading:
-        return "it seems to mislead programs that look into it";
-    case Kind::able:
-        return "it's able to do what malware often does";
-    case Kind::harmless:
-        break;
-    }
-    return "";
+    return *std::ranges::find(meanings, sign, &Meaning::sign);
 }
 
-constexpr const Weight& weight_of(Sign sign)
-{
-    return *std::ranges::find(weights, sign, &Weight::sign);
-}
-
-constexpr bool every_sign_has_a_weight()
+constexpr bool every_sign_has_a_meaning()
 {
     for (int i = 0; i <= static_cast<int>(last_sign); ++i) {
-        if (std::ranges::count(weights, static_cast<Sign>(i), &Weight::sign) != 1) {
+        if (std::ranges::count(meanings, static_cast<Sign>(i), &Meaning::sign) != 1) {
             return false;
         }
     }
     return true;
 }
-static_assert(every_sign_has_a_weight());
-static_assert(std::ranges::all_of(weights, [](const Weight& weight) {
-    return weight.points < warning_from;
+static_assert(every_sign_has_a_meaning());
+static_assert(std::ranges::all_of(meanings, [](const Meaning& meaning) {
+    return meaning.points < warning_from; // one sign is never enough
 }));
+static_assert(std::ranges::all_of(meanings, [](const Meaning& meaning) {
+    return !meaning.topic || meaning.points == 0; // otherwise, it would count twice
+}));
+
+constexpr int points_if_changed = 40;
+
+// Many companies hide the code of their programs, and among signed programs, that hardly tells
+// harmless ones from malware. No program without other signs gets past this.
+constexpr int points_if_genuine = -200;
+
+// The free tools Rufus, GPU-Z and ImgBurn, for example, are packed with UPX, and many tools in
+// Python are made with PyInstaller. Without this, every fifth harmless program like that would
+// get a warning.
+constexpr int points_if_packed = -50;
+
+constexpr int points_if_not_startable = -120;
+
+std::string_view text_of(Topic topic)
+{
+    switch (topic) {
+    case Topic::randomness:
+        return "how random its parts are";
+    case Topic::functions:
+        return "the functions that it uses";
+    case Topic::form:
+        return "how it's put together";
+    case Topic::size:
+        return "how large its parts are";
+    case Topic::build:
+        break;
+    }
+    return "how somebody has built it";
+}
+
+std::string with_detail(std::string_view text, std::string_view detail)
+{
+    return detail.empty() ? std::string(text) : std::format("{} ({})", text, detail);
+}
 
 std::string name_of_signer(const SignatureInfo& signature)
 {
     return signature.signer.empty() ? "somebody without a name" : signature.signer;
 }
 
-// The free tools Rufus, GPU-Z and ImgBurn, for example, are packed with UPX.
-void limit_if_packed(std::span<const FoundSign> signs, Score& score)
+bool has(std::span<const FoundSign> signs, Sign sign)
 {
-    const auto packer = std::ranges::find(signs, Sign::packer, &FoundSign::sign);
-    if (packer == signs.end()) {
-        return;
-    }
-    int from_the_packer = 0;
-    for (const FoundSign& found : signs) {
-        const Weight& weight = weight_of(found.sign);
-        if (weight.kind == Kind::hidden || weight.kind == Kind::unusual) {
-            from_the_packer += weight.points;
+    return std::ranges::find(signs, sign, &FoundSign::sign) != signs.end();
+}
+
+// Puts the score together, part by part.
+class Sum {
+public:
+    void add(int points, std::string text, std::string_view summary = {})
+    {
+        score_.points += points;
+        score_.parts.push_back({points, std::move(text)});
+        const bool is_new = std::ranges::find(score_.summary, summary) == score_.summary.end();
+        if (!summary.empty() && is_new) {
+            score_.summary.push_back(summary);
         }
     }
-    if (from_the_packer > most_points_if_packed) {
-        score.parts.push_back(
-            {most_points_if_packed - from_the_packer,
-             std::format("it's packed with {}, and that alone isn't a reason for a warning",
-                         packer->detail)});
+
+    // What the model says, and the signs that explain it.
+    void add(const Evidence& evidence, std::span<const FoundSign> signs)
+    {
+        std::string text = with_detail(text_of(evidence.topic), evidence.detail);
+        bool has_signs = false;
+        for (const FoundSign& found : signs) {
+            const Meaning& meaning = meaning_of(found.sign);
+            if (meaning.topic == evidence.topic) {
+                text += has_signs ? ", " : ": ";
+                text += meaning.text;
+                has_signs = true;
+            }
+        }
+        std::string_view summary;
+        if (evidence.points >= enough_for_summary) {
+            summary = is_unusual;
+            if (has_signs && evidence.topic == Topic::randomness) {
+                summary = is_hidden;
+            } else if (has_signs && evidence.topic == Topic::functions) {
+                summary = is_able;
+            }
+        }
+        add(evidence.points, std::move(text), summary);
     }
-}
+
+    [[nodiscard]] bool empty() const { return score_.parts.empty(); }
+
+    [[nodiscard]] Score result() &&
+    {
+        score_.points = std::max(score_.points, 0);
+        return std::move(score_);
+    }
+
+private:
+    static constexpr int enough_for_summary = 20;
+
+    Score score_;
+};
 
 } // namespace
 
-Score score_of(std::span<const FoundSign> signs, const SignatureInfo& signature)
+Score score_of(std::span<const FoundSign> signs, const std::optional<LearnedScore>& learned,
+               const SignatureInfo& signature)
 {
-    Score score;
-    const auto add_summary = [&score](std::string_view text) {
-        if (std::ranges::find(score.summary, text) == score.summary.end()) {
-            score.summary.push_back(text);
+    Sum sum;
+    if (learned) {
+        std::vector<Evidence> evidence = learned->evidence;
+        std::ranges::stable_sort(evidence, std::greater<>(), &Evidence::points);
+        for (const Evidence& one : evidence) {
+            if (one.points != 0) {
+                sum.add(one, signs);
+            }
         }
-    };
+    }
     for (const FoundSign& found : signs) {
-        const Weight& weight = weight_of(found.sign);
-        if (weight.points > 0) {
-            score.parts.push_back(
-                {weight.points, found.detail.empty()
-                                    ? std::string(weight.text)
-                                    : std::format("{} ({})", weight.text, found.detail)});
-            add_summary(summary_of(weight.kind));
+        const Meaning& meaning = meaning_of(found.sign);
+        if (meaning.points > 0) {
+            sum.add(meaning.points, with_detail(meaning.text, found.detail), meaning.summary);
         }
     }
     if (signature.state == SignatureInfo::State::changed) {
-        score.parts.push_back(
-            {points_if_changed, std::format("somebody has changed it since {} signed it, or the "
-                                            "signature comes from another program",
-                                            name_of_signer(signature))});
-        add_summary("its signature doesn't fit");
+        sum.add(points_if_changed,
+                std::format("somebody has changed it since {} signed it, or the signature comes "
+                            "from another program",
+                            name_of_signer(signature)),
+                is_changed);
     }
-    if (score.parts.empty()) {
-        return score;
+    if (sum.empty()) {
+        return {};
     }
     // Everything from here on takes points away. Attackers can pack their programs with UPX as
     // well, so ICE has to learn how to unpack that. The other two don't help them much: nobody
     // can start a library, and a signature needs a certificate that Windows trusts.
-    limit_if_packed(signs, score);
-    if (std::ranges::find(signs, Sign::not_startable, &FoundSign::sign) != signs.end()) {
-        const Weight& weight = weight_of(Sign::not_startable);
-        score.parts.push_back({weight.points, std::string(weight.text)});
+    if (const auto packer = std::ranges::find(signs, Sign::packer, &FoundSign::sign);
+        packer != signs.end()) {
+        sum.add(points_if_packed, std::format("it's packed with {}, and many harmless programs "
+                                              "are too",
+                                              packer->detail));
+    }
+    if (!learned && has(signs, Sign::not_startable)) { // the model already knows this
+        sum.add(points_if_not_startable,
+                "nobody can start it directly, because it's only a part for other programs");
     }
     if (signature.state == SignatureInfo::State::genuine) {
-        score.parts.push_back(
-            {points_if_genuine, std::format("it's signed by {}, and nobody has changed it since",
-                                            name_of_signer(signature))});
+        sum.add(points_if_genuine, std::format("it's signed by {}, and nobody has changed it since",
+                                               name_of_signer(signature)));
     }
-    for (const Score::Part& part : score.parts) {
-        score.points += part.points;
-    }
-    score.points = std::max(score.points, 0);
-    return score;
+    return std::move(sum).result();
 }
 
-bool signature_matters(std::span<const FoundSign> signs)
+bool signature_matters(std::span<const FoundSign> signs, const std::optional<LearnedScore>& learned)
 {
     SignatureInfo worst;
     worst.state = SignatureInfo::State::changed;
-    return score_of(signs, worst).points >= warning_from;
+    return score_of(signs, learned, worst).points >= warning_from;
 }
 
 Reason to_reason(const Score& score)

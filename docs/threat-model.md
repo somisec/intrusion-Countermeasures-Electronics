@@ -18,16 +18,19 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 | | Give a program the name of a document or a picture | Look at the first bytes of every file, and report a program that hides what it is |
 | | Write headers that show the scanner something else than Windows | [Read a program](inside-programs.md) the way Windows does, and let Windows prove it in a test |
 | | Put the signature of another company into a program, or make one with its name | Let Windows check every signature that could matter. A wrong one makes a program more suspicious |
+| | Read the [learned model](learned-model.md), and change a program until it looks harmless | One half of the model only asks for what is hard to change, and nothing that somebody adds can speak for a program there. The other half can only speak against it |
 | | Add hundreds of megabytes to a file, so that the scanner gives up on it | No size limit. If the rules need far too long for a file, it's suspicious |
 | | Change a file that was clean, and put back its size and all of its dates | Compare the number that Windows gives to every change on a drive. Only an administrator could fake that one |
 | Someone who shares a file with rules | Crash ICE, fill the memory or read other files with a rule | Limits on everything in a rule file, a time limit for every scanned file, no `include`, and a fuzzer that throws random rules at our own parser |
 | Someone who gets into a library that ICE uses | Put a back door into the next version | The exact version and checksum of every library, no updates without a look at them, and only the parts that ICE needs |
 | Someone who gets into a project that ICE takes rules from | Add a rule that finds harmless files, so that ICE reports them | The rules are in ICE's own repository, and only change when somebody imports new ones and looks at them. ICE never touches files in the Windows folder, and asks before it moves anything |
+| Someone who can choose what the model learns from | Let it learn that some malware is harmless | One version of the dataset, with a checksum. Only well-known free programs, on a list that everybody can see. And a limit for every malware family |
 | Someone who can put a file next to ICE | Plant a fake DLL, for example in the Downloads folder | Load DLLs only from Windows' own folder |
 | Someone who uses files from Windows for an attack | Get Windows' own files on a list, so that ICE removes them | Check Microsoft's signature on every file that a list reports |
 | A normal program on the same PC | Trick the service into moving or overwriting a file it shouldn't touch | Open a file once and keep the handle, and check who sends each request |
 | Someone on the network | Send fake or outdated rules | Signed updates with a version number |
 | Someone contributing code | Slip in a back door | Review of every change, automated tests, fixed versions of all tools |
+| | Change a number in the model, so that it overlooks something. Nobody can see that | GitHub trains the model, and its checksum is in the log of that run. See [model/README.md](../model/README.md#train-it-again) |
 
 ## What it must never do
 
@@ -41,7 +44,7 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 
 - **Malware that already has administrator rights.** It can shut the service down. Windows only protects a service against that for members of the Microsoft Virus Initiative.
 - **The first moment of a new file.** Until stage 5, the scanner sees a file just after it was written, so it can't stop someone from opening it right away. [In the background](background.md) lists what else it misses there.
-- **Code that hides from the rules.** Rules only see what a file contains in plain text. They know a few tricks, such as the name of a function that is glued together from pieces. But code that is packed, encrypted or disguised in a new way gets past them. That goes for the rules for malware families too. [Stage 2](stage-2.md#the-attack-that-works) shows how little it takes. [The score](score.md) warns about many programs that hide their code. But it leaves out those that are packed with UPX, because harmless ones do that too, and there are other ways around it as well.
+- **Code that hides from the rules.** Rules only see what a file contains in plain text. They know a few tricks, such as the name of a function that is glued together from pieces. But code that is packed, encrypted or disguised in a new way gets past them. That goes for the rules for malware families too. [Stage 2](stage-2.md#the-attack-that-works) shows how little it takes. [The learned model](learned-model.md) warns about most programs that hide their code in a strange way. But it has no idea what the hidden code does, so malware that looks like a normal program gets past it.
 - **Other names that lie.** ICE knows three tricks, such as `invoice.pdf.exe`. A program called `Invoice (PDF).exe` with the icon of a document fools people as well, and ICE says nothing about it.
 - **What is on the disk of a virtual machine.** If a disk from VirtualBox, VMware or QEMU is over 64 MB, ICE only compares its hash, and says so. Somebody can make another file look like such a disk. But its name has to end in `.vdi`, `.sav`, `.vmdk` or `.qcow2` as well, so neither Windows nor a web server would run it.
 - **A change that isn't on the disk yet.** A program can open a clean file and change it only in memory. Windows counts that change when the program closes the file. Until then, a scan can leave the file out as unchanged. `ice scan --all` reads it.
@@ -55,7 +58,7 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 ## What it trusts
 
 - Windows itself, including its cryptography and signature checks.
-- Genuine signatures from others, unless a rule or a list finds something. The [score](score.md) of such a program is hardly ever high enough for a warning.
+- Genuine signatures from others, unless a rule or a list finds something. They take away 200 [points](score.md), so the score of such a program is hardly ever high enough for a warning.
 - Files that Microsoft signed as a part of Windows. Drivers from other companies don't count, although Microsoft signs those too, because attackers have got a signature for their own drivers that way.
 - The administrator of the PC.
 - The files that the user marks with `ice trust`, as long as their contents don't change.

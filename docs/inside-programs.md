@@ -29,6 +29,7 @@ None of these proves anything. Many harmless programs are packed as well.
 | What it uses | The functions of Windows and of other libraries. They hint at what a program can do. `--functions` shows their names |
 | What it offers | Functions for other programs, above all in a DLL |
 | What comes after the last section | Windows doesn't load this part. Installers keep their files there, but it's also a place to hide something |
+| It only starts a program in Python | PyInstaller has packed a script together with everything that it needs. ICE only sees the small program in front of it, and that one is always the same |
 
 ## How it works
 

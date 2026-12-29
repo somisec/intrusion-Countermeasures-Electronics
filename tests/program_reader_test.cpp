@@ -3,6 +3,7 @@
 
 #include "ice/byte_io.h"
 #include "ice/contents.h"
+#include "ice/learned_model.h"
 #include "ice/program_info.h"
 #include "ice/scan_messages.h"
 #include "ice/signs.h"
@@ -176,19 +177,39 @@ TEST(ReadProgram, FindsTheFunctionsThatItOffers)
     EXPECT_EQ(info.exports, expected);
 }
 
-TEST(ReadProgram, KnowsWhetherThereAreResourcesAndDebugInformation)
+TEST(ReadProgram, KnowsHowLargeTheListsAre)
+{
+    using ice::ProgramList;
+    for (const bool is_64_bit : {false, true}) {
+        TestProgram program;
+        program.is_64_bit = is_64_bit;
+        std::string bytes = program.build();
+        EXPECT_EQ(read(bytes).list_sizes, (std::array<std::uint32_t, 16>{}));
+        EXPECT_FALSE(read(bytes).has(ProgramList::resources));
+
+        put(bytes, program.directory(2) + 4, 1000, 4);
+        put(bytes, program.directory(13) + 4, 17, 4);
+        put(bytes, program.directory(15) + 4, 0xFFFF'FFFF, 4);
+        const ice::ProgramInfo info = read(bytes);
+        EXPECT_TRUE(info.has(ProgramList::resources));
+        EXPECT_FALSE(info.has(ProgramList::debug_info));
+        EXPECT_EQ(info.size_of(ProgramList::resources), 1000U);
+        EXPECT_EQ(info.size_of(ProgramList::delayed_imports), 17U);
+        EXPECT_EQ(info.list_sizes.back(), 0xFFFF'FFFFU);
+
+        // Windows doesn't look at a list if the headers say that there are fewer of them.
+        put(bytes, program.directory(0) - 4, 2, 4);
+        EXPECT_FALSE(read(bytes).has(ProgramList::resources));
+    }
+}
+
+TEST(ReadProgram, KnowsHowMuchMemoryTheProgramNeeds)
 {
     TestProgram program;
-    std::string bytes = program.build();
-    EXPECT_FALSE(read(bytes).has_resources);
-    EXPECT_FALSE(read(bytes).has_debug_info);
-    put(bytes, program.directory(2) + 4, 1000, 4);
-    EXPECT_TRUE(read(bytes).has_resources);
-    EXPECT_FALSE(read(bytes).has_debug_info);
-    put(bytes, program.directory(2) + 4, 0, 4);
-    put(bytes, program.directory(6) + 4, 28, 4);
-    EXPECT_FALSE(read(bytes).has_resources);
-    EXPECT_TRUE(read(bytes).has_debug_info);
+    program.sections[0].memory_size = 0x5001;
+    const ice::ProgramInfo info = read(program.build());
+    EXPECT_EQ(info.memory_size, 0x7000U); // the headers need a page as well
+    EXPECT_EQ(info.memory_step, 0x1000U);
 }
 
 TEST(ReadProgram, FindsWhatComesAfterTheLastSection)
@@ -285,6 +306,29 @@ TEST(ReadProgram, NoticesDotNet)
     EXPECT_TRUE(read(bytes).is_dotnet);
     put(bytes, 0x400, 71, 4);
     EXPECT_FALSE(read(bytes).is_dotnet);
+}
+
+TEST(ReadProgram, NoticesPython)
+{
+    const std::string mark = "MEI\x0C\x0B\x0A\x0B\x0E";
+    TestProgram program;
+    program.overlay = std::string(10'000, 'x') + mark + std::string(80, 'x');
+    EXPECT_TRUE(read(program.build()).is_python);
+    program.signature = "signature";
+    EXPECT_TRUE(read(program.build()).is_python);
+    program.overlay = "something else";
+    EXPECT_FALSE(read(program.build()).is_python);
+    EXPECT_TRUE(read(program.build() + mark).is_python) << "it can also come after the signature";
+
+    program.overlay = mark;
+    EXPECT_TRUE(read(program.build()).is_python);
+    program.overlay = mark + std::string(4096, 'x');
+    EXPECT_FALSE(read(program.build()).is_python) << "it's too far away from the end";
+    program.overlay = "MEI and something else";
+    EXPECT_FALSE(read(program.build()).is_python);
+    program.overlay = "";
+    program.sections.push_back({".data", mark});
+    EXPECT_FALSE(read(program.build()).is_python);
 }
 
 // Windows' own programs have a checksum in the place of the date. As a date, that could be in
@@ -592,7 +636,7 @@ TEST(ReadProgram, FindsHeadersInUnusualPlaces)
     TestProgram program;
     program.imports = {{"KERNEL32.dll", {"ReadFile"}}};
     const std::string good = program.build();
-    const ice::ProgramInfo expected = read(good);
+    ice::ProgramInfo expected = read(good);
     // They start later, and there is a gap in front of the table with the sections.
     std::string bytes = good;
     const std::size_t table = program.section(0);
@@ -605,7 +649,125 @@ TEST(ReadProgram, FindsHeadersInUnusualPlaces)
     bytes.replace(start, headers.size(), headers);
     put(bytes, 60, start, 4);
     put(bytes, start + 20, table - TestProgram::start - 24 + 40, 2);
+    expected.build.headers_start = start;
     EXPECT_EQ(read(bytes), expected);
+}
+
+TEST(ReadProgram, KnowsHowTheProgramWasBuilt)
+{
+    const TestProgram program;
+    std::string bytes = program.build();
+    constexpr std::size_t second = TestProgram::start + 24;
+    put(bytes, second + 2, 14, 1);
+    put(bytes, second + 3, 44, 1);
+    put(bytes, second + 4, 0x2000, 4);
+    put(bytes, second + 8, 0x3000, 4);
+    put(bytes, second + 12, 0x4000, 4);
+    put(bytes, second + 40, 10, 2);
+    put(bytes, second + 42, 1, 2);
+    put(bytes, second + 44, 3, 2);
+    put(bytes, second + 46, 7, 2);
+    put(bytes, second + 48, 6, 2);
+    put(bytes, second + 50, 2, 2);
+    put(bytes, second + 64, 12'345, 4);
+    put(bytes, second + 70, 0x8160, 2);
+    put(bytes, second + 72, 0x5'0020'0000, 8);
+    const ice::BuildInfo expected{.linker = {14, 44},
+                                  .windows = {10, 1},
+                                  .subsystem = {6, 2},
+                                  .own = {3, 7},
+                                  .characteristics = 0x22,
+                                  .protections = 0x8160,
+                                  .headers_start = TestProgram::start,
+                                  .headers_size = 0x400,
+                                  .code_size = 0x2000,
+                                  .data_size = 0x3000,
+                                  .zeros_size = 0x4000,
+                                  .stack_size = 0x5'0020'0000,
+                                  .base = 0x1'4000'0000,
+                                  .has_checksum = true};
+    EXPECT_EQ(read(bytes).build, expected);
+
+    TestProgram old;
+    old.is_64_bit = false;
+    const ice::BuildInfo build = read(old.build()).build;
+    EXPECT_EQ(build.base, 0x40'0000U);
+    EXPECT_EQ(build.stack_size, 0x10'0000U);
+    EXPECT_FALSE(build.has_checksum);
+}
+
+// Microsoft's linker writes down its tools, and hides them a little. A tool is a kind and a
+// version.
+std::string with_tools(const std::vector<std::uint32_t>& tools, const std::string& last_word,
+                       const std::string& before = {})
+{
+    constexpr std::uint32_t key = 0x9ABC'DEF1;
+    std::string list = before + to_bytes_of(0x536E'6144 ^ key, 4); // DanS
+    for (int i = 0; i < 3; ++i) {
+        list += to_bytes_of(key, 4);
+    }
+    for (const std::uint32_t tool : tools) {
+        list += to_bytes_of(tool ^ key, 4) + to_bytes_of(1 ^ key, 4);
+    }
+    list += last_word + to_bytes_of(key, 4);
+
+    // The real headers have to make room for this.
+    constexpr std::size_t start = 0x200;
+    const TestProgram program;
+    std::string bytes = program.build();
+    const std::string headers =
+        bytes.substr(TestProgram::start, program.section(1) - TestProgram::start);
+    bytes.replace(start, headers.size(), headers);
+    list.resize(start - TestProgram::start);
+    bytes.replace(TestProgram::start, list.size(), list);
+    put(bytes, 60, start, 4);
+    return bytes;
+}
+
+TEST(ReadProgram, KnowsTheToolsOfMicrosoftsLinker)
+{
+    EXPECT_EQ(read(TestProgram{}.build()).build.tool_count, 0U);
+
+    const std::string good = with_tools({0x0101'7A40, 0x0105'87F8, 0x0102'7A40}, "Rich");
+    EXPECT_EQ(read(good).build.tool_count, 3U);
+    EXPECT_EQ(read(good).build.newest_tool, 0x87F8U);
+    EXPECT_EQ(read(with_tools({}, "Rich")).build.tool_count, 0U);
+    EXPECT_EQ(read(with_tools({0x0101'7A40}, "Rice")).build.tool_count, 0U);
+}
+
+// The learned model knows such programs from pefile, so this has to find the same nonsense.
+TEST(ReadProgram, FindsTheSameToolsAsPefileInAStrangeList)
+{
+    const std::vector<std::uint32_t> tools{0x0101'7A40, 0x0105'87F8, 0x0102'7A40};
+    std::string bytes = with_tools(tools, "Rich");
+    put(bytes, 0x80, 0, 4); // no DanS, but nobody looks at that
+    EXPECT_EQ(read(bytes).build.tool_count, 3U);
+
+    // Now it starts in the middle of a line, and counts the lines from there.
+    const ice::BuildInfo later = read(with_tools(tools, "Rich", "1234")).build;
+    EXPECT_EQ(later.tool_count, 4U);
+    EXPECT_EQ(later.newest_tool, 1U);
+    EXPECT_EQ(read(with_tools(tools, "Rich", "1")).build.tool_count, 0U);
+
+    // The word can also be in the first of the real headers, but not in the second one.
+    const std::string none = with_tools({}, "Rice");
+    bytes = none;
+    bytes.replace(0x200 + 16, 4, "Rich");
+    EXPECT_EQ(read(bytes).build.tool_count, (0x210U - 0x90) / 8);
+    bytes = none;
+    bytes.replace(0x200 + 24 + 44, 4, "Rich");
+    EXPECT_EQ(read(bytes).build.tool_count, 0U);
+
+    // If the real headers start early, there is no room for a list.
+    const TestProgram program;
+    bytes = program.build();
+    const std::string headers =
+        bytes.substr(TestProgram::start, program.section(1) - TestProgram::start);
+    bytes.replace(0x40, headers.size(), headers);
+    put(bytes, 60, 0x40, 4);
+    bytes.replace(0x300, 4, "Rich");
+    EXPECT_EQ(read(bytes).build.headers_start, 0x40U);
+    EXPECT_EQ(read(bytes).build.tool_count, 0U);
 }
 
 // If the sections have to share pages in memory, Windows takes the whole file as it is. So it
@@ -844,12 +1006,14 @@ TEST(ReadProgram, DoesNotMeasureTheSameBytesForever)
         bytes.replace(program.section(i) + 16, 8, bytes.substr(program.section(0) + 16, 8));
     }
     CountingContents contents(bytes);
-    const ice::ProgramInfo info =
-        read_program(contents, {.measured_per_section = 1024 * 1024, .measured = 5'000'000});
-    EXPECT_EQ(info.sections.size(), 500U);
-    EXPECT_EQ(info.sections.at(3).entropy, 0.0);
-    EXPECT_EQ(info.sections.at(4).entropy, std::nullopt);
+    const ice::ProgramInfo info = read_program(contents, {.measured = 5'000'000});
     EXPECT_LT(contents.bytes_read, 6'000'000U);
+    // It still looks at a piece of every section.
+    ASSERT_EQ(info.sections.size(), 500U);
+    for (const ice::ProgramSection& section : info.sections) {
+        ASSERT_EQ(section.entropy, 0.0);
+    }
+    EXPECT_NO_THROW((void)read(bytes, {.measured = 1}));
 }
 
 TEST(ReadProgram, TakesPiecesFromAllOverALargeSection)
@@ -871,38 +1035,6 @@ TEST(ReadProgram, TakesPiecesFromAllOverALargeSection)
     EXPECT_LT(contents.bytes_read, 3 * 1024 * 1024);
 }
 
-// A scan leaves out a part of the work, but it has to come to the same result.
-TEST(ReadProgram, MeasuresLessForAScan)
-{
-    std::string random(30'000, '\0');
-    for (std::size_t i = 0; i < random.size(); ++i) {
-        random[i] = static_cast<char>(i * 2'654'435'761U >> 13);
-    }
-    TestProgram program;
-    program.sections = {{".text", random, TestProgram::can_run},
-                        {".small", std::string(5120, 'x')},
-                        {".rsrc", random + random},
-                        {".data", random.substr(0, 25'000), TestProgram::can_write}};
-    for (const bool has_large_overlay : {false, true}) {
-        program.overlay = std::string(has_large_overlay ? 200'000 : 30'000, 'o');
-        const std::string bytes = program.build();
-        const ice::ProgramInfo everything_in_it = read(bytes);
-        const ice::ProgramInfo for_a_scan = read(bytes, {.measure_everything = false});
-        EXPECT_GT(everything_in_it.sections[0].entropy, 7.9);
-        EXPECT_EQ(everything_in_it.sections[1].entropy, 0.0);
-        EXPECT_EQ(everything_in_it.overlay_entropy, 0.0);
-        EXPECT_EQ(for_a_scan.sections[1].entropy, std::nullopt);
-        for (const std::size_t i : {0U, 2U, 3U}) {
-            EXPECT_EQ(for_a_scan.sections[i].entropy, everything_in_it.sections[i].entropy) << i;
-        }
-        EXPECT_EQ(for_a_scan.overlay.size, everything_in_it.overlay.size);
-        EXPECT_EQ(for_a_scan.overlay_entropy.has_value(), has_large_overlay);
-
-        EXPECT_EQ(find_signs(for_a_scan), find_signs(everything_in_it));
-        EXPECT_EQ(find_signs(for_a_scan).size(), has_large_overlay ? 5U : 4U);
-    }
-}
-
 // The rest are attacks without a plan. Nothing here may crash, take forever or give an answer
 // that ICE wouldn't accept from the worker.
 
@@ -915,6 +1047,7 @@ void attack_with(const std::string& bytes)
     try {
         report.program = read_program(contents);
         report.signs = find_signs(*report.program);
+        report.learned = ask_model(*report.program);
     } catch (const ice::DamagedData& error) {
         report.program_problem = error.what();
     }
@@ -923,6 +1056,7 @@ void attack_with(const std::string& bytes)
     const ice::WorkerAnswer answer = ice::read_worker_answer(message);
     ASSERT_EQ(std::get<ice::FileReport>(answer).program, report.program);
     ASSERT_EQ(std::get<ice::FileReport>(answer).signs, report.signs);
+    ASSERT_EQ(std::get<ice::FileReport>(answer).learned, report.learned);
 }
 
 } // namespace

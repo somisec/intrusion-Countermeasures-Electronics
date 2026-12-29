@@ -5,6 +5,7 @@
 #include "../tests/test_program.h"
 #include "ice/byte_io.h"
 #include "ice/contents.h"
+#include "ice/learned_model.h"
 #include "ice/program_reader.h"
 #include "ice/scan_messages.h"
 #include "ice/score.h"
@@ -77,6 +78,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         return 0; // that's the right answer to nonsense
     }
     report.signs = find_signs(*report.program);
+    report.learned = ask_model(*report.program);
     for (const ice::ProgramSection& section : report.program->sections) {
         check(section.in_file.start + section.in_file.size <= size);
     }
@@ -86,6 +88,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     const auto answer = ice::read_worker_answer(to_bytes(ice::WorkerAnswer(report)));
     check(std::get<ice::FileReport>(answer).program == report.program);
     check(std::get<ice::FileReport>(answer).signs == report.signs);
-    check(score_of(report.signs, {}).points >= 0);
+    check(std::get<ice::FileReport>(answer).learned == report.learned);
+    check(score_of(report.signs, report.learned, {}).points >= 0);
     return 0;
 }

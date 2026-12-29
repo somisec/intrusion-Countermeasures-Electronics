@@ -2,6 +2,7 @@
 #pragma once
 
 #include "ice/file_type.h"
+#include "ice/learned_score.h"
 #include "ice/program_info.h"
 #include "ice/rule_info.h"
 #include "ice/sha256.h"
@@ -66,10 +67,11 @@ struct CantRead {
 struct FileReport {
     Sha256Digest hash{};
     FileType type = FileType::unknown;
-    bool rules_left_out = false;   // see is_virtual_disk()
-    std::vector<RuleInfo> matches; // the rules that found something
-    std::string problem;           // why the rules couldn't finish. Empty if they could
-    std::vector<FoundSign> signs;  // only for a Windows program
+    bool rules_left_out = false;         // see is_virtual_disk()
+    std::vector<RuleInfo> matches;       // the rules that found something
+    std::string problem;                 // why the rules couldn't finish. Empty if they could
+    std::vector<FoundSign> signs;        // only for a Windows program
+    std::optional<LearnedScore> learned; // the same, but the model doesn't know .NET
 
     // Only for a Windows program, and only if the order was to look inside.
     std::optional<ProgramInfo> program;

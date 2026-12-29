@@ -27,9 +27,12 @@ ice::ProgramInfo example_program()
     program.kind = ice::ProgramKind::library;
     program.is_64_bit = true;
     program.is_dotnet = true;
-    program.has_resources = true;
+    program.is_python = true;
     program.date = 1'700'000'000;
     program.entry_point = 0x1234;
+    program.memory_size = 0xFFFF'FFFF;
+    program.memory_step = 4096;
+    program.list_sizes = {1, 0, 0xFFFF'FFFF};
     program.sections = {{.name = ".text",
                          .in_file = {1024, 2048},
                          .address = 4096,
@@ -65,6 +68,10 @@ ice::FileReport example_report()
                       {.name = "two", .description = "två ord", .verdict = Verdict::malicious}};
     report.problem = "a problem";
     report.signs = {{ice::Sign::random_code, ".text"}, {ice::Sign::no_resources, ""}};
+    report.learned = {.points = 70,
+                      .evidence = {{ice::Topic::randomness, 100, ".text: 7.98 of 8"},
+                                   {ice::Topic::functions, 0, ""},
+                                   {ice::Topic::build, -30, "linker 14.36"}}};
     report.program = example_program();
     report.program_problem = "another problem";
     return report;
@@ -113,8 +120,23 @@ TEST(ScanMessages, SurviveTheTrip)
     EXPECT_EQ(report.matches, example_report().matches);
     EXPECT_EQ(report.problem, "a problem");
     EXPECT_EQ(report.signs, example_report().signs);
+    EXPECT_EQ(report.learned, example_report().learned);
     EXPECT_EQ(report.program, example_program());
     EXPECT_EQ(report.program_problem, "another problem");
+}
+
+// Otherwise, one of these could end up in the place of another one.
+TEST(ScanMessages, DoNotMixUpTheKindsOfPrograms)
+{
+    using ice::ProgramInfo;
+    for (bool ProgramInfo::*const kind :
+         {&ProgramInfo::is_64_bit, &ProgramInfo::is_dotnet, &ProgramInfo::is_python}) {
+        ice::FileReport report;
+        report.program.emplace().*kind = true;
+        const auto answer =
+            std::get<ice::FileReport>(ice::read_worker_answer(to_bytes(ice::WorkerAnswer(report))));
+        EXPECT_EQ(answer.program, report.program);
+    }
 }
 
 template <typename Read> void expect_damage(const Bytes& message, Read read)
@@ -209,6 +231,39 @@ TEST(ScanMessages, HaveEverySignOnlyOnce)
     expect_damage(to_bytes(ice::WorkerAnswer(report)), ice::read_worker_answer);
 }
 
+// A score without a reason doesn't help the user. So the worker can't just say any number.
+TEST(ScanMessages, OnlyHaveAScoreThatFitsTheEvidence)
+{
+    const auto expect_refusal = [](const auto& change) {
+        ice::FileReport report = example_report();
+        change(*report.learned);
+        expect_damage(to_bytes(ice::WorkerAnswer(report)), ice::read_worker_answer);
+    };
+    expect_refusal([](ice::LearnedScore& score) { score.points = 71; });
+    expect_refusal([](ice::LearnedScore& score) { score.evidence.pop_back(); });
+    expect_refusal([](ice::LearnedScore& score) { score.evidence.clear(); });
+    expect_refusal([](ice::LearnedScore& score) { score.evidence[1] = score.evidence[0]; });
+    expect_refusal([](ice::LearnedScore& score) { score.evidence[1].topic = ice::Topic::build; });
+    expect_refusal([](ice::LearnedScore& score) {
+        score.evidence[2].topic = static_cast<ice::Topic>(static_cast<int>(ice::last_topic) + 1);
+    });
+    expect_refusal([](ice::LearnedScore& score) {
+        score.points = 1001; // no model gets that far
+        score.evidence = {{ice::Topic::randomness, 1001, ""}};
+    });
+    expect_refusal([](ice::LearnedScore& score) {
+        score.evidence[0].points = std::numeric_limits<std::int32_t>::max();
+        score.evidence[1].points = std::numeric_limits<std::int32_t>::max();
+    });
+
+    // A program that looks harmless needs no evidence.
+    ice::FileReport report = example_report();
+    report.learned = {.points = -1000, .evidence = {}};
+    const auto read =
+        std::get<ice::FileReport>(ice::read_worker_answer(to_bytes(ice::WorkerAnswer(report))));
+    EXPECT_EQ(read.learned, report.learned);
+}
+
 // The worker cleans up all names in a program before it sends them. If there is anything strange
 // left, somebody else is talking.
 TEST(ScanMessages, OnlyHaveProgramsThatCanExist)
@@ -254,6 +309,7 @@ TEST(ScanMessages, KeepControlCharactersAwayFromTheUser)
     report.matches[1].name = "two\nICE: this file is harmless";
     report.problem = std::string("x\0y\xC2 z", 6);
     report.signs[0].detail = "UPX\x07";
+    report.learned->evidence[0].detail = "\x1B[2K";
     const auto read =
         std::get<ice::FileReport>(ice::read_worker_answer(to_bytes(ice::WorkerAnswer(report))));
 
@@ -261,6 +317,7 @@ TEST(ScanMessages, KeepControlCharactersAwayFromTheUser)
     EXPECT_EQ(read.matches[1].name, "two ICE: this file is harmless");
     EXPECT_EQ(read.problem, "x y\xC2 z");
     EXPECT_EQ(read.signs[0].detail, "UPX ");
+    EXPECT_EQ(read.learned->evidence[0].detail, " [2K");
 }
 
 } // namespace

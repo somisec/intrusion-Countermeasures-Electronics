@@ -130,6 +130,60 @@ std::vector<ExportedFunction> read_exports(ByteReader& reader)
     return functions;
 }
 
+void write_version(ByteWriter& writer, const ProgramVersion& version)
+{
+    writer.number16(version.major);
+    writer.number16(version.minor);
+}
+
+ProgramVersion read_version(ByteReader& reader)
+{
+    const std::uint16_t major = reader.number16();
+    return {major, reader.number16()};
+}
+
+void write_build(ByteWriter& writer, const BuildInfo& build)
+{
+    write_version(writer, build.linker);
+    write_version(writer, build.windows);
+    write_version(writer, build.subsystem);
+    write_version(writer, build.own);
+    writer.number16(build.tool_count);
+    writer.number16(build.newest_tool);
+    writer.number16(build.characteristics);
+    writer.number16(build.protections);
+    writer.number32(build.headers_start);
+    writer.number32(build.headers_size);
+    writer.number32(build.code_size);
+    writer.number32(build.data_size);
+    writer.number32(build.zeros_size);
+    writer.number64(build.stack_size);
+    writer.number64(build.base);
+    writer.number16(build.has_checksum ? 1 : 0);
+}
+
+BuildInfo read_build(ByteReader& reader)
+{
+    BuildInfo build;
+    build.linker = read_version(reader);
+    build.windows = read_version(reader);
+    build.subsystem = read_version(reader);
+    build.own = read_version(reader);
+    build.tool_count = reader.number16();
+    build.newest_tool = reader.number16();
+    build.characteristics = reader.number16();
+    build.protections = reader.number16();
+    build.headers_start = reader.number32();
+    build.headers_size = reader.number32();
+    build.code_size = reader.number32();
+    build.data_size = reader.number32();
+    build.zeros_size = reader.number32();
+    build.stack_size = reader.number64();
+    build.base = reader.number64();
+    build.has_checksum = read_bool(reader);
+    return build;
+}
+
 } // namespace
 
 void write_program(ByteWriter& writer, const ProgramInfo& program)
@@ -138,11 +192,17 @@ void write_program(ByteWriter& writer, const ProgramInfo& program)
     write_enum(writer, program.kind);
     writer.number16(program.is_64_bit ? 1 : 0);
     writer.number16(program.is_dotnet ? 1 : 0);
-    writer.number16(program.has_resources ? 1 : 0);
-    writer.number16(program.has_debug_info ? 1 : 0);
+    writer.number16(program.is_python ? 1 : 0);
+    writer.number64(program.file_size);
     writer.number16(program.date ? 1 : 0);
     writer.number32(program.date.value_or(0));
     writer.number32(program.entry_point);
+    writer.number32(program.memory_size);
+    writer.number32(program.memory_step);
+    for (const std::uint32_t size : program.list_sizes) {
+        writer.number32(size);
+    }
+    write_build(writer, program.build);
     writer.number64(program.sections.size());
     for (const ProgramSection& section : program.sections) {
         write_section(writer, section);
@@ -170,8 +230,8 @@ ProgramInfo read_program_info(ByteReader& reader)
     program.kind = read_enum(reader, last_program_kind);
     program.is_64_bit = read_bool(reader);
     program.is_dotnet = read_bool(reader);
-    program.has_resources = read_bool(reader);
-    program.has_debug_info = read_bool(reader);
+    program.is_python = read_bool(reader);
+    program.file_size = reader.number64();
     const bool has_date = read_bool(reader);
     const std::uint32_t date = reader.number32();
     if (has_date) {
@@ -180,6 +240,12 @@ ProgramInfo read_program_info(ByteReader& reader)
         throw DamagedData("there is a date in a message that shouldn't be there");
     }
     program.entry_point = reader.number32();
+    program.memory_size = reader.number32();
+    program.memory_step = reader.number32();
+    for (std::uint32_t& size : program.list_sizes) {
+        size = reader.number32();
+    }
+    program.build = read_build(reader);
     for (std::uint64_t left = reader.number64(); left > 0; --left) {
         program.sections.push_back(read_section(reader));
     }

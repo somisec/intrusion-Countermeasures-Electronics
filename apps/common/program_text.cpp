@@ -63,6 +63,10 @@ std::string basics(const ice::ProgramInfo& program)
         std::format("Inside, it's a {}{}, for {} processors ({}-bit).",
                     ice::to_string(program.kind), program.is_dotnet ? " for .NET" : "",
                     ice::to_string(program.processor), program.is_64_bit ? 64 : 32);
+    if (program.is_python) {
+        text += "\n    It only starts a program in Python. PyInstaller has packed that one, so ICE "
+                "can't look into it.";
+    }
     if (!program.own_name.empty()) {
         text += std::format("\n    It calls itself {}.", program.own_name);
     }

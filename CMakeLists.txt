@@ -51,6 +51,7 @@ endif()
 enable_testing()
 
 add_subdirectory(engine)
+add_subdirectory(model)
 add_subdirectory(rules)
 
 # The engine and the rules also build on Linux, for the memory checks and for

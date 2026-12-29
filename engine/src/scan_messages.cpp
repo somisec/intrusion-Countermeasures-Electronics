@@ -20,6 +20,22 @@ void check_end(const ByteReader& reader)
     }
 }
 
+// These are the only numbers in the messages that can be below 0.
+void write_points(ByteWriter& writer, std::int32_t points)
+{
+    writer.number32(static_cast<std::uint32_t>(points));
+}
+
+std::int32_t read_points(ByteReader& reader)
+{
+    constexpr std::int32_t most = 1000; // no model gets that far
+    const auto points = static_cast<std::int32_t>(reader.number32());
+    if (points < -most || points > most) {
+        throw DamagedData("a score in a message can't be right");
+    }
+    return points;
+}
+
 void write(ByteWriter& writer, const ReadSoFar& progress)
 {
     write_enum(writer, AnswerKind::read_so_far);
@@ -31,6 +47,17 @@ void write(ByteWriter& writer, const CantRead& problem)
 {
     write_enum(writer, AnswerKind::cant_read);
     writer.number32(problem.error);
+}
+
+void write(ByteWriter& writer, const LearnedScore& score)
+{
+    write_points(writer, score.points);
+    writer.number16(static_cast<std::uint16_t>(score.evidence.size()));
+    for (const Evidence& evidence : score.evidence) {
+        write_enum(writer, evidence.topic);
+        write_points(writer, evidence.points);
+        write_text(writer, evidence.detail);
+    }
 }
 
 void write(ByteWriter& writer, const FileReport& report)
@@ -51,6 +78,10 @@ void write(ByteWriter& writer, const FileReport& report)
         write_enum(writer, found.sign);
         write_text(writer, found.detail);
     }
+    writer.number16(report.learned ? 1 : 0);
+    if (report.learned) {
+        write(writer, *report.learned);
+    }
     writer.number16(report.program ? 1 : 0);
     if (report.program) {
         write_program(writer, *report.program);
@@ -64,6 +95,28 @@ ReadSoFar read_progress(ByteReader& reader)
     progress.state = read_enum(reader, ReadSoFar::State::end_of_file);
     progress.bytes = reader.number64();
     return progress;
+}
+
+LearnedScore read_learned_score(ByteReader& reader)
+{
+    LearnedScore score;
+    score.points = read_points(reader);
+    std::int32_t sum = 0;
+    for (std::uint16_t left = reader.number16(); left > 0; --left) {
+        Evidence evidence;
+        evidence.topic = read_enum(reader, last_topic);
+        evidence.points = read_points(reader);
+        evidence.detail = read_text_for_user(reader, Lines::one);
+        if (!score.evidence.empty() && score.evidence.back().topic >= evidence.topic) {
+            throw DamagedData("the evidence in a message isn't in the right order");
+        }
+        sum += evidence.points;
+        score.evidence.push_back(std::move(evidence));
+    }
+    if (score.points > 0 ? sum != score.points : !score.evidence.empty()) {
+        throw DamagedData("the evidence in a message doesn't fit the score");
+    }
+    return score;
 }
 
 FileReport read_report(ByteReader& reader)
@@ -94,6 +147,9 @@ FileReport read_report(ByteReader& reader)
             throw DamagedData("the signs in a message aren't in the right order");
         }
         report.signs.push_back(std::move(found));
+    }
+    if (read_bool(reader)) {
+        report.learned = read_learned_score(reader);
     }
     if (read_bool(reader)) {
         report.program = read_program_info(reader);

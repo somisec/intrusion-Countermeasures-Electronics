@@ -67,5 +67,5 @@ add_library(ice_scan_service STATIC
 )
 target_link_libraries(ice_scan_service
     PUBLIC ice_platform ice_rule_engine
-    PRIVATE ice_parsers ice_flags
+    PRIVATE ice_model ice_flags
 )

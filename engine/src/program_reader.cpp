@@ -3,7 +3,6 @@
 
 #include "ice/byte_io.h"
 #include "ice/entropy.h"
-#include "ice/signs.h"
 
 #include <algorithm>
 #include <array>
@@ -175,12 +174,12 @@ struct Headers {
     std::uint32_t size_in_memory = 0;
     std::uint32_t size_of_headers = 0;
     std::uint16_t subsystem = 0;
+    BuildInfo build;
 
     // The place of every list in here is fixed.
     std::array<Directory, 16> directories{};
     [[nodiscard]] const Directory& exports() const { return directories[0]; }
     [[nodiscard]] const Directory& imports() const { return directories[1]; }
-    [[nodiscard]] const Directory& resources() const { return directories[2]; }
     [[nodiscard]] const Directory& signature() const { return directories[4]; }
     [[nodiscard]] const Directory& debug() const { return directories[6]; }
     [[nodiscard]] const Directory& addresses() const { return directories[12]; }
@@ -218,6 +217,8 @@ Headers read_headers(File& file)
     headers.symbols_count = first.number32(16);
     headers.section_table = start + 24 + first.number16(20);
     headers.characteristics = first.number16(22);
+    headers.build.headers_start = dos.number32(60);
+    headers.build.characteristics = headers.characteristics;
 
     Record<240> second;
     const std::size_t count = file.read(start + 24, second.bytes());
@@ -238,6 +239,21 @@ Headers read_headers(File& file)
     headers.size_of_headers = second.number32(60);
     headers.subsystem = second.number16(68);
 
+    BuildInfo& build = headers.build;
+    build.linker = {static_cast<std::uint16_t>(second.number(2, 1)),
+                    static_cast<std::uint16_t>(second.number(3, 1))};
+    build.code_size = second.number32(4);
+    build.data_size = second.number32(8);
+    build.zeros_size = second.number32(12);
+    build.base = headers.base;
+    build.windows = {second.number16(40), second.number16(42)};
+    build.own = {second.number16(44), second.number16(46)};
+    build.subsystem = {second.number16(48), second.number16(50)};
+    build.headers_size = headers.size_of_headers;
+    build.has_checksum = second.number32(64) != 0;
+    build.protections = second.number16(70);
+    build.stack_size = headers.is_64_bit ? second.number64(72) : second.number32(72);
+
     // Some files say that there are more, but Windows doesn't look at those.
     const std::size_t directories = std::min<std::size_t>(second.number32(place_of_directories - 4),
                                                           headers.directories.size());
@@ -246,6 +262,39 @@ Headers read_headers(File& file)
         headers.directories.at(i) = {second.number32(place), second.number32(place + 4)};
     }
     return headers;
+}
+
+// Visual Studio writes a list of its tools between the part from DOS and the real headers. The
+// list ends with the word Rich, and then comes the number that all of it is scrambled with.
+//
+// Normally, it starts at 0x80. In one of 1,000 programs, it doesn't, and then this finds nonsense.
+// That's on purpose: pefile does the same, so the learned model knows these programs like that.
+void read_tools(File& file, BuildInfo& build)
+{
+    constexpr std::uint64_t start = 0x80;
+    constexpr std::uint64_t most_bytes = 64 * 1024;
+    constexpr std::size_t first_tool = 16;
+    constexpr std::array<std::uint8_t, 4> last_word{'R', 'i', 'c', 'h'};
+
+    const std::uint64_t end = std::uint64_t{build.headers_start} + 24;
+    if (end <= start) {
+        return;
+    }
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(std::min(end - start, most_bytes)));
+    bytes.resize(file.read(start, bytes));
+    const auto word = std::ranges::search(bytes, last_word);
+    const auto size = static_cast<std::size_t>(word.begin() - bytes.begin());
+    Record<4> key;
+    if (word.empty() || size % 4 != 0 || file.read(start + size + 4, key.bytes()) < 4) {
+        return;
+    }
+    // Every tool has eight bytes. The first two are its version.
+    for (std::size_t place = first_tool; place < size; place += 8) {
+        const int scrambled = bytes[place] | bytes[place + 1] << 8;
+        const auto version = static_cast<std::uint16_t>(scrambled ^ key.number16(0));
+        build.newest_tool = std::max(build.newest_tool, version);
+        ++build.tool_count;
+    }
 }
 
 void add_problem(ProgramInfo& info, ProgramProblem problem)
@@ -706,12 +755,32 @@ std::vector<FilePart> find_overlay(const File& file, const Headers& headers,
     return without(without({{end, file.size() - end}}, info.signature), info.symbols);
 }
 
-// Measures the entropy of parts of the file.
+// PyInstaller puts a program in Python behind the last section, and this mark is close to the end
+// of it.
+bool is_python(File& file, const std::vector<FilePart>& overlay)
+{
+    constexpr std::array<std::uint8_t, 8> mark{'M', 'E', 'I', 0x0C, 0x0B, 0x0A, 0x0B, 0x0E};
+    if (overlay.empty()) {
+        return false;
+    }
+    std::array<std::uint8_t, 4096> buffer{};
+    const FilePart& last = overlay.back();
+    const std::uint64_t size = std::min<std::uint64_t>(last.size, buffer.size());
+    const std::size_t count = file.read(last.start + last.size - size,
+                                        std::span(buffer).first(static_cast<std::size_t>(size)));
+    return !std::ranges::search(std::span(buffer).first(count), mark).empty();
+}
+
+// Measures the entropy of parts of the file. Many sections can share the same large part, so the
+// more there are, the smaller are the pieces that this takes from each. It never leaves one out,
+// because then somebody could hide a section behind many others.
 class Meter {
 public:
-    Meter(Contents& contents, const ProgramLimits& limits)
-        : contents_(contents), most_per_section_(limits.measured_per_section),
-          left_(limits.measured)
+    Meter(Contents& contents, const ProgramLimits& limits, std::size_t part_count)
+        : contents_(contents),
+          most_per_part_(std::min(limits.measured_per_section,
+                                  limits.measured / std::max<std::size_t>(part_count, 1))),
+          block_(static_cast<std::size_t>(std::clamp<std::uint64_t>(most_per_part_, 1, 64 * 1024)))
     {
     }
 
@@ -719,26 +788,18 @@ public:
     {
         Entropy entropy;
         for (const FilePart& part : parts) {
-            const std::uint64_t bytes = std::min(part.size, most_per_section_);
-            if (bytes > left_) {
-                return std::nullopt; // many sections can share the same large part of the file
-            }
-            left_ -= bytes;
             add(entropy, part);
         }
         return entropy.result();
     }
 
 private:
-    static constexpr std::uint64_t block_size = 64 * 1024;
-
     void add(Entropy& entropy, const FilePart& part)
     {
-        buffer_.resize(block_size);
-        const bool completely = part.size <= most_per_section_;
+        const std::uint64_t block_size = block_.size();
+        const bool completely = part.size <= most_per_part_;
         const std::uint64_t count =
-            completely ? round_up(part.size, block_size) / block_size
-                       : std::max<std::uint64_t>(most_per_section_ / block_size, 1);
+            completely ? round_up(part.size, block_size) / block_size : most_per_part_ / block_size;
         for (std::uint64_t i = 0; i < count; ++i) {
             // The first block is at the start of the part, and the last one at its end.
             const std::uint64_t offset =
@@ -746,15 +807,14 @@ private:
                            : (part.size - block_size) / std::max<std::uint64_t>(count - 1, 1) * i;
             const std::uint64_t size = std::min(block_size, part.size - offset);
             const std::span<std::uint8_t> block =
-                std::span(buffer_).first(static_cast<std::size_t>(size));
+                std::span(block_).first(static_cast<std::size_t>(size));
             entropy.add(block.first(contents_.read(part.start + offset, block)));
         }
     }
 
     Contents& contents_;
-    const std::uint64_t most_per_section_;
-    std::uint64_t left_;
-    std::vector<std::uint8_t> buffer_;
+    const std::uint64_t most_per_part_;
+    std::vector<std::uint8_t> block_;
 };
 
 Processor to_processor(std::uint16_t machine)
@@ -808,9 +868,13 @@ ProgramInfo read_program(Contents& contents, const ProgramLimits& limits)
     info.processor = to_processor(headers.machine);
     info.kind = to_kind(headers);
     info.is_64_bit = headers.is_64_bit;
-    info.has_resources = headers.resources().size > 0;
-    info.has_debug_info = headers.debug().size > 0;
     info.entry_point = headers.entry_point;
+    info.memory_size = headers.size_in_memory;
+    info.memory_step = headers.section_alignment;
+    std::ranges::transform(headers.directories, info.list_sizes.begin(), &Directory::size);
+    info.file_size = file.size();
+    info.build = headers.build;
+    read_tools(file, info.build);
     const std::vector<Section> sections = read_sections(file, headers, info);
     for (const Section& section : sections) {
         if (info.sections.size() == limits.sections) {
@@ -837,22 +901,18 @@ ProgramInfo read_program(Contents& contents, const ProgramLimits& limits)
     try_to_read(info, ProgramProblem::exports_damaged,
                 [&] { read_exports(image, headers, for_exports, info); });
 
-    Meter meter(contents, limits);
-    const std::uint64_t size = size_of_sections(info);
-    for (ProgramSection& section : info.sections) {
-        if (limits.measure_everything || needs_entropy(section, size)) {
-            section.entropy = meter.measure({section.in_file});
-        }
-    }
     const std::vector<FilePart> overlay = find_overlay(file, headers, sections, info);
+    Meter meter(contents, limits, info.sections.size() + overlay.size());
+    for (ProgramSection& section : info.sections) {
+        section.entropy = meter.measure({section.in_file});
+    }
+    info.is_python = is_python(file, overlay);
     if (!overlay.empty()) {
         info.overlay.start = overlay.front().start;
         for (const FilePart& part : overlay) {
             info.overlay.size += part.size;
         }
-        if (limits.measure_everything || needs_entropy_of_overlay(info)) {
-            info.overlay_entropy = meter.measure(overlay);
-        }
+        info.overlay_entropy = meter.measure(overlay);
     }
     return info;
 }

@@ -18,6 +18,7 @@ add_executable(engine_tests
     memory_budget_test.cpp
     misleading_name_test.cpp
     pattern_search_test.cpp
+    program_properties_test.cpp
     program_reader_test.cpp
     quarantine_record_test.cpp
     rule_test.cpp
@@ -29,7 +30,7 @@ add_executable(engine_tests
     verdict_test.cpp
 )
 target_link_libraries(engine_tests PRIVATE
-    ice_parsers ice_rules ice_flags GTest::gtest_main Threads::Threads)
+    ice_model ice_rules ice_flags GTest::gtest_main Threads::Threads)
 target_compile_definitions(engine_tests PRIVATE ICE_SOURCE_FOLDER="${CMAKE_SOURCE_DIR}")
 if(ICE_YARA_X)
     target_sources(engine_tests PRIVATE
@@ -39,7 +40,43 @@ gtest_discover_tests(engine_tests ${time_to_list_tests})
 
 # For compare-with-pefile.py.
 add_executable(program_dump program_dump.cpp)
-target_link_libraries(program_dump PRIVATE ice_parsers ice_flags)
+target_link_libraries(program_dump PRIVATE ice_model ice_flags)
+
+set(models "${CMAKE_CURRENT_SOURCE_DIR}/models")
+add_model(small_model "${models}/good.txt")
+add_executable(model_tests learned_model_test.cpp)
+target_link_libraries(model_tests PRIVATE
+    small_model ice_flags GTest::gtest_main Threads::Threads)
+gtest_discover_tests(model_tests ${time_to_list_tests})
+
+# The build checks the learned model, so ICE can rely on it later. Each of these files has
+# one mistake.
+set(built_in "${CMAKE_CURRENT_BINARY_DIR}/model.cpp")
+add_test(NAME embed_model.builds_a_model_in COMMAND embed_model "${built_in}" "${models}/good.txt")
+foreach(mistake IN ITEMS
+        "endless-limit|line 3: the limits for code_entropy make no sense"
+        "half-a-tree|line 7: this tree isn't complete"
+        "no-extra-trees|there have to be trees of both kinds"
+        "no-limit|there have to be trees of both kinds, and a limit above 0"
+        "no-limits|line 3: the limits for code_entropy make no sense"
+        "no-number|line 3: \"seven\" isn't a number"
+        "no-such-limit|line 7: \"0.2:0\" asks for too much"
+        "no-such-property|line 7: \"4.0:60\" asks for too much"
+        "same-limit|line 3: the limits for code_entropy make no sense"
+        "same-name|line 6: the name \"Sleep\" doesn't fit in here"
+        "too-large|line 7: \"40000\" isn't a number that fits in here"
+        "too-many-leaves|line 7: \"=250\" is too much"
+        "too-many-limits|line 3: the limits for code_entropy make no sense"
+        "too-many-properties|line 258: there are too many properties"
+        "unknown-number|line 4: ICE has no number called \"selections\""
+        "wrong-order|line 3: the limits for code_entropy make no sense")
+    string(REPLACE "|" ";" mistake "${mistake}")
+    list(GET mistake 0 file)
+    list(GET mistake 1 message)
+    set(test "embed_model.explains_${file}")
+    add_test(NAME ${test} COMMAND embed_model "${built_in}" "${models}/${file}.txt")
+    set_tests_properties(${test} PROPERTIES PASS_REGULAR_EXPRESSION "${message}")
+endforeach()
 
 if(WIN32)
     # The tests need a worker that breaks when they tell it to.
@@ -68,7 +105,7 @@ if(WIN32)
         worker_settings.h
     )
     target_link_libraries(platform_tests PRIVATE
-        ice_parsers ice_platform ice_flags GTest::gtest_main userenv ws2_32)
+        ice_model ice_platform ice_flags GTest::gtest_main userenv ws2_32)
     target_compile_definitions(platform_tests PRIVATE
         ICE_WORKER=L"$<TARGET_FILE:ice-worker>" ICE_TEST_WORKER=L"$<TARGET_FILE:test_worker>")
     add_dependencies(platform_tests ice-worker test_worker)

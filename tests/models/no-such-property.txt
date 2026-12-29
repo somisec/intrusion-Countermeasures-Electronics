@@ -1,0 +1,10 @@
+# Like good.txt, but with one mistake.
+warning_from 200
+number code_entropy 6.5 7
+number sections 3
+function Sleep
+library wininet.
+tree 0.1:0 =-100 4.0:60 =50 =150
+tree 1.0:10 =-20 =50
+
+extra_tree 3.0:-5 =-30 =40
