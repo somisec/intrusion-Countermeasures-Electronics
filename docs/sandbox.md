@@ -10,10 +10,10 @@ ICE does the same. Only one of its programs looks into files, `ice-worker.exe`, 
 flowchart LR
     ice["ice.exe or ice-watch.exe<br>finds and opens files, decides<br>about them and asks the user"]
     subgraph sandbox ["Sandbox"]
-        worker["ice-worker.exe<br>calculates the hash, looks at the<br>first bytes and runs the rules"]
+        worker["ice-worker.exe<br>calculates the hash, runs the rules<br>and asks the learned model"]
     end
     ice -- "one open file after another" --> worker
-    worker -- "hash, type and rules that match" --> ice
+    worker -- "hash, type, rules that match<br>and points" --> ice
 ```
 
 | Choice | Reason |
