@@ -5,3 +5,6 @@
 
 # import.py writes these. GitHub folds them up in a pull request, because they are huge.
 /third_party/families/*.yar linguist-generated
+
+# model/train/train.py writes this one. Everybody should get the same checksum for it.
+/model/programs.txt text eol=lf linguist-generated

@@ -1,0 +1,275 @@
+# Trains the learned model again. Start it by hand: Actions > train the model > Run workflow.
+# The new model is at the bottom of the page then, and model/README.md says what to do with it.
+name: train the model
+
+on:
+  workflow_dispatch:
+    inputs:
+      programs_from:
+        description: >-
+          Installing all the free programs takes almost an hour. To use the ones from an earlier
+          run again, write its number here. It's in the address of its page
+        type: string
+
+permissions:
+  contents: read
+  actions: read # for the programs from an earlier run
+
+# See build.yml for the long codes after "uses:".
+jobs:
+  # The model needs to know what the programs on a normal PC look like. Nobody can put all of
+  # them on one machine, so there are many machines with a part of them.
+  free-programs:
+    name: ${{ matrix.list }} (${{ matrix.part }})
+    if: ${{ !inputs.programs_from }}
+    runs-on: windows-2025
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        list: [free-programs]
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        parts: [16]
+        # The model never learns these. They show how often it's wrong about unknown programs.
+        include:
+          - {list: test-free-programs, part: 0, parts: 7}
+          - {list: test-free-programs, part: 1, parts: 7}
+          - {list: test-free-programs, part: 2, parts: 7}
+          - {list: test-free-programs, part: 3, parts: 7}
+          - {list: test-free-programs, part: 4, parts: 7}
+          - {list: test-free-programs, part: 5, parts: 7}
+          - {list: test-free-programs, part: 6, parts: 7}
+    env:
+      VCPKG_ROOT: C:\vcpkg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the parser
+        run: |
+          cmake --preset windows -D ICE_YARA_X=OFF
+          cmake --build --preset windows-release --target program_dump
+          pip install --quiet --require-hashes -r model/train/requirements.txt
+
+      - name: Write down what is already there
+        run: python -X utf8 model/train/read_programs.py --list before.txt C:/
+
+      - name: Install free programs
+        run: ./model/train/install-free-programs.ps1 -List model/train/${{ matrix.list }}.txt -Part ${{ matrix.part }} -Parts ${{ matrix.parts }}
+
+      - name: Work out their numbers
+        run: >
+          python -X utf8 model/train/read_programs.py --not-in before.txt --out ${{ matrix.list }}-${{ matrix.part }}.npz
+          build/windows/tests/Release/program_dump.exe C:/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.list }}-${{ matrix.part }}
+          path: ${{ matrix.list }}-*.npz
+          retention-days: 14
+
+  # Many free programs are only on GitHub, and nobody has signed them. This only unpacks them.
+  free-programs-from-github:
+    name: ${{ matrix.list }} (${{ matrix.part }})
+    if: ${{ !inputs.programs_from }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        list: [github-programs]
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
+        parts: [8]
+        include: # the same as above
+          - {list: test-github-programs, part: 0, parts: 2}
+          - {list: test-github-programs, part: 1, parts: 2}
+    env:
+      VCPKG_ROOT: /usr/local/share/vcpkg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the parser
+        run: |
+          cmake --preset linux -D ICE_YARA_X=OFF -D CMAKE_BUILD_TYPE=Release -D CMAKE_CXX_FLAGS=
+          cmake --build --preset linux --target program_dump
+          python3 -m venv env
+          env/bin/pip install --quiet --require-hashes -r model/train/requirements.txt
+
+      - name: Download free programs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update --quiet
+          sudo apt-get install --quiet --yes innoextract msitools
+          python3 model/train/get_github_programs.py model/train/${{ matrix.list }}.txt downloads --part ${{ matrix.part }}/${{ matrix.parts }}
+
+      - name: Work out their numbers
+        run: >
+          env/bin/python model/train/read_programs.py --out ${{ matrix.list }}-${{ matrix.part }}.npz
+          build/linux/tests/program_dump downloads
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.list }}-${{ matrix.part }}
+          path: ${{ matrix.list }}-*.npz
+          retention-days: 14
+
+  # Windows itself, and the tools of many companies.
+  windows:
+    if: ${{ !inputs.programs_from }}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    env:
+      VCPKG_ROOT: C:\vcpkg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the parser
+        run: |
+          cmake --preset windows -D ICE_YARA_X=OFF
+          cmake --build --preset windows-release --target program_dump
+          pip install --quiet --require-hashes -r model/train/requirements.txt
+
+      - name: Work out the numbers of every program
+        run: >
+          python -X utf8 model/train/read_programs.py --part ${{ matrix.part }}/4 --out windows-${{ matrix.part }}.npz
+          build/windows/tests/Release/program_dump.exe C:/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-${{ matrix.part }}
+          path: windows-*.npz
+          retention-days: 14
+
+  # Without these, the model warns about every fifth program that somebody has just built.
+  small-programs:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      VCPKG_ROOT: C:\vcpkg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the parser
+        run: |
+          cmake --preset windows -D ICE_YARA_X=OFF
+          cmake --build --preset windows-release --target program_dump
+          pip install --quiet --require-hashes -r model/train/requirements.txt
+
+      - name: Build small programs
+        run: ./model/train/small-programs/build.ps1 -Out small-programs
+
+      - name: Work out their numbers
+        run: >
+          python -X utf8 model/train/read_programs.py --out small-programs.npz
+          build/windows/tests/Release/program_dump.exe small-programs
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: small-programs
+          path: small-programs.npz
+          retention-days: 14
+
+  small-programs-from-mingw:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VCPKG_ROOT: /usr/local/share/vcpkg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the parser
+        run: |
+          cmake --preset linux -D ICE_YARA_X=OFF -D CMAKE_BUILD_TYPE=Release -D CMAKE_CXX_FLAGS=
+          cmake --build --preset linux --target program_dump
+          python3 -m venv env
+          env/bin/pip install --quiet --require-hashes -r model/train/requirements.txt
+
+      - name: Build small programs
+        run: |
+          sudo apt-get update --quiet
+          sudo apt-get install --quiet --yes g++-mingw-w64 upx-ucl
+          model/train/small-programs/build.sh small-programs
+
+      - name: Work out their numbers
+        run: >
+          env/bin/python model/train/read_programs.py --out small-programs-from-mingw.npz
+          build/linux/tests/program_dump small-programs
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: small-programs-from-mingw
+          path: small-programs-from-mingw.npz
+          retention-days: 14
+
+  # It downloads 22 GB, but only for a few minutes, and nobody else gets them.
+  train:
+    needs:
+      - free-programs
+      - free-programs-from-github
+      - windows
+      - small-programs
+      - small-programs-from-mingw
+    if: ${{ !failure() && !cancelled() }} # also if some of them weren't necessary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the programs from an earlier run
+        if: ${{ inputs.programs_from }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: programs
+          run-id: ${{ inputs.programs_from }}
+          github-token: ${{ github.token }}
+
+      # The small ones are always new, so these take the place of the ones from above.
+      - name: Get the programs from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: programs
+
+      - name: Get the tools
+        run: |
+          python3 -m venv env
+          env/bin/pip install --quiet --require-hashes -r model/train/requirements.txt
+
+      - name: Work out the numbers of EMBER2024
+        run: env/bin/python -u model/train/read_ember.py numbers
+
+      - name: Keep the programs for the test away from the others
+        run: |
+          mkdir unknown
+          mv programs/test-* unknown
+
+      - name: Train the model
+        run: >
+          env/bin/python -u model/train/train.py --numbers numbers --programs programs/*/*.npz
+          --out model/programs.txt
+
+      - name: Measure how good it is
+        shell: bash # this also notices a mistake on the left side of the |
+        run: |
+          env/bin/python -u model/train/measure.py --numbers numbers --programs programs/*/*.npz --unknown unknown/*/*.npz | tee -a "$GITHUB_STEP_SUMMARY"
+          sha256sum model/programs.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: model
+          path: model/programs.txt
