@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -89,19 +91,75 @@ enum class ProgramProblem : std::uint8_t {
 };
 inline constexpr ProgramProblem last_program_problem = ProgramProblem::ignored_imports;
 
+// Every list has a fixed place in the headers. There are more of them, but nobody asks for those.
+enum class ProgramList : std::uint8_t {
+    exports = 0,
+    imports = 1,
+    resources = 2, // such as an icon, pictures, texts and the version
+    exceptions = 3,
+    addresses_to_change = 5, // if the program doesn't get the place in memory that it wants
+    debug_info = 6,          // or only a note where it is, for whoever looks for mistakes
+    memory_of_threads = 9,
+    settings = 10, // above all for protections against attacks
+    delayed_imports = 13,
+};
+
+// Two numbers with a dot between them, such as 14.36.
+struct ProgramVersion {
+    std::uint16_t major = 0;
+    std::uint16_t minor = 0;
+
+    bool operator==(const ProgramVersion&) const = default;
+};
+
+// What is left in the headers from building the program. Every compiler has its own habits, so
+// this says something about where the program comes from. But most of it doesn't matter to
+// Windows, and anybody can change it.
+struct BuildInfo {
+    ProgramVersion linker;    // the program that puts everything together at the end
+    ProgramVersion windows;   // the oldest one that can start the program
+    ProgramVersion subsystem; // the same, but this is the one that Windows really looks at
+    ProgramVersion own;       // of the program itself. Hardly anybody fills it in
+
+    // Visual Studio also writes down which tools somebody has used.
+    std::uint16_t tool_count = 0;
+    std::uint16_t newest_tool = 0; // the highest of their version numbers
+
+    std::uint16_t characteristics = 0; // every bit is the answer to a question
+    std::uint16_t protections = 0;     // the same, above all about protections against attacks
+
+    std::uint32_t headers_start = 0; // in the file. Something from the times of DOS comes first
+    std::uint32_t headers_size = 0;
+    std::uint32_t code_size = 0;
+    std::uint32_t data_size = 0;
+    std::uint32_t zeros_size = 0; // of the data that starts as zeros, so it isn't in the file
+    std::uint64_t stack_size = 0;
+    std::uint64_t base = 0; // where it would like to be in memory
+    bool has_checksum = false;
+
+    bool operator==(const BuildInfo&) const = default;
+};
+
 struct ProgramInfo {
     Processor processor = Processor::other;
     ProgramKind kind = ProgramKind::other;
     bool is_64_bit = false;
     bool is_dotnet = false;
-    bool has_resources = false;  // such as an icon, pictures, texts and the version
-    bool has_debug_info = false; // or only a note where it is, for whoever looks for mistakes
+    bool is_python = false; // PyInstaller has packed it, together with everything it needs
+    std::uint64_t file_size = 0;
 
     // In seconds since 1970. Nothing if there is no date. Many programs only have another
     // number in its place, for example those from Windows.
     std::optional<std::uint32_t> date;
 
     std::uint32_t entry_point = 0; // the address of the first code that runs. 0 if there is none
+    std::uint32_t memory_size = 0; // of the whole program, once Windows has loaded it
+    std::uint32_t memory_step = 0; // every section starts at a multiple of this
+
+    // The headers also say where some lists are, such as the one with the functions that the
+    // program uses. These are their sizes, see ProgramList.
+    std::array<std::uint32_t, 16> list_sizes{};
+    BuildInfo build;
 
     std::vector<ProgramSection> sections;
     std::vector<ImportedLibrary> imports;
@@ -117,6 +175,12 @@ struct ProgramInfo {
     std::optional<double> overlay_entropy;
 
     std::vector<ProgramProblem> problems; // every one only once
+
+    [[nodiscard]] std::uint32_t size_of(ProgramList list) const
+    {
+        return list_sizes.at(static_cast<std::size_t>(list));
+    }
+    [[nodiscard]] bool has(ProgramList list) const { return size_of(list) > 0; }
 
     bool operator==(const ProgramInfo&) const = default;
 };

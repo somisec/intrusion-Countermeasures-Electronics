@@ -45,6 +45,14 @@ TEST(DescribeProgram, SaysTheMostImportantThingsFirst)
     expect_text(text, "It says that it's from 2023-11-14.");
     expect_text(text, "It starts at address 0x1234, in .text.");
     EXPECT_EQ(text.find("wrong"), std::string::npos);
+    EXPECT_EQ(text.find("Python"), std::string::npos);
+}
+
+TEST(DescribeProgram, SaysThatTheRealProgramIsInPython)
+{
+    ice::ProgramInfo program = example();
+    program.is_python = true;
+    expect_text(describe_program(program, false), "\n    It only starts a program in Python. ");
 }
 
 TEST(DescribeSignature, SaysWhatItIsWorth)

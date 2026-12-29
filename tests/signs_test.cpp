@@ -60,13 +60,18 @@ ice::ImportedLibrary library(std::string name, const std::vector<std::string>& f
     return library;
 }
 
+void set_size(ProgramInfo& program, ice::ProgramList list, std::uint32_t size)
+{
+    program.list_sizes.at(static_cast<std::size_t>(list)) = size;
+}
+
 // A program like most others. Every test changes one thing in it.
 ProgramInfo harmless()
 {
     ProgramInfo program;
     program.kind = ProgramKind::window;
-    program.has_resources = true;
-    program.has_debug_info = true;
+    set_size(program, ice::ProgramList::resources, 1000);
+    set_size(program, ice::ProgramList::debug_info, 28);
     program.entry_point = 0x1234;
     program.sections = {code(), data()};
     program.imports = {
@@ -226,6 +231,12 @@ TEST(Signs, KnowPackersAndProtectors)
     EXPECT_EQ(find(program, Sign::packer), "UPX");
     program.sections[1].name = "UPX2"; // that's still only one sign
     EXPECT_EQ(signs_of(program).size(), 1U);
+    program.is_python = true;
+    EXPECT_EQ(signs_of(program), std::vector{Sign::packer});
+    program.sections[0].name = ".text";
+    program.sections[1].name = ".data";
+    EXPECT_EQ(find(program, Sign::packer), "PyInstaller");
+    program.is_python = false;
 
     program.sections[0].name = ".vmp0";
     program.sections[1].name = ".vmp1";
@@ -298,7 +309,7 @@ TEST(Signs, IncludeANameThatIsThereTwice)
 TEST(Signs, IncludeProgramsWithoutAnyResources)
 {
     ProgramInfo program = harmless();
-    program.has_resources = false;
+    set_size(program, ice::ProgramList::resources, 0);
     EXPECT_EQ(signs_of(program), std::vector{Sign::no_resources});
 
     program.kind = ProgramKind::library; // many of them don't need any
@@ -320,41 +331,23 @@ TEST(Signs, IncludeALotAfterTheEnd)
     expect_no_signs(program);
 }
 
-// Measuring takes most of the time, so a scan only does it where it can make a difference.
-TEST(Signs, OnlyNeedTheEntropyOfSomeParts)
-{
-    const auto needs = [](ProgramSection section, std::uint64_t size, std::uint64_t all) {
-        section.in_file.size = size;
-        return ice::needs_entropy(section, all);
-    };
-    EXPECT_FALSE(needs(code(), 2'000, 30'000));
-    EXPECT_TRUE(needs(code(), 3'000, 30'000));
-    EXPECT_FALSE(needs(code(), 3'000, 60'000)); // it's a small part of the program
-    EXPECT_FALSE(needs(data(), 20'000, 90'000));
-    EXPECT_TRUE(needs(data(), 21'000, 90'000)); // it can change
-    EXPECT_FALSE(needs(pictures(".rsrc", 7.9), 21'000, 90'000));
-    EXPECT_TRUE(needs(pictures(".rsrc", 7.9), 31'000, 90'000)); // it's a large part
-
-    ProgramInfo program = harmless();
-    program.overlay = {300'000, 200'000};
-    EXPECT_FALSE(ice::needs_entropy_of_overlay(program));
-    program.overlay.size = 400'000;
-    EXPECT_TRUE(ice::needs_entropy_of_overlay(program));
-    program.is_dotnet = true; // then it's a sign in any case
-    EXPECT_FALSE(ice::needs_entropy_of_overlay(program));
-}
-
 TEST(Signs, IncludeListsThatMislead)
 {
     ProgramInfo program = harmless();
     program.problems = {ProgramProblem::file_ends_early}; // such as a stopped download
     expect_no_signs(program);
 
-    program.problems = {ProgramProblem::imports_damaged, ProgramProblem::ignored_imports};
+    program.problems = {ProgramProblem::imports_damaged, ProgramProblem::ignored_imports,
+                        ProgramProblem::too_many_sections};
     EXPECT_EQ(ice::find_signs(program), (std::vector<ice::FoundSign>{
                                             {Sign::ignored_imports, ""},
                                             {Sign::damaged_imports, ""},
+                                            {Sign::too_many_sections, ""},
                                         }));
+
+    // Some harmless libraries offer tens of thousands of functions.
+    program.problems = {ProgramProblem::too_many_functions};
+    expect_no_signs(program);
 }
 
 TEST(Signs, IncludeWhatAProgramCanDoToOthers)
@@ -430,7 +423,7 @@ TEST(Signs, ExpectPicturesInAProgramForDotnet)
 TEST(Signs, IncludeWhatCompilersForDotnetDoNotDo)
 {
     ProgramInfo program = harmless_dotnet();
-    program.has_resources = false; // but this is normal here
+    set_size(program, ice::ProgramList::resources, 0); // but this is normal here
     program.sections[0].can_write = true;
     program.entry_point = 0x9000'0000;
     expect_no_signs(program);
@@ -447,7 +440,7 @@ TEST(Signs, IncludeWhatCompilersForDotnetDoNotDo)
     expect_no_signs(program);
 
     program = harmless_dotnet();
-    program.has_debug_info = false;
+    set_size(program, ice::ProgramList::debug_info, 0);
     EXPECT_EQ(signs_of(program), std::vector{Sign::dotnet_without_debug_info});
     program.kind = ProgramKind::library;
     EXPECT_EQ(signs_of(program), std::vector{Sign::not_startable});

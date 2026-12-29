@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "ice/learned_score.h"
 #include "ice/signature_info.h"
 #include "ice/signs.h"
 #include "ice/verdict.h"
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -12,10 +14,10 @@
 
 namespace ice {
 
-// How suspicious a program is. Every sign gives it points, and from warning_from on, ICE warns
-// the user about it. One sign is never enough for that, no matter which one it is.
+// How suspicious a program is. From warning_from on, ICE warns the user about it.
 //
-// The points come from more than three million programs. docs/score.md explains how.
+// Most of it comes from the learned model, and the signs explain what the model says. Programs
+// for .NET are different: there is no model for them, so the signs give the points themselves.
 struct Score {
     struct Part {
         int points = 0; // below 0 if it speaks for the program
@@ -29,11 +31,15 @@ struct Score {
 
 inline constexpr int warning_from = 100;
 
-[[nodiscard]] Score score_of(std::span<const FoundSign> signs, const SignatureInfo& signature);
+// `learned` is empty for a program that the model doesn't know.
+[[nodiscard]] Score score_of(std::span<const FoundSign> signs,
+                             const std::optional<LearnedScore>& learned,
+                             const SignatureInfo& signature);
 
 // Whether the signature can decide about a warning. Asking Windows for it takes a while, and
 // for nearly all programs, it doesn't matter.
-[[nodiscard]] bool signature_matters(std::span<const FoundSign> signs);
+[[nodiscard]] bool signature_matters(std::span<const FoundSign> signs,
+                                     const std::optional<LearnedScore>& learned);
 
 // What the user gets to read about it.
 [[nodiscard]] Reason to_reason(const Score& score);

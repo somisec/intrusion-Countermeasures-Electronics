@@ -1,6 +1,7 @@
 # Looks for false alarms on many thousands of programs. Start it by hand after a change to
-# the rules, above all after an import: Actions > false alarms > Run workflow.
-# It takes about 45 minutes, so it isn't a part of every push.
+# the rules or to the learned model: Actions > false alarms > Run workflow.
+# It takes about 45 minutes, or twice as long on a slow machine. So it isn't a part of every
+# push.
 name: false alarms
 
 on:
@@ -13,7 +14,7 @@ permissions:
 jobs:
   scan:
     runs-on: windows-2025
-    timeout-minutes: 75
+    timeout-minutes: 120
     env:
       VCPKG_ROOT: C:\vcpkg
     steps:

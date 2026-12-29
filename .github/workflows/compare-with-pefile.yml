@@ -1,5 +1,6 @@
 # Compares ICE's parser for programs with pefile, on every program in System32 and a few other
-# folders. It runs for every pull request that changes the parser.
+# folders. It also compares the answers of the learned model with those from Python. It runs for
+# every pull request that changes one of them.
 name: compare with pefile
 
 on:
@@ -10,7 +11,12 @@ on:
       - engine/include/ice/entropy.h
       - engine/include/ice/program_*.h
       - engine/src/entropy.cpp
+      - engine/src/names.h
       - engine/src/program_*.cpp
+      - model/*
+      - model/include/**
+      - model/train/model_file.py
+      - model/train/properties.py
       - tests/compare-with-pefile.py
       - tests/program_dump.cpp
       - .github/workflows/compare-with-pefile.yml
@@ -50,7 +56,7 @@ jobs:
       - name: Get pefile
         run: |
           Set-Content requirements.txt 'pefile==2024.8.26 --hash=sha256:76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f'
-          pip install --require-hashes --only-binary :all: -r requirements.txt
+          pip install --require-hashes --only-binary :all: -r requirements.txt -r model/train/requirements.txt
 
       - name: Compare
         run: >

@@ -7,6 +7,8 @@
 // often a sign shows up in harmless programs.
 #include "ice/byte_io.h"
 #include "ice/contents.h"
+#include "ice/learned_model.h"
+#include "ice/program_properties.h"
 #include "ice/program_reader.h"
 #include "ice/score.h"
 #include "ice/signs.h"
@@ -87,10 +89,23 @@ std::string to_json(const ice::ExportedFunction& function)
 
 std::string to_json(const ice::Score& score)
 {
-    return std::format(R"("points":{},"signs":{})", score.points,
+    return std::format(R"("points":{},"reasons":{})", score.points,
                        list_of(score.parts, [](const ice::Score::Part& part) {
                            return in_quotes(std::format("{:+} {}", part.points, part.text));
                        }));
+}
+
+std::string to_json(const ice::ProgramFacts& facts)
+{
+    const auto number = [&facts](const ice::NumberProperty& property) {
+        return std::format("{}:{}", in_quotes(property.name), property.value(facts));
+    };
+    std::string numbers = list_of(ice::number_properties(), number);
+    numbers.front() = '{';
+    numbers.back() = '}';
+    const auto name = [](std::string_view one) { return in_quotes(one); };
+    return std::format(R"("numbers":{},"functions":{},"libraries":{})", numbers,
+                       list_of(facts.functions(), name), list_of(facts.libraries(), name));
 }
 
 std::string to_json(const ice::ProgramInfo& info)
@@ -100,13 +115,14 @@ std::string to_json(const ice::ProgramInfo& info)
     const auto function = [](const ice::ExportedFunction& one) { return to_json(one); };
     const auto problem = [](ice::ProgramProblem one) { return in_quotes(to_string(one)); };
     return std::format(
-        R"("processor":{},"kind":{},"is_64_bit":{},"is_dotnet":{},"has_resources":{},)"
-        R"("has_debug_info":{},"date":{},"entry_point":{},)"
+        R"("processor":{},"kind":{},"is_64_bit":{},"is_dotnet":{},"is_python":{},"date":{},"entry_point":{},)"
+        R"("memory_size":{},"memory_step":{},"list_sizes":{},)"
         R"("sections":{},"imports":{},"exports":{},"own_name":{},"signature":[{},{}],)"
         R"("symbols":[{},{}],"overlay":[{},{},{}],"problems":{})",
         in_quotes(to_string(info.processor)), in_quotes(to_string(info.kind)), info.is_64_bit,
-        info.is_dotnet, info.has_resources, info.has_debug_info,
-        info.date ? std::to_string(*info.date) : "null", info.entry_point,
+        info.is_dotnet, info.is_python, info.date ? std::to_string(*info.date) : "null",
+        info.entry_point, info.memory_size, info.memory_step,
+        list_of(info.list_sizes, [](std::uint32_t size) { return std::to_string(size); }),
         list_of(info.sections, section), list_of(info.imports, library),
         list_of(info.exports, function), in_quotes(info.own_name), info.signature.start,
         info.signature.size, info.symbols.start, info.symbols.size, info.overlay.start,
@@ -131,7 +147,14 @@ int main()
             const std::vector<std::uint8_t> bytes = read_file(path);
             ice::MemoryContents contents(bytes);
             const ice::ProgramInfo program = read_program(contents, limits);
-            result = to_json(program) + ',' + to_json(score_of(find_signs(program), {}));
+            std::optional<ice::LearnedScore> learned;
+            if (!program.is_dotnet) {
+                learned = ask_model(program);
+            }
+            result =
+                to_json(program) + ',' + to_json(ice::ProgramFacts(program)) + ',' +
+                to_json(score_of(find_signs(program), learned, {})) +
+                std::format(R"(,"learned":{})", learned ? std::to_string(learned->points) : "null");
         } catch (const ice::DamagedData& error) {
             result = "\"damaged\":" + in_quotes(error.what());
         } catch (const std::exception& error) {

@@ -229,7 +229,7 @@ ScanResult FileScanner::decide(const std::filesystem::path& path, const FileRepo
             {.name = "misleading_name", .description = trick, .verdict = Verdict::suspicious});
     }
     SignatureInfo signature;
-    Score score = score_of(report.signs, signature);
+    Score score = score_of(report.signs, report.learned, signature);
     ScanResult result = judge(report.hash, matches, score, knowledge_);
 
     // Attackers use files from Windows too, so those end up on lists of malware. And a rule
@@ -239,9 +239,10 @@ ScanResult FileScanner::decide(const std::filesystem::path& path, const FileRepo
         return result.verdict() != Verdict::clean && trick.empty();
     };
     // Windows needs a while for this, and keeps its certificates in ICE's memory from then on.
-    if (details != nullptr || could_be_a_mistake() || signature_matters(report.signs)) {
+    if (details != nullptr || could_be_a_mistake() ||
+        signature_matters(report.signs, report.learned)) {
         signature = signature_of(path, report.hash);
-        score = score_of(report.signs, signature);
+        score = score_of(report.signs, report.learned, signature);
         result = judge(report.hash, matches, score, knowledge_);
     }
     if (could_be_a_mistake() && signature.is_windows) {

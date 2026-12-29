@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/signs.h"
 
+#include "names.h"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -25,6 +27,15 @@ constexpr double very_random_from = 7.9;
 // Less than this doesn't say much. A small program can have a large picture.
 constexpr std::uint64_t enough_code = 2 * 1024;
 constexpr std::uint64_t enough_data = 20 * 1024;
+
+std::uint64_t size_of_sections(const ProgramInfo& program)
+{
+    std::uint64_t size = 0;
+    for (const ProgramSection& section : program.sections) {
+        size += section.in_file.size;
+    }
+    return size;
+}
 
 // The same goes for a small part of a large program. ffmpeg, for example, has tables that look
 // random, and for some reason, Windows may run them and write to them.
@@ -73,13 +84,6 @@ constexpr std::array known_functions{
     KnownFunction{"ShellExecuteEx", start_program},
     KnownFunction{"WinExec", start_program},
 };
-
-std::string_view without_last_letter(std::string_view name)
-{
-    const bool has_two_versions = name.size() > 2 && (name.back() == 'A' || name.back() == 'W') &&
-                                  name[name.size() - 2] >= 'a' && name[name.size() - 2] <= 'z';
-    return has_two_versions ? name.substr(0, name.size() - 1) : name;
-}
 
 // The functions of Windows that a program uses, as far as it tells.
 class Functions {
@@ -159,13 +163,6 @@ std::string_view find_name(const ProgramInfo& program, const std::array<KnownNam
         }
     }
     return {};
-}
-
-// Such as "\x00\x90". The parser writes everything like this that isn't a normal character.
-bool is_strange(std::string_view name)
-{
-    return name.find("\\x") != std::string_view::npos ||
-           name.find_first_not_of(' ') == std::string_view::npos;
 }
 
 // Where the first code of the program is, if that's not where a compiler puts it.
@@ -251,7 +248,7 @@ private:
         if (program_.sections.size() > sections_of_dotnet && program_.imports.size() <= 1) {
             add(Sign::dotnet_sections, std::to_string(program_.sections.size()));
         }
-        if (can_start() && !program_.has_debug_info) {
+        if (can_start() && !program_.has(ProgramList::debug_info)) {
             add(Sign::dotnet_without_debug_info);
         }
     }
@@ -284,6 +281,8 @@ private:
         }
         if (const std::string_view name = find_name(program_, packers); !name.empty()) {
             add(Sign::packer, std::string(name));
+        } else if (program_.is_python) {
+            add(Sign::packer, "PyInstaller");
         }
     }
 
@@ -299,7 +298,7 @@ private:
         add_if_any(Sign::same_name, [this](const ProgramSection& section) {
             return std::ranges::count(program_.sections, section.name, &ProgramSection::name) > 1;
         });
-        if (can_start() && !program_.has_resources) {
+        if (can_start() && !program_.has(ProgramList::resources)) {
             add(Sign::no_resources);
         }
         // Installers have their files there, but those are compressed.
@@ -319,6 +318,11 @@ private:
         }
         if (has(ProgramProblem::imports_damaged)) {
             add(Sign::damaged_imports);
+        }
+        // Somebody could hide the real ones behind the others. In more than a million harmless
+        // files, the most were 41.
+        if (has(ProgramProblem::too_many_sections)) {
+            add(Sign::too_many_sections);
         }
     }
 
@@ -341,30 +345,6 @@ private:
 };
 
 } // namespace
-
-bool needs_entropy(const ProgramSection& section, std::uint64_t size_of_sections)
-{
-    const std::uint64_t size = section.in_file.size;
-    if (is_small_part(size, size_of_sections)) {
-        return false;
-    }
-    return (section.can_run && size >= enough_code) ||
-           (size >= enough_data && (section.can_write || size > size_of_sections / 3));
-}
-
-bool needs_entropy_of_overlay(const ProgramInfo& program)
-{
-    return !program.is_dotnet && has_large_overlay(program);
-}
-
-std::uint64_t size_of_sections(const ProgramInfo& program)
-{
-    std::uint64_t size = 0;
-    for (const ProgramSection& section : program.sections) {
-        size += section.in_file.size;
-    }
-    return size;
-}
 
 std::vector<FoundSign> find_signs(const ProgramInfo& program)
 {

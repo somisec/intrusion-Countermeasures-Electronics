@@ -8,6 +8,7 @@ add_library(ice_engine STATIC
     include/ice/file_type.h
     include/ice/hash_list.h
     include/ice/knowledge.h
+    include/ice/learned_score.h
     include/ice/misleading_name.h
     include/ice/program_info.h
     include/ice/quarantine_record.h
@@ -45,8 +46,11 @@ endif()
 add_library(ice_parsers STATIC
     include/ice/contents.h
     include/ice/entropy.h
+    include/ice/program_properties.h
     include/ice/program_reader.h
     src/entropy.cpp
+    src/names.h
+    src/program_properties.cpp
     src/program_reader.cpp
     src/signs.cpp
 )

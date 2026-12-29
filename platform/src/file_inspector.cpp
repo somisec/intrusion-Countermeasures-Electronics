@@ -3,6 +3,7 @@
 
 #include "file_contents.h"
 #include "ice/byte_io.h"
+#include "ice/learned_model.h"
 #include "ice/platform/windows_error.h"
 #include "ice/program_reader.h"
 #include "ice/signs.h"
@@ -35,6 +36,7 @@ void FileInspector::start(std::uint64_t size, std::string extension, bool look_i
     rules_left_out_ = false;
     look_inside_ = look_inside;
     signs_.clear();
+    learned_.reset();
     program_.reset();
     program_problem_.clear();
     sha256_.emplace();
@@ -91,8 +93,11 @@ void FileInspector::read_program_in(HANDLE file)
 {
     FileContents contents(file, bytes_);
     try {
-        ProgramInfo program = read_program(contents, {.measure_everything = look_inside_});
+        ProgramInfo program = read_program(contents);
         signs_ = find_signs(program);
+        if (!program.is_dotnet) {
+            learned_ = ask_model(program);
+        }
         if (look_inside_) {
             program_ = std::move(program);
         }
@@ -111,6 +116,7 @@ FileReport FileInspector::report()
     report.type = type_;
     report.rules_left_out = rules_left_out_;
     report.signs = std::move(signs_);
+    report.learned = std::move(learned_);
     report.program = std::move(program_);
     report.program_problem = std::move(program_problem_);
     if (rules_left_out_) {

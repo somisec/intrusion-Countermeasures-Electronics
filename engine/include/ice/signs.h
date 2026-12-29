@@ -35,6 +35,7 @@ enum class Sign : std::uint8_t {
     // It misleads programs that look into it.
     ignored_imports,
     damaged_imports,
+    too_many_sections, // ICE only looks at 2,048 of them
 
     // What it is able to do.
     gets_into_programs,
@@ -56,12 +57,5 @@ struct FoundSign {
 // Every sign only once, in the order of the list above. This is part of the library with the
 // parsers, because the worker does it. Points and explanations are in score.h.
 [[nodiscard]] std::vector<FoundSign> find_signs(const ProgramInfo& program);
-
-// Whether a sign can depend on the entropy of this section, or of what comes after the end.
-[[nodiscard]] bool needs_entropy(const ProgramSection& section, std::uint64_t size_of_sections);
-[[nodiscard]] bool needs_entropy_of_overlay(const ProgramInfo& program);
-
-// In the file, all of them together.
-[[nodiscard]] std::uint64_t size_of_sections(const ProgramInfo& program);
 
 } // namespace ice

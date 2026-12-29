@@ -5,7 +5,10 @@
 pefile is a Python library that many people use to look into malware. If both find the same
 things in thousands of programs, ICE's parser reads them the right way.
 
-    pip install pefile
+It also asks the learned model about each program. The model has learned from what pefile found,
+and in ICE, the numbers come from its own parser. So both ways have to end up at the same score.
+
+    pip install pefile numpy
     python tests/compare-with-pefile.py build/linux/tests/program_dump C:/Windows/System32
 """
 
@@ -17,7 +20,13 @@ import os
 import subprocess
 import sys
 
+import numpy
 import pefile
+
+MODEL_FOLDER = os.path.join(os.path.dirname(__file__), "..", "model")
+sys.path.append(os.path.join(MODEL_FOLDER, "train"))
+import model_file
+import properties
 
 # pefile gives up earlier than ICE.
 pefile.MAX_SECTIONS = 65536
@@ -25,6 +34,8 @@ pefile.MAX_IMPORT_SYMBOLS = 65536
 pefile.MAX_IMPORT_NAME_LENGTH = 4096
 pefile.MAX_DLL_LENGTH = 4096
 pefile.MAX_SYMBOL_NAME_LENGTH = 4096
+
+MODEL = model_file.Model.read(os.path.join(MODEL_FOLDER, "programs.txt"))
 
 PROCESSORS = {0x14C: "x86", 0x8664: "x64", 0x1C0: "ARM", 0x1C2: "ARM", 0x1C4: "ARM",
               0xAA64: "ARM64"}
@@ -75,9 +86,108 @@ def libraries(entries, delayed):
             for entry in entries]
 
 
-def size_of_directory(program, number):
+def overlay_of(program):
+    """Gives what comes after the last section, without the signature and without the names of
+    functions. The model has only learned from programs without a signature, and the descriptions
+    don't say exactly how large the other part is."""
+    data = program.__data__
+    end = program.get_overlay_data_start_offset()
+    known = []
     directories = program.OPTIONAL_HEADER.DATA_DIRECTORY
-    return directories[number].Size if len(directories) > number else 0
+    if len(directories) > 4 and directories[4].Size:
+        known.append((directories[4].VirtualAddress, directories[4].Size))
+    names = program.FILE_HEADER.PointerToSymbolTable
+    if names and program.FILE_HEADER.NumberOfSymbols:
+        size = 18 * program.FILE_HEADER.NumberOfSymbols
+        known.append((names, size + int.from_bytes(data[names + size:names + size + 4], "little")))
+    parts = [(end if end is not None else len(data), len(data))]
+    for start, size in known:
+        parts = [part for left, right in parts
+                 for part in ((left, max(left, min(start, right))),
+                              (min(right, max(start + size, left)), right))
+                 if part[1] - part[0] >= 8]  # a few bytes only fill up the space
+    return b"".join(data[left:right] for left, right in parts)
+
+
+def to_description(program, imports):
+    """Describes a program in the same form as the data that the model has learned from."""
+    header, optional = program.FILE_HEADER, program.OPTIONAL_HEADER
+    entry = [one for one in program.sections if one.contains_rva(optional.AddressOfEntryPoint)]
+    name_of = lambda section: printable(section.Name.rstrip(b"\0"))
+    has_bit = lambda prefix, table, value: [name.removeprefix(prefix) for name, bit in table
+                                            if value & bit]
+    versions = {f"{part}_{ours}_version": getattr(optional, f"{part.capitalize()}{theirs}Version")
+                for part in ("major", "minor")
+                for ours, theirs in (("linker", "Linker"), ("image", "Image"),
+                                     ("operating_system", "OperatingSystem"),
+                                     ("subsystem", "Subsystem"))}
+    overlay = overlay_of(program)
+    return {
+        "general": {"size": len(program.__data__)},
+        "header": {
+            "coff": {
+                "characteristics": has_bit("IMAGE_FILE_", pefile.image_characteristics,
+                                           header.Characteristics),
+            },
+            "dos": {"e_lfanew": program.DOS_HEADER.e_lfanew},
+            "optional": {
+                "magic": optional.Magic,
+                "subsystem": pefile.SUBSYSTEM_TYPE.get(optional.Subsystem),
+                "dll_characteristics": has_bit("IMAGE_DLLCHARACTERISTICS_",
+                                               pefile.dll_characteristics,
+                                               optional.DllCharacteristics),
+                "address_of_entrypoint": optional.AddressOfEntryPoint,
+                "image_base": optional.ImageBase,
+                "section_alignment": optional.SectionAlignment,
+                "sizeof_code": optional.SizeOfCode,
+                "sizeof_initialized_data": optional.SizeOfInitializedData,
+                "sizeof_uninitialized_data": optional.SizeOfUninitializedData,
+                "sizeof_image": optional.SizeOfImage,
+                "sizeof_headers": optional.SizeOfHeaders,
+                "sizeof_stack_reserve": optional.SizeOfStackReserve,
+                "checksum": optional.CheckSum,
+                **versions,
+            },
+        },
+        "section": {
+            "entry": name_of(entry[0]) if entry else "",
+            "sections": [{"name": name_of(one), "size": one.SizeOfRawData,
+                          "entropy": one.get_entropy(), "vsize": one.Misc_VirtualSize,
+                          "props": has_bit("IMAGE_SCN_", pefile.section_characteristics,
+                                           one.Characteristics)}
+                         for one in program.sections],
+            "overlay": {"size": len(overlay), "entropy": pefile.SectionStructure.entropy_H(
+                None, overlay) if overlay else 0},
+        },
+        "imports": imports,
+        "datadirectories": [{"name": one.name.removeprefix("IMAGE_DIRECTORY_ENTRY_"),
+                             "size": one.Size} for one in optional.DATA_DIRECTORY],
+        "richheader": (program.parse_rich_header() or {}).get("values") or [],
+    }
+
+
+def numbers_for_the_model(program, libraries):
+    """Gives everything that the model gets to know, if it only had pefile to ask."""
+    imports = {}
+    for name, delayed, functions in libraries:
+        if not delayed:
+            imports.setdefault(name, []).extend(
+                f"{name}:ordinal{one}" if isinstance(one, int) else one for one in functions)
+    description = to_description(program, imports)
+    numbers = properties.numbers_of(description)
+    functions, names = properties.names_of(description)
+    steps = MODEL.steps_of(
+        numpy.array([list(numbers.values())], numpy.float32),
+        numpy.array([[name in functions for name in properties.FUNCTIONS]
+                     + [any(one.startswith(name) for one in names)
+                        for name in properties.LIBRARIES]]))
+    return {
+        **{f"number {name}": float(value) for name, value in numbers.items()},
+        "functions": sorted(functions),
+        "libraries": sorted(names),
+        "learned": None if properties.is_dotnet(description)
+                   else int(MODEL.ask(steps)[0] * 100 / MODEL.warning_from),
+    }
 
 
 def ask_pefile(path):
@@ -92,26 +202,30 @@ def ask_pefile(path):
     date = program.FILE_HEADER.TimeDateStamp
     exports = getattr(program, "DIRECTORY_ENTRY_EXPORT", None)
     overlay = program.get_overlay_data_start_offset()
+    sizes = [one.Size for one in program.OPTIONAL_HEADER.DATA_DIRECTORY]
+    imports = (libraries([entry for entry in getattr(program, "DIRECTORY_ENTRY_IMPORT", [])
+                          if not is_left_out(program, entry)], False)
+               + libraries(getattr(program, "DIRECTORY_ENTRY_DELAY_IMPORT", []), True))
     return {
         "processor": PROCESSORS.get(program.FILE_HEADER.Machine, "another processor"),
         "is_64_bit": program.PE_TYPE == pefile.OPTIONAL_HEADER_MAGIC_PE_PLUS,
         "is_dotnet": program.OPTIONAL_HEADER.DATA_DIRECTORY[14].VirtualAddress != 0
                      if len(program.OPTIONAL_HEADER.DATA_DIRECTORY) > 14 else False,
-        "has_resources": size_of_directory(program, 2) > 0,
-        "has_debug_info": size_of_directory(program, 6) > 0,
         "date": date if has_date and date else None,
         "entry_point": program.OPTIONAL_HEADER.AddressOfEntryPoint,
+        "memory_size": program.OPTIONAL_HEADER.SizeOfImage,
+        "memory_step": program.OPTIONAL_HEADER.SectionAlignment,
+        "list_sizes": (sizes + [0] * 16)[:16],
         "sections": [[printable(one.Name.rstrip(b"\0")), one.VirtualAddress, one.Misc_VirtualSize,
                       one.PointerToRawData, one.SizeOfRawData, one.IMAGE_SCN_MEM_READ,
                       one.IMAGE_SCN_MEM_WRITE, one.IMAGE_SCN_MEM_EXECUTE, one.get_entropy()]
                      for one in program.sections],
-        "imports": libraries([entry for entry in getattr(program, "DIRECTORY_ENTRY_IMPORT", [])
-                              if not is_left_out(program, entry)], False)
-                   + libraries(getattr(program, "DIRECTORY_ENTRY_DELAY_IMPORT", []), True),
+        "imports": imports,
         "exports": [[printable(one.name), one.ordinal, printable(one.forwarder)]
                     for one in exports.symbols] if exports else [],
         "own_name": printable(exports.name) if exports else "",
         "end_of_sections": overlay if overlay is not None else len(program.__data__),
+        **numbers_for_the_model(program, imports),
     }
 
 
@@ -125,6 +239,8 @@ def simplify(ice, size):
     first = min([start for start, length in parts if length and start >= end], default=size)
     # A few bytes only fill up the space in front of a signature. ICE leaves them out.
     ice["end_of_sections"] = end if 0 < first - end < 8 else first
+    for name, value in ice.pop("numbers").items():
+        ice[f"number {name}"] = value
     return ice
 
 

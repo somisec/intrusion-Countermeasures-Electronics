@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/platform/file_scan.h"
 
+#include "ice/contents.h"
+#include "ice/learned_model.h"
+#include "ice/program_reader.h"
+#include "ice/score.h"
+#include "ice/signs.h"
+
 #include "ice/platform/background.h"
 #include "ice/platform/file_hash.h"
 #include "ice/platform/file_type.h"
@@ -31,28 +37,23 @@ namespace {
 using ice::Verdict;
 using ice::platform::FileScanner;
 
-// It has code that looks random, and only asks for one function. So it seems to be packed.
-std::string packed_program()
+// A program for .NET. The learned model doesn't know those, so this always gets the same points:
+// 60, because it doesn't say where its debug information is, and 40 more if it looks random.
+std::string dotnet_program(bool is_random)
 {
+    constexpr std::size_t size_of_header = 72;
+    std::string code = to_bytes_of(size_of_header, 4);
+    code.resize(100'000);
+    if (is_random) {
+        std::mt19937 random(1);
+        std::generate(code.begin() + size_of_header, code.end(),
+                      [&random] { return static_cast<char>(random()); });
+    }
     TestProgram program;
-    std::string& code = program.sections[0].data;
-    code.resize(30'000);
-    std::mt19937 random(1);
-    std::ranges::generate(code, [&random] { return static_cast<char>(random()); });
-    program.imports = {{"KERNEL32.dll", {"ReadFile"}}};
-    return program.build();
-}
-
-// The same, but the list of functions is in a place where Windows doesn't look for it.
-std::string misleading_program()
-{
-    std::string bytes = packed_program();
-    const std::size_t directory = TestProgram().directory(1);
-    const std::size_t section = TestProgram().section(1);
-    const std::size_t list = number_at(bytes, directory) - number_at(bytes, section + 12) +
-                             number_at(bytes, section + 20);
-    bytes.replace(0x300, 40, bytes.substr(list, 40));
-    put(bytes, directory, 0x300, 4);
+    program.sections = {{".text", code, TestProgram::can_run}};
+    std::string bytes = program.build();
+    put(bytes, program.directory(14), 0x1000, 4);
+    put(bytes, program.directory(14) + 4, size_of_header, 4);
     return bytes;
 }
 
@@ -319,7 +320,7 @@ TEST_F(ScanInSteps, SaysTheSameAsAnyOtherScan)
 TEST_F(ScanInSteps, LooksIntoProgramsToo)
 {
     const std::filesystem::path path =
-        write(L"large.exe", misleading_program() + std::string(20 * 1024 * 1024, '.'));
+        write(L"large.exe", dotnet_program(true) + std::string(20 * 1024 * 1024, '.'));
     EXPECT_EQ(scan_in_steps(path, [] {}).verdict(), Verdict::suspicious);
 }
 
@@ -394,7 +395,8 @@ TEST_F(ScanFile, SaysWhatIsInsideAProgram)
     const std::filesystem::path path = write(L"program.exe", contents);
 
     const ice::platform::FileDetails details = FileScanner(knowledge_, *workers_).inspect(path);
-    EXPECT_EQ(details.result.verdict(), Verdict::clean);
+    // The learned model may find this strange, and the next one may not. Both are fine here.
+    EXPECT_NE(details.result.verdict(), Verdict::error);
     EXPECT_EQ(details.result.sha256(), ice::platform::hash_file(path));
     EXPECT_EQ(details.type, ice::FileType::windows_program);
     EXPECT_EQ(details.size, contents.size());
@@ -407,37 +409,54 @@ TEST_F(ScanFile, SaysWhatIsInsideAProgram)
 
 TEST_F(ScanFile, OnlyWarnsIfThereAreEnoughSigns)
 {
-    const std::filesystem::path packed = write(L"packed.exe", packed_program());
-    EXPECT_EQ(scan(packed).verdict(), Verdict::clean);
+    EXPECT_EQ(scan(write(L"one.exe", dotnet_program(false))).verdict(), Verdict::clean);
 
-    const std::filesystem::path misleading = write(L"misleading.exe", misleading_program());
-    const ice::ScanResult result = scan(misleading);
+    const std::filesystem::path path = write(L"two.exe", dotnet_program(true));
+    const ice::ScanResult result = scan(path);
     EXPECT_EQ(result.verdict(), Verdict::suspicious);
     ASSERT_EQ(result.reasons().size(), 1U);
     EXPECT_EQ(result.reasons()[0].source, "score");
     EXPECT_FALSE(result.reasons()[0].more.empty());
 
-    knowledge_.trusted =
-        ice::HashList("trusted", {ice::start_of(ice::platform::hash_file(misleading))});
-    EXPECT_EQ(scan(misleading).dismissed_because(), "you trust this file");
+    knowledge_.trusted = ice::HashList("trusted", {ice::start_of(ice::platform::hash_file(path))});
+    EXPECT_EQ(scan(path).dismissed_because(), "you trust this file");
 }
 
 TEST_F(ScanFile, ShowsTheScoreOfEveryProgram)
 {
     FileScanner scanner(knowledge_, *workers_);
-    const ice::Score normal = scanner.inspect(write(L"a.exe", TestProgram().build())).score;
-    EXPECT_EQ(normal.points, 40) << "it only has no icon and no version";
-
-    const ice::Score score = scanner.inspect(write(L"b.exe", packed_program())).score;
-    EXPECT_GT(score.points, normal.points);
-    EXPECT_LT(score.points, ice::warning_from);
+    EXPECT_EQ(scanner.inspect(write(L"one.exe", dotnet_program(false))).score.points, 60);
+    EXPECT_EQ(scanner.inspect(write(L"two.exe", dotnet_program(true))).score.points, 100);
 
     // Something else can be wrong with the file as well.
-    knowledge_.malware.emplace_back(
-        "another list", std::vector{ice::start_of(ice::platform::hash_file(in_folder(L"b.exe")))});
-    const ice::platform::FileDetails both = scanner.inspect(in_folder(L"b.exe"));
+    const std::filesystem::path path = in_folder(L"one.exe");
+    knowledge_.malware.emplace_back("another list",
+                                    std::vector{ice::start_of(ice::platform::hash_file(path))});
+    const ice::platform::FileDetails both = scanner.inspect(path);
     EXPECT_EQ(both.result.verdict(), Verdict::malicious);
-    EXPECT_EQ(both.score.points, score.points);
+    EXPECT_EQ(both.score.points, 60);
+}
+
+// The worker asks the model, and everything that it says has to get here.
+TEST_F(ScanFile, AsksTheLearnedModel)
+{
+    TestProgram program;
+    program.sections = {{"UPX0", std::string(100, 'x'), 0xE000'0000}};
+    program.imports = {{"KERNEL32.dll", {"VirtualAllocEx", "WriteProcessMemory"}}};
+    const std::string text = program.build();
+    const std::vector<std::uint8_t> bytes(text.begin(), text.end());
+    ice::MemoryContents contents(bytes);
+    const ice::ProgramInfo info = read_program(contents);
+    const ice::Score expected = score_of(find_signs(info), ask_model(info), {});
+
+    const ice::Score score =
+        FileScanner(knowledge_, *workers_).inspect(write(L"a.exe", text)).score;
+    EXPECT_EQ(score.points, expected.points);
+    ASSERT_EQ(score.parts.size(), expected.parts.size());
+    for (std::size_t i = 0; i < score.parts.size(); ++i) {
+        EXPECT_EQ(score.parts[i].points, expected.parts[i].points);
+        EXPECT_EQ(score.parts[i].text, expected.parts[i].text);
+    }
 }
 
 TEST_F(ScanFile, SaysWhyItCannotLookInside)
@@ -464,14 +483,12 @@ TEST_F(ScanFile, SaysWhyItCannotLookInside)
 TEST_F(ScanFile, DoesNotMixUpTwoPrograms)
 {
     FileScanner scanner(knowledge_, *workers_);
-    TestProgram program;
-    program.exports = {{"one", ""}};
-    const std::filesystem::path first = write(L"first.exe", program.build());
+    const std::filesystem::path first = write(L"first.exe", dotnet_program(false));
     const std::filesystem::path second = write(L"second.txt", "no program");
     EXPECT_TRUE(scanner.inspect(first).program.has_value());
     EXPECT_FALSE(scanner.inspect(second).program.has_value());
     EXPECT_EQ(scanner.scan(first).verdict(), Verdict::clean);
-    EXPECT_EQ(scanner.inspect(first).program->exports.size(), 1U);
+    EXPECT_TRUE(scanner.inspect(first).program->is_dotnet);
 }
 
 TEST_F(ScanFile, StartsAgainForEveryFile)
