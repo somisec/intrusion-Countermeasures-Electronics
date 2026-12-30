@@ -53,12 +53,12 @@ void check(const std::vector<ice::RuleFile>& files, ice::Engine engine)
     }
 }
 
-// Writes scrambled bytes as an array of texts. A compiler gets through a long text much
+// Writes disguised bytes as an array of texts. A compiler gets through a long text much
 // faster than through a list of millions of numbers.
 std::string to_code(std::string_view name, std::vector<std::uint8_t> bytes)
 {
     constexpr std::size_t bytes_in_a_text = 1024;
-    ice::scramble(bytes, ice::embedded_key, 0);
+    std::ranges::transform(bytes, bytes.begin(), ice::disguise);
 
     std::string code = std::format("constexpr std::string_view {}[] = {{\n", name);
     for (std::size_t i = 0; i < bytes.size(); i += bytes_in_a_text) {

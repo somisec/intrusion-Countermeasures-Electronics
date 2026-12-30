@@ -212,9 +212,12 @@ UniqueHandle start(const std::filesystem::path& program, HANDLE handle, HANDLE j
         std::format(L"\"{}\" {}", program.native(), reinterpret_cast<std::uintptr_t>(handle));
     std::wstring environment = small_environment();
     const std::wstring folder = folder_of_windows(GetSystemDirectoryW);
+    // A console is another program, and one in a container can't start any. DETACHED_PROCESS tells
+    // Windows that this one doesn't need a console.
+    constexpr DWORD flags =
+        EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | DETACHED_PROCESS;
     PROCESS_INFORMATION process{};
-    if (!CreateProcessW(program.c_str(), command.data(), nullptr, nullptr, TRUE,
-                        EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+    if (!CreateProcessW(program.c_str(), command.data(), nullptr, nullptr, TRUE, flags,
                         environment.data(), folder.c_str(), &startup.StartupInfo, &process)) {
         const DWORD code = GetLastError();
         fail(std::format("can't start {}", to_display(program)), code);

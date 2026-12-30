@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "ice/quarantine_record.h"
-
 #include <cstdint>
 #include <span>
 #include <string_view>
 
 namespace ice {
 
-// Scrambled bytes inside the program. They are in many short pieces, because Visual Studio
+// Disguised bytes inside the program. They are in many short pieces, because Visual Studio
 // has a limit for the length of a text.
 using EmbeddedBytes = std::span<const std::string_view>;
 
@@ -24,10 +22,18 @@ struct EmbeddedFile {
 extern const std::span<const EmbeddedFile> embedded_files;
 extern const EmbeddedBytes embedded_families; // compiled, empty without YARA-X
 
-// This isn't a secret. The rules contain pieces of malware, and scrambling keeps
-// other antivirus programs from reacting to ice.exe because of them.
-inline constexpr ScrambleKey embedded_key = {
-    0x49, 0x43, 0x45, 0xA7, 0x3B, 0xD1, 0x68, 0x9E, 0x15, 0xF2, 0x84, 0x5C, 0xC9, 0x37, 0xEA, 0x71,
-    0x0D, 0xB6, 0x53, 0xFC, 0x92, 0x2F, 0xDE, 0x46, 0xA3, 0x78, 0x1B, 0xE5, 0x6A, 0xC4, 0x9F, 0x30};
+// The rules have pieces of malware in them, and other antivirus programs would react to those. So
+// every byte turns into another one, always the same for the same byte. That isn't a secret, and it
+// shouldn't look like one: encrypted data looks random, and that's how malware hides its code.
+[[nodiscard]] constexpr std::uint8_t disguise(std::uint8_t byte) noexcept
+{
+    return static_cast<std::uint8_t>(byte * 167U + 73U);
+}
+[[nodiscard]] constexpr std::uint8_t undisguise(std::uint8_t byte) noexcept
+{
+    return static_cast<std::uint8_t>((byte - 73U) * 23U); // 23 * 167 is 1, and 15 times 256
+}
+static_assert(undisguise(disguise(0)) == 0 && undisguise(disguise(1)) == 1 &&
+              undisguise(disguise(255)) == 255);
 
 } // namespace ice

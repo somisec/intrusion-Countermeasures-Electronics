@@ -16,6 +16,7 @@ BEGIN
     BEGIN
         BLOCK "040904B0" // American English in UTF-16
         BEGIN
+            VALUE "CompanyName", "The ICE project"
             VALUE "FileDescription", "@description@"
             VALUE "FileVersion", "@PROJECT_VERSION@"
             VALUE "InternalName", "@program@"

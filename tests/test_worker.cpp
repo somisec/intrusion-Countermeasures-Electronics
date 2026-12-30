@@ -441,7 +441,7 @@ private:
 
 } // namespace
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
+int wmain()
 {
     return ice::platform::serve_scans([](const ice::WorkerSetup& setup) {
         return ice::platform::LoadedRules{std::make_unique<TestEngine>(setup.rule_files.at(0)), 0};

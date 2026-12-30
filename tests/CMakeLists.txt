@@ -91,7 +91,7 @@ endforeach()
 
 if(WIN32)
     # The tests need a worker that breaks when they tell it to.
-    add_executable(test_worker WIN32 test_worker.cpp)
+    add_executable(test_worker test_worker.cpp)
     target_link_libraries(test_worker PRIVATE ice_scan_service ice_flags advapi32 user32 ws2_32)
 
     add_executable(platform_tests
@@ -213,10 +213,21 @@ if(WIN32)
     set_tests_properties(ice.inspect_shows_the_names_of_functions PROPERTIES
         PASS_REGULAR_EXPRESSION "KERNEL32.+ CreateFileW")
 
+    # Malware often hides its code with encryption, so other antivirus programs don't trust data
+    # that looks random. The rules in the worker shouldn't look like that.
+    add_test(NAME ice.has_no_data_that_looks_encrypted
+        COMMAND ${inspect} "$<TARGET_FILE:ice-worker>")
+    set_tests_properties(ice.has_no_data_that_looks_encrypted PROPERTIES PASS_REGULAR_EXPRESSION
+        "clean: .+\\.rdata +[0-9.]+ [KM]B +[0-9.]+ [KM]B +[0-6]\\.[0-9]+ ")
+
     add_test(NAME ice.inspect_explains_that_a_text_is_no_program
         COMMAND ${inspect} "${data}/abc.txt")
     set_tests_properties(ice.inspect_explains_that_a_text_is_no_program PROPERTIES
         PASS_REGULAR_EXPRESSION "type: unknown.+only look inside Windows programs")
+
+    add_test(NAME ice-worker.explains_what_it_is_for COMMAND ice-worker)
+    set_tests_properties(ice-worker.explains_what_it_is_for PROPERTIES PASS_REGULAR_EXPRESSION
+        "^ICE starts this program when it needs it\\. To scan something, use ice\\.exe\\.")
 
     # This one stops before it changes the list of trusted files on this PC.
     add_test(NAME ice.trust_refuses_a_folder COMMAND ice trust "${data}")
