@@ -31,13 +31,19 @@ BOOL WINAPI on_end(DWORD /*event*/)
 }
 
 // The memory only fits to these rules, and to this version of ICE.
-ice::platform::CheckedFilesStore store_for(const ice::platform::WorkerSettings& settings)
+ice::platform::CheckedFilesStore store_for(const ice::platform::WorkerSettings& settings,
+                                           const ice::Knowledge& knowledge)
 {
-    ice::ByteWriter all;
-    all.bytes(ice::platform::hash_bytes(to_bytes(settings.to_setup())));
-    all.bytes(ice::platform::hash_file(settings.program));
-    all.bytes(ice::platform::hash_file(ice::platform::path_of_this_program()));
-    return {ice::platform::user_data_folder(), ice::platform::hash_bytes(all.result())};
+    ice::ByteWriter rules;
+    rules.bytes(ice::platform::hash_bytes(to_bytes(settings.to_setup())));
+    rules.bytes(ice::platform::hash_file(settings.program));
+    rules.bytes(ice::platform::hash_file(ice::platform::path_of_this_program()));
+    ice::ByteWriter lists;
+    for (const ice::HashList& list : knowledge.malware) {
+        lists.bytes(ice::platform::hash_bytes(list.bytes()));
+    }
+    return {ice::platform::user_data_folder(),
+            {ice::platform::hash_bytes(rules.result()), ice::platform::hash_bytes(lists.result())}};
 }
 
 ice::CheckedFiles load(const std::optional<ice::platform::CheckedFilesStore>& store)
@@ -57,10 +63,12 @@ ice::CheckedFiles load(const std::optional<ice::platform::CheckedFilesStore>& st
 } // namespace
 
 RememberedFiles::RememberedFiles(const ice::platform::WorkerSettings& settings,
+                                 const ice::Knowledge& knowledge,
                                  const std::filesystem::path& target, bool check_all)
     : built_in_drive_(ice::platform::is_on_built_in_drive(target)),
       counted_(ice::platform::drive_counts_changes(target)),
-      store_(built_in_drive_ && counted_ ? std::optional(store_for(settings)) : std::nullopt),
+      store_(built_in_drive_ && counted_ ? std::optional(store_for(settings, knowledge))
+                                         : std::nullopt),
       files_(load(store_)), knew_nothing_(files_.size() == 0)
 {
     if (check_all) {

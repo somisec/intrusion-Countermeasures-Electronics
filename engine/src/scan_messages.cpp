@@ -11,7 +11,7 @@ namespace ice {
 namespace {
 
 // Every answer starts with one of these.
-enum class AnswerKind : std::uint16_t { read_so_far, cant_read, report };
+enum class AnswerKind : std::uint16_t { read_so_far, cant_read, file_inside, report };
 
 void check_end(const ByteReader& reader)
 {
@@ -60,11 +60,11 @@ void write(ByteWriter& writer, const LearnedScore& score)
     }
 }
 
-void write(ByteWriter& writer, const FileReport& report)
+void write_report(ByteWriter& writer, const FileReport& report)
 {
-    write_enum(writer, AnswerKind::report);
     writer.bytes(report.hash);
     write_enum(writer, report.type);
+    writer.number16(report.is_archive ? 1 : 0);
     writer.number16(report.rules_left_out ? 1 : 0);
     writer.number64(report.matches.size());
     for (const RuleInfo& rule : report.matches) {
@@ -82,11 +82,35 @@ void write(ByteWriter& writer, const FileReport& report)
     if (report.learned) {
         write(writer, *report.learned);
     }
+    writer.number16(report.has_signature ? 1 : 0);
     writer.number16(report.program ? 1 : 0);
     if (report.program) {
         write_program(writer, *report.program);
     }
     write_text(writer, report.program_problem);
+    writer.number16(static_cast<std::uint16_t>(report.archive_problems.size()));
+    for (const ArchiveProblem problem : report.archive_problems) {
+        write_enum(writer, problem);
+    }
+}
+
+void write(ByteWriter& writer, const FileReport& report)
+{
+    write_enum(writer, AnswerKind::report);
+    write_report(writer, report);
+}
+
+void write(ByteWriter& writer, const FileInside& file)
+{
+    write_enum(writer, AnswerKind::file_inside);
+    write_text(writer, file.name);
+    writer.number16(file.is_listed ? 1 : 0);
+    write_enum(writer, file.state);
+    writer.number64(file.size);
+    writer.number16(file.report ? 1 : 0);
+    if (file.report) {
+        write_report(writer, *file.report);
+    }
 }
 
 ReadSoFar read_progress(ByteReader& reader)
@@ -124,6 +148,7 @@ FileReport read_report(ByteReader& reader)
     FileReport report;
     std::ranges::copy(reader.bytes(report.hash.size()), report.hash.begin());
     report.type = read_enum(reader, last_file_type);
+    report.is_archive = read_bool(reader);
     report.rules_left_out = read_bool(reader);
     // Nobody knows whether this number is right, so ICE doesn't get memory for all of them at
     // once. If it's too large, the data ends early.
@@ -151,11 +176,37 @@ FileReport read_report(ByteReader& reader)
     if (read_bool(reader)) {
         report.learned = read_learned_score(reader);
     }
+    report.has_signature = read_bool(reader);
     if (read_bool(reader)) {
         report.program = read_program_info(reader);
     }
     report.program_problem = read_text_for_user(reader, Lines::one);
+    for (std::uint16_t left = reader.number16(); left > 0; --left) {
+        const ArchiveProblem problem = read_enum(reader, last_archive_problem);
+        if (!report.archive_problems.empty() && report.archive_problems.back() >= problem) {
+            throw DamagedData("the problems in a message aren't in the right order");
+        }
+        report.archive_problems.push_back(problem);
+    }
     return report;
+}
+
+FileInside read_file_inside(ByteReader& reader)
+{
+    FileInside file;
+    file.name = read_text_for_user(reader, Lines::one);
+    file.is_listed = read_bool(reader);
+    file.state = read_enum(reader, FileInside::State::unknown_method);
+    file.size = reader.number64();
+    if (read_bool(reader)) {
+        file.report = read_report(reader);
+    }
+    const bool has_contents =
+        file.state == FileInside::State::complete || file.state == FileInside::State::damaged;
+    if (file.report.has_value() != has_contents) {
+        throw DamagedData("a message knows too much or too little about a file in an archive");
+    }
+    return file;
 }
 
 } // namespace
@@ -257,6 +308,9 @@ WorkerAnswer read_worker_answer(std::span<const std::uint8_t> message)
         break;
     case AnswerKind::cant_read:
         answer = CantRead{reader.number32()};
+        break;
+    case AnswerKind::file_inside:
+        answer = read_file_inside(reader);
         break;
     case AnswerKind::report:
         answer = read_report(reader);

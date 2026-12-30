@@ -23,4 +23,7 @@ struct Knowledge {
 [[nodiscard]] ScanResult judge(const Sha256Digest& hash, std::span<const RuleInfo> matches,
                                const Score& score, const Knowledge& knowledge);
 
+// judge() already does this. Call it again after adding more findings.
+void dismiss_if_trusted(ScanResult& result, const Knowledge& knowledge);
+
 } // namespace ice

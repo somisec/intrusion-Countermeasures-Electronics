@@ -2,7 +2,6 @@
 #pragma once
 
 #include "ice/checked_files.h"
-#include "ice/sha256.h"
 
 #include <filesystem>
 
@@ -12,8 +11,7 @@ namespace ice::platform {
 // file of its own. So a single scan with other rules doesn't destroy anything.
 class CheckedFilesStore {
 public:
-    // `rules` stands for the rules, and for the version of ICE.
-    CheckedFilesStore(std::filesystem::path folder, const Sha256Digest& rules);
+    CheckedFilesStore(std::filesystem::path folder, const CheckedFiles::CheckedWith& with);
 
     // Gives an empty memory if there is none yet. Throws std::runtime_error if there is one,
     // but ICE can't read it.
@@ -27,7 +25,7 @@ private:
 
     std::filesystem::path folder_;
     std::filesystem::path file_;
-    Sha256Digest rules_;
+    CheckedFiles::CheckedWith with_;
 };
 
 // Whether a file or folder is on a drive that is built into this PC. Only there can ICE rely

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "ice/archive_findings.h"
 #include "ice/checked_files.h"
 #include "ice/file_type.h"
 #include "ice/knowledge.h"
@@ -11,12 +12,13 @@
 #include "ice/signature_info.h"
 #include "ice/verdict.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace ice::platform {
 
@@ -38,6 +40,17 @@ struct FileDetails {
     Score score;                        // it's only more than 0 for a Windows program
     std::optional<ProgramInfo> program; // the same
     std::string program_problem;        // why there is nothing about the program
+
+    // Only for an archive. If there are more files in it, the rest is left out.
+    static constexpr std::size_t most_files_inside = 1000;
+    struct Inside {
+        std::string name;
+        bool is_listed = true;
+        FileInside::State state = FileInside::State::complete;
+        FileType type = FileType::unknown;
+        std::uint64_t size = 0;
+    };
+    std::vector<Inside> files_inside;
 };
 
 // Scans one file after another. Every thread needs its own.
@@ -60,14 +73,14 @@ public:
     // finding in a genuine part of Windows, it is dismissed. A file that breaks the worker is
     // suspicious.
     //
-    // It gives up on files over `largest_size`. A file can also grow over this size in the
-    // meantime: malware could write to a file faster than ICE reads it, and keep it busy
-    // forever.
-    //
     // Throws NoWorker if nothing can look into files anymore.
-    [[nodiscard]] ScanResult
-    scan(const std::filesystem::path& path,
-         std::uint64_t largest_size = std::numeric_limits<std::uint64_t>::max());
+    [[nodiscard]] ScanResult scan(const std::filesystem::path& path);
+
+    // The same, but it gives nothing if there is more than this to read. Everything that comes
+    // out of an archive counts as well. And a file can grow in the meantime: malware could write
+    // to it faster than ICE reads it, and keep ICE busy forever.
+    [[nodiscard]] std::optional<ScanResult> scan(const std::filesystem::path& path,
+                                                 std::uint64_t most_bytes);
 
     // Does the same for a file that somebody asks about, and also says what is inside. If the
     // result is an error, there is nothing else.
@@ -87,11 +100,15 @@ private:
 
     [[nodiscard]] WorkerLine& shared_line();
     [[nodiscard]] const CheckedFiles::File* find_unchanged(const std::filesystem::path& path) const;
-    [[nodiscard]] ScanResult read_and_decide(const std::filesystem::path& path,
-                                             std::uint64_t largest_size, FileDetails* details);
-    [[nodiscard]] ScanResult scan_with(WorkerLine& line, const std::filesystem::path& path,
-                                       std::uint64_t largest_size, FileDetails* details);
+    [[nodiscard]] std::optional<ScanResult> read_and_decide(const std::filesystem::path& path,
+                                                            std::uint64_t most_bytes,
+                                                            FileDetails* details);
+    [[nodiscard]] std::optional<ScanResult> scan_with(WorkerLine& line,
+                                                      const std::filesystem::path& path,
+                                                      std::uint64_t most_bytes,
+                                                      FileDetails* details);
     [[nodiscard]] ScanResult decide(const std::filesystem::path& path, const FileReport& report,
+                                    const std::optional<ArchiveFindings>& inside,
                                     FileDetails* details = nullptr) const;
     [[nodiscard]] ScanResult result_if_it_breaks_the_worker(const std::filesystem::path& path,
                                                             const WorkerLost& error) const;

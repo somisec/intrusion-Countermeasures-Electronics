@@ -23,12 +23,14 @@ using FileMark = std::array<std::uint8_t, 12>;
 
 // Remembers which files were clean, so the next scan doesn't have to read them again.
 //
-// It knows no names. Every file only needs 26 bytes: its mark, the start of its hash and two
+// It knows no names. Every file only needs 28 bytes: its mark, the start of its hash and four
 // more details. With the hash, ICE notices when a file that was clean yesterday is on a new
 // list of malware today. The type is there because the same file can have a second name, and
 // a program that is clean as "setup.exe" isn't clean as "photo.jpg".
 //
-// This works as long as the rules stay the same. With new rules, it starts from nothing.
+// This works as long as the rules stay the same. With new rules, it starts from nothing. With
+// another list of malware, it only forgets the archives, because it doesn't have the hashes of the
+// files in there.
 class CheckedFiles {
 public:
     struct File {
@@ -36,8 +38,10 @@ public:
         HashStart hash{};
         FileType type = FileType::unknown;
         bool rules_left_out = false; // see is_virtual_disk()
+        bool is_archive = false;
+        bool has_gaps = false; // ICE couldn't look into everything in the archive
     };
-    static_assert(sizeof(File) == 26);
+    static_assert(sizeof(File) == 28);
 
     // Everybody who can change ICE's files on the disk can also change this memory. So ICE
     // forgets everything after 30 days and reads all files again. The unit is that of
@@ -76,14 +80,19 @@ public:
     // Whether anything is different from what the last scan has written down.
     [[nodiscard]] bool has_changed() const;
 
-    // Gives everything to `put`, piece by piece, so it can be written down for the next
-    // scan. `rules` stands for the rules, and for the version of ICE.
+    // What the files were checked with.
+    struct CheckedWith {
+        Sha256Digest rules{}; // this one also stands for the version of ICE
+        Sha256Digest lists{}; // of malware
+    };
+
+    // Gives everything to `put`, piece by piece, so it can be written down for the next scan.
     using Put = std::function<void(std::span<const std::uint8_t>)>;
-    void write(const Put& put, const Sha256Digest& rules);
+    void write(const Put& put, const CheckedWith& with);
 
     // Reads that again. The result knows nothing if the rules are different or the time is
     // up. Throws DamagedData if the data makes no sense.
-    [[nodiscard]] static CheckedFiles read(std::istream& input, const Sha256Digest& rules,
+    [[nodiscard]] static CheckedFiles read(std::istream& input, const CheckedWith& with,
                                            std::uint64_t now);
 
 private:

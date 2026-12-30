@@ -405,12 +405,13 @@ void TrayWindow::offer_quarantine(const std::vector<Finding>& findings)
 {
     constexpr std::array buttons{TASKDIALOG_BUTTON{button_quarantine, L"Move to quarantine"},
                                  TASKDIALOG_BUTTON{button_leave, L"Don't do anything"}};
-    const int pressed = show_dialog(
-        window_, TD_ERROR_ICON,
-        findings.size() == 1 ? L"ICE found malware in this file"
-                             : L"ICE found malware in these files",
-        list_of(findings) + L"In quarantine, a file can't run. You can still put it back later.",
-        buttons);
+    const int pressed =
+        show_dialog(window_, TD_ERROR_ICON,
+                    findings.size() == 1 ? L"ICE found malware in this file"
+                                         : L"ICE found malware in these files",
+                    list_of(findings) + to_utf16(warning_about_archives(findings)) +
+                        L"In quarantine, a file can't run. You can still put it back later.",
+                    buttons);
     if (pressed == button_quarantine) {
         move_to_quarantine(findings);
     }

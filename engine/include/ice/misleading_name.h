@@ -17,7 +17,15 @@ namespace ice {
 //                     the name around. People see photo_exe.jpg.
 //
 // Says in plain words what is wrong with a name, or gives an empty text. `name` is the name of
-// a file without its folder, in UTF-8.
-[[nodiscard]] std::string misleading_name(FileType type, std::string_view name);
+// a file without its folder, in UTF-8. If a program is an archive as well, it may be called .zip.
+[[nodiscard]] std::string misleading_name(FileType type, std::string_view name,
+                                          bool is_archive = false);
+
+// What the file should be, if its name is all that ICE has. That's only for files that nobody can
+// look into, such as one with a password.
+[[nodiscard]] FileType type_from_name(std::string_view name);
+
+// The name of a file in an archive, without the folders and archives around it.
+[[nodiscard]] std::string_view last_name_of(std::string_view path);
 
 } // namespace ice

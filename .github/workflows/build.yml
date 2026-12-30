@@ -395,6 +395,9 @@ jobs:
           if ($most['ice-worker'] -lt 100MB -or $most['ice-worker'] -gt 250MB) { throw 'Expected 100 to 250 MB' }
           Remove-Item $folder -Recurse
 
+      - name: Look into archives
+        run: ./tests/look-into-archives.ps1 -IceExe build/windows/apps/cli/Release/ice.exe
+
       # The list of a million hashes also has the one of a fake virus on it.
       - name: Watch for new files in the background
         run: ./tests/watch-in-background.ps1 -IceExe build/windows/apps/cli/Release/ice.exe -Hashes $env:RUNNER_TEMP\million.txt
@@ -528,6 +531,9 @@ jobs:
           ./build/linux-fuzz/fuzz/rule_fuzzer -max_total_time=60 -print_final_stats=1 build/corpus rules
           ./build/linux-fuzz/fuzz/scan_messages_fuzzer -max_total_time=30 -print_final_stats=1
           ./build/linux-fuzz/fuzz/program_fuzzer -max_total_time=60 -print_final_stats=1
+          ./build/linux-fuzz/fuzz/inflate_fuzzer -max_total_time=30 -print_final_stats=1
+          ./build/linux-fuzz/fuzz/old_methods_fuzzer -max_total_time=30 -print_final_stats=1
+          ./build/linux-fuzz/fuzz/zip_fuzzer -max_total_time=60 -print_final_stats=1
 
       # ThreadSanitizer finds threads that use the same data at the same time.
       - name: Test again with checks for threading mistakes

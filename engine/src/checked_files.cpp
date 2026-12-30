@@ -15,8 +15,8 @@ namespace {
 using File = CheckedFiles::File;
 
 // The data starts with this line. A new version of the format gets a new number.
-constexpr std::string_view first_line = "ICE checked files 2\n";
-constexpr std::size_t size_of_header = first_line.size() + 32 + 8 + 8;
+constexpr std::string_view first_line = "ICE checked files 3\n";
+constexpr std::size_t size_of_header = first_line.size() + 32 + 32 + 8 + 8;
 constexpr std::size_t size_of_checksum = 8;
 
 // So many files are read or written at once.
@@ -114,7 +114,7 @@ bool CheckedFiles::has_changed() const
            });
 }
 
-void CheckedFiles::write(const Put& put, const Sha256Digest& rules)
+void CheckedFiles::write(const Put& put, const CheckedWith& with)
 {
     const std::scoped_lock lock(mutex_);
 
@@ -160,7 +160,8 @@ void CheckedFiles::write(const Put& put, const Sha256Digest& rules)
     };
     ByteWriter header;
     header.bytes({reinterpret_cast<const std::uint8_t*>(first_line.data()), first_line.size()});
-    header.bytes(rules);
+    header.bytes(with.rules);
+    header.bytes(with.lists);
     header.number64(started_);
     header.number64(count);
     put_and_count(header.result());
@@ -181,7 +182,7 @@ void CheckedFiles::write(const Put& put, const Sha256Digest& rules)
     put(end.result());
 }
 
-CheckedFiles CheckedFiles::read(std::istream& input, const Sha256Digest& rules, std::uint64_t now)
+CheckedFiles CheckedFiles::read(std::istream& input, const CheckedWith& with, std::uint64_t now)
 {
     Checksum checksum;
     const std::vector<std::uint8_t> header = read_bytes(input, size_of_header);
@@ -192,7 +193,8 @@ CheckedFiles CheckedFiles::read(std::istream& input, const Sha256Digest& rules, 
                             [](char c) { return static_cast<std::uint8_t>(c); })) {
         throw DamagedData("this isn't a list of checked files");
     }
-    const bool same_rules = std::ranges::equal(reader.bytes(rules.size()), rules);
+    const bool same_rules = std::ranges::equal(reader.bytes(with.rules.size()), with.rules);
+    const bool same_lists = std::ranges::equal(reader.bytes(with.lists.size()), with.lists);
     const std::uint64_t started = reader.number64();
     const std::uint64_t count = reader.number64();
     if (!same_rules || started > now || now - started > longest_time) {
@@ -217,7 +219,9 @@ CheckedFiles CheckedFiles::read(std::istream& input, const Sha256Digest& rules, 
             std::ranges::copy(block_reader.bytes(file.mark.size()), file.mark.begin());
             std::ranges::copy(block_reader.bytes(file.hash.size()), file.hash.begin());
             file.type = static_cast<FileType>(block_reader.bytes(1).front());
-            file.rules_left_out = block_reader.bytes(1).front() != 0;
+            for (bool* const detail : {&file.rules_left_out, &file.is_archive, &file.has_gaps}) {
+                *detail = block_reader.bytes(1).front() != 0;
+            }
         }
     }
     const std::vector<std::uint8_t> end = read_bytes(input, size_of_checksum);
@@ -227,6 +231,9 @@ CheckedFiles CheckedFiles::read(std::istream& input, const Sha256Digest& rules, 
     if (input.peek() != std::istream::traits_type::eof() ||
         !std::ranges::is_sorted(files, {}, &File::mark)) {
         throw DamagedData("the list of checked files is damaged");
+    }
+    if (!same_lists) {
+        std::erase_if(files, [](const File& file) { return file.is_archive; });
     }
     return result;
 }

@@ -22,7 +22,7 @@ class StoreTest : public TempFolder {
 protected:
     [[nodiscard]] CheckedFilesStore store_for(std::uint8_t rules) const
     {
-        return {in_folder(L"ICE"), ice::Sha256Digest{rules}};
+        return {in_folder(L"ICE"), {.rules = ice::Sha256Digest{rules}}};
     }
 
     static void save_one_file(const CheckedFilesStore& store, std::uint8_t number)

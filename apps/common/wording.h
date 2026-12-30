@@ -20,6 +20,10 @@
 // A time in Windows' own unit, for example as 2026-12-24 15:05
 [[nodiscard]] std::string local_time(std::uint64_t windows_time);
 
+// The name of a file in an archive, ready to show to the user. If it's very long, only its end is
+// left. The archive can call its files whatever it wants.
+[[nodiscard]] std::string name_inside(std::string_view name);
+
 // One reason for a verdict, with all of its lines. They are indented, because this belongs under
 // the name of a file.
 [[nodiscard]] std::string describe_reason(const ice::Reason& reason);

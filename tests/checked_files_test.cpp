@@ -17,11 +17,12 @@
 
 namespace {
 
+using CheckedWith = ice::CheckedFiles::CheckedWith;
 using File = ice::CheckedFiles::File;
 
 constexpr std::uint64_t now = 134'000'000'000'000'000; // in August 2025
 constexpr std::uint64_t day = 24ULL * 60 * 60 * 10'000'000;
-constexpr ice::Sha256Digest rules{1, 2, 3};
+constexpr CheckedWith same{.rules = {1, 2, 3}, .lists = {4, 5, 6}};
 
 File file(std::uint32_t number, bool rules_left_out = false)
 {
@@ -35,7 +36,7 @@ File file(std::uint32_t number, bool rules_left_out = false)
     return file;
 }
 
-std::string written(ice::CheckedFiles& files, const ice::Sha256Digest& with = rules)
+std::string written(ice::CheckedFiles& files, const CheckedWith& with = same)
 {
     std::string data;
     files.write(
@@ -44,7 +45,7 @@ std::string written(ice::CheckedFiles& files, const ice::Sha256Digest& with = ru
     return data;
 }
 
-ice::CheckedFiles read(const std::string& data, const ice::Sha256Digest& with = rules,
+ice::CheckedFiles read(const std::string& data, const CheckedWith& with = same,
                        std::uint64_t at = now)
 {
     std::istringstream input(data);
@@ -90,18 +91,18 @@ TEST(CheckedFiles, WorksWithNothingInIt)
 // The next scans add to what is already there, and the 30 days start with the first one.
 TEST(CheckedFiles, KeepsWhatEarlierScansHaveFound)
 {
-    ice::CheckedFiles second = read(some_files(), rules, now + 20 * day);
+    ice::CheckedFiles second = read(some_files(), same, now + 20 * day);
     second.add(file(4));
     second.add(file(4)); // a file with two names
     second.add(file(7));
     const std::string data = written(second);
 
-    const ice::CheckedFiles third = read(data, rules, now + 29 * day);
+    const ice::CheckedFiles third = read(data, same, now + 29 * day);
     EXPECT_EQ(third.size(), 4U);
     for (const std::uint32_t number : {3U, 4U, 5U, 7U}) {
         EXPECT_NE(third.find(file(number).mark), nullptr) << number;
     }
-    EXPECT_EQ(read(data, rules, now + 31 * day).size(), 0U);
+    EXPECT_EQ(read(data, same, now + 31 * day).size(), 0U);
 }
 
 // A file that was clean once can turn out to be malware, for example if an attacker has
@@ -135,9 +136,32 @@ TEST(CheckedFiles, HasNotChangedIfItNeverKnewAFile)
 
 TEST(CheckedFiles, StartsAgainWithNewRulesOrAWrongClock)
 {
-    EXPECT_EQ(read(some_files(), {1, 2, 4}).size(), 0U);
-    EXPECT_EQ(read(some_files(), rules, now - 1).size(), 0U);
-    EXPECT_EQ(read(some_files(), rules, now + ice::CheckedFiles::longest_time).size(), 3U);
+    EXPECT_EQ(read(some_files(), {.rules = {1, 2, 4}, .lists = same.lists}).size(), 0U);
+    EXPECT_EQ(read(some_files(), same, now - 1).size(), 0U);
+    EXPECT_EQ(read(some_files(), same, now + ice::CheckedFiles::longest_time).size(), 3U);
+}
+
+// ICE knows the hash of a file, but not the hashes of what is in an archive.
+TEST(CheckedFiles, ForgetsTheArchivesWithAnotherList)
+{
+    ice::CheckedFiles files(now);
+    files.add(file(1));
+    File archive = file(2);
+    archive.is_archive = true;
+    archive.has_gaps = true;
+    files.add(archive);
+    const std::string data = written(files);
+
+    const ice::CheckedFiles with_the_same = read(data);
+    ASSERT_NE(with_the_same.find(archive.mark), nullptr);
+    EXPECT_TRUE(with_the_same.find(archive.mark)->is_archive);
+    EXPECT_TRUE(with_the_same.find(archive.mark)->has_gaps);
+    EXPECT_FALSE(with_the_same.find(archive.mark)->rules_left_out);
+    EXPECT_FALSE(with_the_same.find(file(1).mark)->is_archive);
+
+    const ice::CheckedFiles with_another = read(data, {.rules = same.rules, .lists = {4, 5, 7}});
+    EXPECT_NE(with_another.find(file(1).mark), nullptr);
+    EXPECT_EQ(with_another.find(archive.mark), nullptr);
 }
 
 // The memory is larger than one block here, and the threads add files in any order.

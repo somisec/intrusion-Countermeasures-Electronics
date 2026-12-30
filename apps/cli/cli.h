@@ -10,7 +10,7 @@ enum class ExitCode : int {
     failed = 1,
     wrong_usage = 2,
     malware_found = 3,
-    incomplete = 4, // nothing found, but some files couldn't be read
+    incomplete = 4, // nothing found, but ICE couldn't check everything
 };
 
 inline void print_line(std::FILE* stream, std::string_view text)

@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -155,12 +156,17 @@ public:
 
 private:
     void check(const ReadSoFar& progress);
+    void check(const FileInside& file, std::size_t size);
 
     std::shared_ptr<ScanWorker> worker_;
     std::unique_ptr<Pipe> pipe_;
     std::uint64_t bytes_ = 0;   // how far the worker has come with the file
     std::uint64_t stop_at_ = 0; // where it should stop
     bool looks_inside_ = false; // whether it should say what is inside a program
+
+    // What it may still say about the files in an archive.
+    std::uint64_t files_left_ = 0;
+    std::size_t bytes_left_ = 0;
 };
 
 } // namespace ice::platform

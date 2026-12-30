@@ -7,6 +7,8 @@ include(GoogleTest)
 set(time_to_list_tests DISCOVERY_TIMEOUT 60)
 
 add_executable(engine_tests
+    archive_findings_test.cpp
+    archive_reader_test.cpp
     bounded_queue_test.cpp
     builtin_rules_test.cpp
     changed_files_test.cpp
@@ -14,9 +16,12 @@ add_executable(engine_tests
     entropy_test.cpp
     file_type_test.cpp
     hash_list_test.cpp
+    inflate_test.cpp
     knowledge_test.cpp
     memory_budget_test.cpp
     misleading_name_test.cpp
+    old_methods_test.cpp
+    packed_data.h
     pattern_search_test.cpp
     program_properties_test.cpp
     program_reader_test.cpp
@@ -27,7 +32,11 @@ add_executable(engine_tests
     sha256_test.cpp
     signs_test.cpp
     test_program.h
+    test_report.h
+    test_zip.h
+    unpacked_contents_test.cpp
     verdict_test.cpp
+    zip_reader_test.cpp
 )
 target_link_libraries(engine_tests PRIVATE
     ice_model ice_rules ice_flags GTest::gtest_main Threads::Threads)
@@ -38,9 +47,11 @@ if(ICE_YARA_X)
 endif()
 gtest_discover_tests(engine_tests ${time_to_list_tests})
 
-# For compare-with-pefile.py.
+# For compare-with-pefile.py and compare-with-zipfile.py.
 add_executable(program_dump program_dump.cpp)
 target_link_libraries(program_dump PRIVATE ice_model ice_flags)
+add_executable(zip_dump zip_dump.cpp)
+target_link_libraries(zip_dump PRIVATE ice_parsers ice_flags)
 
 set(models "${CMAKE_CURRENT_SOURCE_DIR}/models")
 add_model(small_model "${models}/good.txt")
@@ -84,6 +95,7 @@ if(WIN32)
     target_link_libraries(test_worker PRIVATE ice_scan_service ice_flags advapi32 user32 ws2_32)
 
     add_executable(platform_tests
+        archive_scan_test.cpp
         broken_worker_test.cpp
         checked_files_store_test.cpp
         file_hash_test.cpp
@@ -98,6 +110,7 @@ if(WIN32)
         small_program.h
         temp_folder.h
         test_program.h
+        test_zip.h
         text_test.cpp
         trusted_files_test.cpp
         unchanged_files_test.cpp
@@ -112,6 +125,7 @@ if(WIN32)
     gtest_discover_tests(platform_tests ${time_to_list_tests})
 
     add_executable(app_tests
+        archive_text_test.cpp
         finding_filter_test.cpp
         options_test.cpp
         program_text_test.cpp

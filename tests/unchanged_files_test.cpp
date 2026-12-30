@@ -11,6 +11,7 @@
 
 #include "small_program.h"
 #include "temp_folder.h"
+#include "test_zip.h"
 #include "worker_settings.h"
 
 #include <gtest/gtest.h>
@@ -302,6 +303,36 @@ TEST_F(UnchangedFiles, AreReadAgainIfTheyAreOnANewList)
     EXPECT_EQ(scan(path, more).verdict(), Verdict::malicious);
 
     // And ICE doesn't remember it as a clean file anymore.
+    EXPECT_FALSE(scan(path).unchanged());
+}
+
+TEST_F(UnchangedFiles, CanBeArchives)
+{
+    TestZip archive;
+    archive.add_deflated("a.txt", good);
+    const std::filesystem::path path = write_old(L"good.zip", archive.build());
+    EXPECT_EQ(scan(path).files_inside(), 1U);
+    EXPECT_TRUE(scan(path).unchanged());
+    EXPECT_TRUE(scan(path).gaps().empty());
+
+    // ICE still has to say that it couldn't look at everything.
+    archive.add_with_password("secret.txt");
+    const std::filesystem::path with_password = write_old(L"password.zip", archive.build());
+    EXPECT_FALSE(scan(with_password).unchanged());
+    EXPECT_TRUE(scan(with_password).unchanged());
+    EXPECT_EQ(scan(with_password).gaps().size(), 1U);
+}
+
+// The user can change the mind about a file, so ICE looks at it again every time. That also goes
+// for one in an archive.
+TEST_F(UnchangedFiles, AreNotArchivesWithATrustedFile)
+{
+    TestZip archive;
+    archive.add_deflated("a.txt", evil);
+    const std::filesystem::path path = write_old(L"a.zip", archive.build());
+    const std::filesystem::path inside = write_old(L"a.txt", evil);
+    knowledge_.trusted = {"trusted", {ice::start_of(ice::platform::hash_file(inside))}};
+    EXPECT_EQ(scan(path).verdict(), Verdict::clean);
     EXPECT_FALSE(scan(path).unchanged());
 }
 

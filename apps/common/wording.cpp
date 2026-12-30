@@ -2,6 +2,7 @@
 #include "wording.h"
 
 #include "ice/platform/paths.h"
+#include "ice/platform/text.h"
 
 #include <windows.h>
 
@@ -53,9 +54,21 @@ std::string local_time(std::uint64_t windows_time)
                        local.wHour, local.wMinute);
 }
 
+std::string name_inside(std::string_view name)
+{
+    constexpr std::size_t longest = 200;
+    std::wstring text = ice::platform::to_utf16(name);
+    if (text.size() > longest) {
+        text.replace(0, text.size() - longest, L"[...]");
+    }
+    return ice::platform::to_safe_utf8(std::move(text));
+}
+
 std::string describe_reason(const ice::Reason& reason)
 {
-    std::string text = std::format("    {}: {}", reason.source, reason.detail);
+    const std::string where =
+        reason.file_inside.empty() ? "" : std::format("in {}: ", name_inside(reason.file_inside));
+    std::string text = std::format("    {}{}: {}", where, reason.source, reason.detail);
     for (const std::string& line : reason.more) {
         text += std::format("\n        {}", line);
     }
@@ -65,13 +78,20 @@ std::string describe_reason(const ice::Reason& reason)
 std::string describe(const std::filesystem::path& path, const ice::ScanResult& result)
 {
     const bool ignored = !result.dismissed_because().empty();
-    std::string text = std::format("{}: {}", ignored ? "ignored" : ice::to_string(result.verdict()),
+    const bool incomplete = result.verdict() == ice::Verdict::clean && !result.gaps().empty();
+    std::string text = std::format("{}: {}",
+                                   ignored      ? "ignored"
+                                   : incomplete ? "incomplete"
+                                                : ice::to_string(result.verdict()),
                                    ice::platform::to_display(path));
     for (const ice::Reason& reason : result.reasons()) {
         text += '\n' + describe_reason(reason);
     }
     if (ignored) {
         text += std::format("\n    but {}", result.dismissed_because());
+    }
+    for (const std::string& gap : result.gaps()) {
+        text += "\n    " + gap;
     }
     return text;
 }

@@ -36,10 +36,12 @@ constexpr std::chrono::days longest_time{30}; // the same as CheckedFiles::longe
 
 } // namespace
 
-CheckedFilesStore::CheckedFilesStore(std::filesystem::path folder, const Sha256Digest& rules)
-    : folder_(std::move(folder)), rules_(rules)
+CheckedFilesStore::CheckedFilesStore(std::filesystem::path folder,
+                                     const CheckedFiles::CheckedWith& with)
+    : folder_(std::move(folder)), with_(with)
 {
-    file_ = folder_ / (start_of_name + std::filesystem::path(to_hex(rules).substr(0, 16)).native());
+    file_ = folder_ /
+            (start_of_name + std::filesystem::path(to_hex(with.rules).substr(0, 16)).native());
 }
 
 CheckedFiles CheckedFilesStore::load() const
@@ -51,7 +53,7 @@ CheckedFiles CheckedFilesStore::load() const
     if (!input) {
         throw std::runtime_error(std::format("can't open {}", to_display(file_)));
     }
-    return CheckedFiles::read(input, rules_, windows_time());
+    return CheckedFiles::read(input, with_, windows_time());
 }
 
 void CheckedFilesStore::save(CheckedFiles& files) const
@@ -68,7 +70,7 @@ void CheckedFilesStore::save(CheckedFiles& files) const
             // With CREATE_NEW, nobody can trick ICE into writing over another file.
             OpenFile output(unfinished, GENERIC_WRITE, 0, CREATE_NEW);
             files.write([&output](std::span<const std::uint8_t> piece) { output.write(piece); },
-                        rules_);
+                        with_);
         }
         if (!MoveFileExW(unfinished.c_str(), file_.c_str(), MOVEFILE_REPLACE_EXISTING)) {
             const DWORD code = GetLastError();

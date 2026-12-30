@@ -47,12 +47,14 @@ protected:
         return FileScanner(knowledge_, workers()).scan(path);
     }
 
-    static void expect_that_it_broke_the_worker(const ScanResult& result, const std::string& name)
+    static void expect_that_it_broke_the_worker(const ScanResult& result, const std::string& name,
+                                                const std::string& problem = "it has ended")
     {
         EXPECT_EQ(result.verdict(), Verdict::suspicious) << name;
         ASSERT_EQ(result.reasons().size(), 1U) << name;
-        EXPECT_NE(result.reasons()[0].detail.find("(breaks_the_worker)"), std::string::npos)
-            << name << ": " << result.reasons()[0].detail;
+        const std::string& reason = result.reasons()[0].detail;
+        EXPECT_NE(reason.find("(breaks_the_worker)"), std::string::npos) << name << ": " << reason;
+        EXPECT_NE(reason.find(problem), std::string::npos) << name << ": " << reason;
         EXPECT_TRUE(result.sha256().has_value()) << name; // so the user can trust the file
     }
 
@@ -63,19 +65,33 @@ protected:
 
 TEST_F(BrokenWorker, IsAReasonToReportTheFile)
 {
-    settings_.longest_silence = 1s; // nobody wants to wait for minutes until it hangs
-    std::vector<std::string> files{"crash now",    "abort",       "leave",
-                                   "hang",         "garbage",     "lie: not done yet",
-                                   "lie: stopped", "lie: details"};
+    std::vector<std::pair<std::string, std::string>> files{
+        {"crash now", "it has ended"},
+        {"abort", "it has ended"},
+        {"leave", "it has ended"},
+        {"garbage", "it sends far too much"},
+        {"lie: not done yet", "it says something that can't be true"},
+        {"lie: stopped", "it says something that can't be true"},
+        {"lie: details", "it says something that nobody has asked for"},
+        {"lie: archive details", "it says something that nobody has asked for"},
+        {"lie: endless archive", "it says far too much about the files in there"},
+        {"lie: huge names", "it says far too much about the files in there"},
+    };
     if (!on_wine()) {
-        files.emplace_back("much memory"); // Wine has no limit for that
+        files.emplace_back("much memory", "it has ended"); // Wine has no limit for that
     }
     FileScanner scanner(knowledge_, workers());
-    for (const std::string& text : files) {
-        const std::filesystem::path path = write(L"attack.txt", text);
-        expect_that_it_broke_the_worker(scanner.scan(path), text);
+    for (const auto& [text, problem] : files) {
+        expect_that_it_broke_the_worker(scanner.scan(write(L"attack.txt", text)), text, problem);
         EXPECT_EQ(scanner.scan(write(L"harmless.txt", "harmless")).verdict(), Verdict::clean);
     }
+}
+
+TEST_F(BrokenWorker, CanAlsoBeOneThatHangs)
+{
+    settings_.longest_silence = 1s; // nobody wants to wait for minutes here
+    expect_that_it_broke_the_worker(scan(write(L"attack.txt", "hang")), "hang",
+                                    "it doesn't answer anymore");
 }
 
 TEST_F(BrokenWorker, DoesNotMatterIfTheUserTrustsTheFile)

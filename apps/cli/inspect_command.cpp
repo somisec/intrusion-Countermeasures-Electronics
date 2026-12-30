@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "inspect_command.h"
 
+#include "archive_text.h"
 #include "knowledge_options.h"
 #include "program_text.h"
 #include "wording.h"
@@ -14,6 +15,7 @@
 #include "ice/sha256.h"
 #include "ice/verdict.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <memory>
@@ -74,7 +76,7 @@ std::string what_is_inside(const ice::platform::FileDetails& details, bool show_
     if (!details.program_problem.empty()) {
         return std::format("ICE can't look inside, because {}.", details.program_problem);
     }
-    return "ICE can only look inside Windows programs for now.";
+    return "ICE can only look inside Windows programs and ZIP files for now.";
 }
 
 } // namespace
@@ -105,7 +107,14 @@ ExitCode inspect_command(Arguments arguments)
     if (has_score && details.score.points < ice::warning_from) { // otherwise, it's up there
         print_line(stdout, describe_reason(ice::to_reason(details.score)));
     }
-    print_line(stdout, "");
-    print_line(stdout, what_is_inside(details, options.show_functions));
+    const std::uint64_t files_inside = details.result.files_inside().value_or(0);
+    if (files_inside == 0 || details.program) {
+        print_line(stdout, "");
+        print_line(stdout, what_is_inside(details, options.show_functions));
+    }
+    if (files_inside > 0) { // a program can be both, for example if it unpacks itself
+        print_line(stdout, "");
+        print_line(stdout, describe_archive(details.files_inside, files_inside));
+    }
     return verdict == ice::Verdict::clean ? ExitCode::ok : ExitCode::malware_found;
 }

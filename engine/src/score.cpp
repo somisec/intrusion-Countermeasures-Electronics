@@ -107,6 +107,12 @@ constexpr int points_if_changed = 40;
 // harmless ones from malware. No program without other signs gets past this.
 constexpr int points_if_genuine = -200;
 
+// Nobody can check the signature of a program in an archive, and everybody can write a fake one.
+// Without these points, ICE would warn about harmless programs that are fine as soon as somebody
+// unpacks them. With them, malware needs twice as many points in there. But when it gets unpacked,
+// ICE looks at it again, together with its signature.
+constexpr int points_if_unchecked = -100;
+
 // The free tools Rufus, GPU-Z and ImgBurn, for example, are packed with UPX, and many tools in
 // Python are made with PyInstaller. Without this, every fifth harmless program like that would
 // get a warning.
@@ -230,8 +236,8 @@ Score score_of(std::span<const FoundSign> signs, const std::optional<LearnedScor
         return {};
     }
     // Everything from here on takes points away. Attackers can pack their programs with UPX as
-    // well, so ICE has to learn how to unpack that. The other two don't help them much: nobody
-    // can start a library, and a signature needs a certificate that Windows trusts.
+    // well, so ICE has to learn how to unpack that. The others don't help them much: nobody can
+    // start a library, and a signature needs a certificate that Windows trusts.
     if (const auto packer = std::ranges::find(signs, Sign::packer, &FoundSign::sign);
         packer != signs.end()) {
         sum.add(points_if_packed, std::format("it's packed with {}, and many harmless programs "
@@ -241,6 +247,10 @@ Score score_of(std::span<const FoundSign> signs, const std::optional<LearnedScor
     if (!learned && has(signs, Sign::not_startable)) { // the model already knows this
         sum.add(points_if_not_startable,
                 "nobody can start it directly, because it's only a part for other programs");
+    }
+    if (signature.state == SignatureInfo::State::unchecked) {
+        sum.add(points_if_unchecked, "it has a signature. ICE can only check that after somebody "
+                                     "has unpacked the program");
     }
     if (signature.state == SignatureInfo::State::genuine) {
         sum.add(points_if_genuine, std::format("it's signed by {}, and nobody has changed it since",
