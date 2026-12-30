@@ -4,7 +4,7 @@
 //          commit eddaf26a30c6daff1b2350f52d0b5c11767f7552 from 2026-11-09
 // Author:  Felix Bilstein, with yara-signator and data from Malpedia (Fraunhofer FKIE)
 // Licence: CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
-// Changes: new descriptions, no comments, and no limit for the size of a file
+// Changes: new descriptions, no comments, no limit for the size of a file, and without the code that harmless programs have as well
 
 rule win_3cx_backdoor_auto {
     meta:
@@ -580,25 +580,6 @@ rule win_agent_btz_auto {
         7 of them
 }
 
-rule win_agfspy_auto {
-    meta:
-        description = "code from the malware Agfspy, see https://malpedia.caad.fkie.fraunhofer.de/details/win.agfspy"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { E8????????C645FC028B062B459C8B7F18D1F8894594 }
-        $sequence_1 = { 8955FC8B46148B4E182500300000894DC839561C7F1B }
-        $sequence_2 = { 85FF74034FEB08BF1F00000083EE0485DB }
-        $sequence_3 = { 8D45C00F4345C0881408C644080100E9????????B8FFFFFF7F2BC1 }
-        $sequence_4 = { 5B8BE55DC2080083EC08C6432801 }
-        $sequence_5 = { 742483F808741F83F80D741A83F80275A8 }
-        $sequence_6 = { 6A20E8????????8B4D080F57C083C40489450C0F1100 }
-        $sequence_7 = { 837E4C5D0F85A1000000F7462C00010000BB5D000000740F8B463053 }
-        $sequence_8 = { 8BE55DC204008B0E85C974308B4608 }
-        $sequence_9 = { 894A1866A1????????6689421CA0????????88421EC6421F008B4DC8 }
-    condition:
-        7 of them
-}
-
 rule win_ahtapot_auto {
     meta:
         description = "code from the malware Ahtapot, see https://malpedia.caad.fkie.fraunhofer.de/details/win.ahtapot"
@@ -818,25 +799,6 @@ rule win_alpc_lpe_auto {
         $sequence_7 = { 4C8B8D080100004C8B8500010000488BD0488D0DD2AC0000E8????????48894508 }
         $sequence_8 = { EB07C685D40000000041B9370400004C8D0565B60000488B95080100000FB68DD4000000 }
         $sequence_9 = { 742B488BCFE8????????483B3D????????741A488D05B9B30000483BF8 }
-    condition:
-        7 of them
-}
-
-rule win_alphanc_auto {
-    meta:
-        description = "code from the malware Alphanc, see https://malpedia.caad.fkie.fraunhofer.de/details/win.alphanc"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { E9????????8B0D????????53536AF86AFFE8???????? }
-        $sequence_1 = { E8????????894424388B4424148BCE8B40F8894424400BF8 }
-        $sequence_2 = { 8BC783E0213C21741468320D000068????????68A9000000 }
-        $sequence_3 = { 8B461050E8????????83C40483F8157C0583F81A }
-        $sequence_4 = { C744244C3B000000C744246C08020000E9????????83FB2175168B54245C8B442444 }
-        $sequence_5 = { 8B4C242489460C51E8????????8B54243089461052 }
-        $sequence_6 = { E8????????83C42083F8FF752A8B450C4383C614 }
-        $sequence_7 = { C383C5306A108D8E000100005551E8???????? }
-        $sequence_8 = { 8A540C64885406028B44241040498944241079EC }
-        $sequence_9 = { F7D681E6????????83C4100BF1EB05BF010000006A08 }
     condition:
         7 of them
 }
@@ -1321,28 +1283,6 @@ rule win_arefty_auto {
         $sequence_7 = { 508B0768????????6A038D04B050E8???????? }
         $sequence_8 = { 8B0768????????6A038D04B050E8???????? }
         $sequence_9 = { 508B0768????????6A038D04B0 }
-    condition:
-        7 of them
-}
-
-rule win_aresloader_auto {
-    meta:
-        description = "code from the malware Aresloader, see https://malpedia.caad.fkie.fraunhofer.de/details/win.aresloader"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 8B7C24388B6C243C85DB7435 }
-        $sequence_1 = { C6441EFF0083C41C5B5E }
-        $sequence_2 = { 7431896C240C897C2408895C2404893424E8???????? }
-        $sequence_3 = { 8B7424308B7C24388B6C243C85DB7435 }
-        $sequence_4 = { 85F67431896C240C897C2408895C2404893424 }
-        $sequence_5 = { E8????????85C0783139D87205 }
-        $sequence_6 = { 743585F67431896C240C }
-        $sequence_7 = { 85C0783139D87205C6441EFF00 }
-        $sequence_8 = {
-            C744241C00000000C744241800000000C744241410000000C744241000000000C744240C00000000C7442408
-            00000000C744240400000000
-        }
-        $sequence_9 = { 8B7C24388B6C243C85DB743585F67431896C240C }
     condition:
         7 of them
 }
@@ -2169,25 +2109,6 @@ rule win_babuk_auto {
         7 of them
 }
 
-rule win_babylon_rat_auto {
-    meta:
-        description = "code from the malware Babylon Rat, see https://malpedia.caad.fkie.fraunhofer.de/details/win.babylon_rat"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 83EC10578B7D08FF37E8????????5985C0 }
-        $sequence_1 = { FF7518FF7514FF7510FF30FF15????????EB3257 }
-        $sequence_2 = { FF75B453E8????????83C43CEB20FF75C885C9 }
-        $sequence_3 = { EB0F8D45085053E8????????8B750859 }
-        $sequence_4 = { E8????????68????????EBC9558BEC538B5D10 }
-        $sequence_5 = { FF75FCFF702056E8????????83C41C8BD8EB08 }
-        $sequence_6 = { FF15????????53894508FF15????????8BF85959 }
-        $sequence_7 = { 8D85F0FBFFFF50E8????????BF????????57E8????????59 }
-        $sequence_8 = { FF4DF075988B75088B45E483F801754985C9 }
-        $sequence_9 = { 894DA88B79FC85FF7507BF????????EB1680FA07 }
-    condition:
-        7 of them
-}
-
 rule win_babyshark_auto {
     meta:
         description = "code from the malware Babyshark, see https://malpedia.caad.fkie.fraunhofer.de/details/win.babyshark"
@@ -2760,7 +2681,6 @@ rule win_bazarbackdoor_auto {
         $sequence_10 = { E8????????CC40534883EC20B902000000E8????????E8???????? }
         $sequence_11 = { 418D5508488BC8FF15????????488BD8 }
         $sequence_12 = { 0FB6C94881E9C000000048C1E1084803C88BC1488D94059F070000 }
-        $sequence_13 = { E8????????4889C78B05????????8B0D???????? }
         $sequence_14 = { 488D9590050000488BCEFF15????????85C0 }
         $sequence_15 = { 4889442428488D95A0070000488D44247041B80F100000488BCE }
         $sequence_16 = { E8????????8BD8FF15????????4D8BC733D2 }
@@ -2773,18 +2693,12 @@ rule win_bazarbackdoor_auto {
         $sequence_23 = { 0FB6530533C080F9730F94C0 }
         $sequence_24 = { 85DA0F94C383FD0A0F9CC284DA }
         $sequence_25 = { 8B0D????????8D50FF0FAFD089D083F0FE85D00F95C2 }
-        $sequence_26 = { E8????????4889F1E8????????8B05????????8B0D???????? }
         $sequence_27 = { 0FB64B040FB6D180F9737504 }
         $sequence_28 = { 4533C94533C0C744242002000000BA1F000F00 }
         $sequence_29 = { 08C180F1017502EBFE }
-        $sequence_30 = { 31ED4889C131D24989D8 }
         $sequence_31 = { 85C80F94C0833D????????0A0F9CC184C1752530C1 }
         $sequence_32 = { 80F97375040FB6530533C0 }
-        $sequence_33 = { C744242880000000C7442420030000004889F9BA0000008041B8010000004531C9 }
         $sequence_34 = { 740580FA2E750F0FB6C1 }
-        $sequence_35 = { FF15????????31FF4889C131D24989F0FF15???????? }
-        $sequence_36 = { E8????????4C897C24204889D989FA }
-        $sequence_37 = { FF15????????31DB4889C131D24989F0FF15???????? }
         $sequence_38 = { 8D4833FF15????????C7442428100000004533C9 }
         $sequence_39 = { 6685FF0F849C000000837C2460FF0F858C000000 }
         $sequence_40 = { 66890D????????0FB7CAFF15????????B90100000066C746020100668906FF15???????? }
@@ -2799,7 +2713,6 @@ rule win_bazarbackdoor_auto {
         $sequence_49 = { 4189F9E8????????85C07416FF15???????? }
         $sequence_50 = { 595985C0740557 }
         $sequence_51 = { 4889FA6641B8010041B908000000E8???????? }
-        $sequence_52 = { 31DBEB16FF15????????31DB }
         $sequence_53 = { FEC888041A8BD1413BCF72E5 }
         $sequence_54 = { 83F9020F95C283C224EB05 }
         $sequence_55 = { 85D2740D33D283F9020F95C2 }
@@ -3032,32 +2945,12 @@ rule win_betabot_auto {
         7 of them
 }
 
-rule win_bh_a006_auto {
-    meta:
-        description = "code from the malware Bh A006, see https://malpedia.caad.fkie.fraunhofer.de/details/win.bh_a006"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 03DEEB098BDE2BDA2BD883EB0585C9 }
-        $sequence_1 = { 8D4F01030E3B0E7E72 }
-        $sequence_2 = { 8BD866393875DE8B7D082BF7D1FE8BC6 }
-        $sequence_3 = { 6689B5DCF9FFFF508D85DEF9FFFF680B02000050 }
-        $sequence_4 = { 6A0168050000C0FF15????????8B7B0885FF7417 }
-        $sequence_5 = { 50FF75148B450CFF751083C0F2 }
-        $sequence_6 = { 7D718B551481FF0000000173183B5D0C }
-        $sequence_7 = { 595985C00F859C040000 }
-    condition:
-        7 of them
-}
-
 rule win_bhunt_auto {
     meta:
         description = "code from the malware Bhunt, see https://malpedia.caad.fkie.fraunhofer.de/details/win.bhunt"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 6685C0750433C0EB750FB7C0EB1366837DFC0A }
-        $sequence_1 = { 894E04FF731C8D570F68????????E8????????5959 }
         $sequence_2 = { E8????????33C068????????C705????????00040000C705????????00010000A3????????A3???????? }
-        $sequence_3 = { FF378B75088945E88B473468????????8945F0E8???????? }
         $sequence_4 = { AE660458660FABCA660FBAF24AC0E65432D8D2CE }
         $sequence_5 = { 6685ECF8F7D2F9F6C7203ADB }
         $sequence_6 = { 998ACB660FABF2660FBAE29F8AF2D3C002F7 }
@@ -3488,45 +3381,18 @@ rule win_blackshades_auto {
         7 of them
 }
 
-rule win_blacksoul_auto {
-    meta:
-        description = "code from the malware Blacksoul, see https://malpedia.caad.fkie.fraunhofer.de/details/win.blacksoul"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 508D4DA8E8????????8D45C0C645FC0250 }
-        $sequence_1 = { 58EBEF568BF18D4E28 }
-        $sequence_2 = { B8????????E8????????83EC0C568BF1576A18 }
-        $sequence_3 = { C21400558BEC8B4508837814088B50107202 }
-        $sequence_4 = { C20C00807F4A0074188B75088D4F2851 }
-        $sequence_5 = { 4641894D9C8BCB }
-        $sequence_6 = { 895DFC895DC8894DCC668945B8C645FC01 }
-        $sequence_7 = { 8845A38845908845A1E8????????5959 }
-        $sequence_8 = { 595984C00F841D010000807B0400 }
-        $sequence_9 = { 740880F9397510C607308B857CFFFFFF4F }
-    condition:
-        7 of them
-}
-
 rule win_blacksuit_auto {
     meta:
         description = "code from the malware Blacksuit, see https://malpedia.caad.fkie.fraunhofer.de/details/win.blacksuit"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { FF742414E8????????8B6C241C83C404 }
         $sequence_1 = { 8D4ACAE8????????83C40857 }
         $sequence_2 = { 8D4ACDE8????????83C4088D4C2427 }
-        $sequence_3 = { E8????????8BF083C40C8974241485F6752E }
         $sequence_4 = { 8D4AD0E8????????83C4088D8D98000000 }
-        $sequence_5 = { E8????????8BF083C40485F60F8454050000 }
-        $sequence_6 = { E8????????8BF083C40C33ED85F67531 }
-        $sequence_7 = { E8????????8BF083C408837E08000F85CB010000 }
         $sequence_8 = { 8D4ACFE8????????83C40856 }
-        $sequence_9 = { E8????????8BF083C40C85F60F8408020000837C241000 }
-        $sequence_10 = { E8????????8BF083C40C893785F67532 }
         $sequence_11 = { 8D4AD55768E8250000684365E2DF }
         $sequence_12 = { 8D4AC8E8????????8D4C2419518D8C24DC00000051 }
         $sequence_13 = { 8D4AD3E8????????83C4088D4C2410 }
-        $sequence_14 = { E8????????8BF083C40C8974240C85F6752D }
     condition:
         7 of them
 }
@@ -3903,28 +3769,6 @@ rule win_boxcaon_auto {
         7 of them
 }
 
-rule win_bqtlock_auto {
-    meta:
-        description = "code from the malware Bqtlock, see https://malpedia.caad.fkie.fraunhofer.de/details/win.bqtlock"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 4D85C9742F660F1F8400000000008B481085C90F84B5000000488B00 }
-        $sequence_1 = { 534883EC204889CB488D0DD1CC0000E8????????4889C2488B03 }
-        $sequence_2 = { 807B7900747D80BB90000000007443488B430831D248394310 }
-        $sequence_3 = {
-            488D8BC80000004889034883C02848C783A001000000000000488983C80000000F1183B00100000F1183C001
-            0000
-        }
-        $sequence_4 = { 66480F6EC00F114310660FEFC00F1143200F114330E8????????488D05850F0B00 }
-        $sequence_5 = { E8????????488B8300010000483DFF0000000F8449020000488D50014889930001000041B901000000 }
-        $sequence_6 = { 498945004D8B3424E9????????E8????????909090 }
-        $sequence_7 = { 90488D4DD4488D1501561000488B45204989C84889C1E8???????? }
-        $sequence_8 = { 4C8D0478E8????????488B35????????488B842498000000482B060F85A20100004881C4A8000000 }
-        $sequence_9 = { 742B488B3D????????488B442458482B070F85860100004889F04883C460 }
-    condition:
-        7 of them
-}
-
 rule win_brambul_auto {
     meta:
         description = "code from the malware Brambul, see https://malpedia.caad.fkie.fraunhofer.de/details/win.brambul"
@@ -4135,13 +3979,9 @@ rule win_brute_ratel_c4_auto {
         ice_verdict = "suspicious"
     strings:
         $sequence_0 = { 8954241048894C24084883EC488B4424588944242448C74424280000000041B800060400 }
-        $sequence_1 = { EB08B9E803000041FFD44889E8F0480FB13B4889C64885C0 }
-        $sequence_2 = { 534883EC20488B2D????????4889CE895500 }
-        $sequence_3 = { 4889F9FFD08305????????01BA01000000E9????????488D0DB92E0400 }
         $sequence_4 = { 8944242448C74424280000000041B800060400488D15D02F0000488D4C2420E8????????4889442428 }
         $sequence_5 = { 4C8D2C064983C504FFCD9085ED78BC89EF }
         $sequence_6 = { 4C01F949D1E8488B54243041FFD485C075C9 }
-        $sequence_7 = { 4989F8BA010000004889F1E8????????4189C4 }
         $sequence_8 = { 8B460C4939C40F837D0000004B8D3C64 }
         $sequence_9 = { 486BC010488D0DE32E04004803C8488BC148634C2434 }
         $sequence_10 = { C744242C000000008B44242C894424384863442430486BC010488D0DE32E0400 }
@@ -4370,25 +4210,6 @@ rule win_bunnyloader_auto {
         7 of them
 }
 
-rule win_burnbook_auto {
-    meta:
-        description = "code from the malware Burnbook, see https://malpedia.caad.fkie.fraunhofer.de/details/win.burnbook"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { E8????????4C8B4B104C8BC3488BD6488BCFE8????????488BCF }
-        $sequence_1 = { F30F114424384C8BCDF30F114424304D8BC648895C2428488BD648897C2420 }
-        $sequence_2 = { FF5310488BC84885C0747DC7003700000089680448897810 }
-        $sequence_3 = { FFC64883C30883FE0372D5488D542420488BCDE8???????? }
-        $sequence_4 = { F30F59CDF30F58D4F30F11590CF30F58C8F3410F585014F3410F584810F30F115114 }
-        $sequence_5 = { F30F10442444488BD60F5ADB488BCF0F5AC066490F7ED9F20F11442420 }
-        $sequence_6 = { FF1048897588488D4C2470E8????????488D4C2428E8????????40387540 }
-        $sequence_7 = { F00FC1780883FF01750D488B8C2490000000E8????????488B742430458BCC }
-        $sequence_8 = { F2410F58C8F20F118C24C80000008B8424C8000000C1F810664103C4440FB7C0488BD5 }
-        $sequence_9 = { F2440F104C2440F2440F5C4C2458F20F1000F20F1035????????0F57C6F2440F59C8F2440F5ECF }
-    condition:
-        7 of them
-}
-
 rule win_buterat_auto {
     meta:
         description = "code from the malware Buterat, see https://malpedia.caad.fkie.fraunhofer.de/details/win.buterat"
@@ -4468,25 +4289,6 @@ rule win_c0d0so0_auto {
         7 of them
 }
 
-rule win_c2looper_auto {
-    meta:
-        description = "code from the malware C2looper, see https://malpedia.caad.fkie.fraunhofer.de/details/win.c2looper"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 4889F04C29F04E8D3C374C897C2448488944245048C7442458000000004889442460 }
-        $sequence_1 = { BE001000009041803C30BF0F8F74FFFFFF41807C30FFBF0F8F2D01000041807C30FEBF }
-        $sequence_2 = { B802000000488985D003000031FF31F631DB4981F8010200007322 }
-        $sequence_3 = { 4885C00F84D5100000440F1108C740107269616266C740146C65C640165748C78424E001000017000000 }
-        $sequence_4 = { 0FB6D283C2D083FA0A0F838700000048FFC16601D073D3 }
-        $sequence_5 = { 4D39FE0F84C0FDFFFF4C01D766662E0F1F840000000000F30F6F13F30F6F5B10660F6FE2 }
-        $sequence_6 = { 4D89F84531C9FFD048894424704883BC24F0000000007414FF15???????? }
-        $sequence_7 = { 41B802000000488D1589EB0000FF501849FFC7B1014939FF0F85F7FCFFFF }
-        $sequence_8 = { 0F8CC107000048FFC749FFCE4D89F54889FB4D85F67441 }
-        $sequence_9 = { 48894424204C89F14C89FAE8????????0F0B55 }
-    condition:
-        7 of them
-}
-
 rule win_cabart_auto {
     meta:
         description = "code from the malware Cabart, see https://malpedia.caad.fkie.fraunhofer.de/details/win.cabart"
@@ -4502,31 +4304,6 @@ rule win_cabart_auto {
         $sequence_7 = { 6A02576A0168000000408D85FCFBFFFF }
         $sequence_8 = { 6A04BF0010000057BB00020000536A00FFD6 }
         $sequence_9 = { 568B35????????8BD833C0578BD185C9 }
-    condition:
-        7 of them
-}
-
-rule win_cactus_auto {
-    meta:
-        description = "code from the malware Cactus, see https://malpedia.caad.fkie.fraunhofer.de/details/win.cactus"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { E9????????4189DE4183E6040F84AA06000085ED0F85630F0000488B742440 }
-        $sequence_1 = { F64344047466488B4B28C703EFBEADDE4885C90F8402FFFFFFFF15???????? }
-        $sequence_2 = { F3410F7E4B700F11842480000000660FEFC0660FFAC148894424680F116C2458660FD6842490000000 }
-        $sequence_3 = { E8????????4C8D056C1D3A00BAA3000000488D0DC01C3A00E8????????4531C0BA6A000000 }
-        $sequence_4 = { 4C8D15A7891D004C89E84883E840C4C1F8900CC24181FFF9000000730E62916D48FEC4 }
-        $sequence_5 = { E8????????E9????????31C089442434E8????????4C89F9BA55000000 }
-        $sequence_6 = { E8????????85C00F8E300300004889D94531FFE8????????4183FD25 }
-        $sequence_7 = { E8????????F6437803744185C00F8FB10000004889F1E8???????? }
-        $sequence_8 = {
-            F30F6F8C2410020000660FEFC8660FEF8424900200000F118C24100200000F11842490020000E8????????48
-            89DA
-        }
-        $sequence_9 = {
-            F30F6F9E28020000F30F6FA638020000F30F6FAE480200000F1186B80200000F118EC80200000F1196D80200
-            000F119EE8020000
-        }
     condition:
         7 of them
 }
@@ -4895,25 +4672,6 @@ rule win_cerber_auto {
         7 of them
 }
 
-rule win_cerbu_miner_auto {
-    meta:
-        description = "code from the malware Cerbu Miner, see https://malpedia.caad.fkie.fraunhofer.de/details/win.cerbu_miner"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 88B42480000000EB3F83E902743383E904741383E909 }
-        $sequence_1 = { 7412488D0D0B3605004883C42848FF25???????? }
-        $sequence_2 = { 8D4601C643012E4863C8418D460248 }
-        $sequence_3 = { 85D2742785C9B80004000041B80008000044 }
-        $sequence_4 = { F64738017402EB18488BCFFF15????????F6473801 }
-        $sequence_5 = { E9????????458BFD4489AD50010000E9????????44 }
-        $sequence_6 = { 4889442420E8????????488BD7488BCB }
-        $sequence_7 = { 89B424180100008B74242C83FEFF7515837F0C007C0F48 }
-        $sequence_8 = { 8D057B52F9FF48894518C745B0E607000048C745C00000020048 }
-        $sequence_9 = { 442BC044890333C0488B5C2438 }
-    condition:
-        7 of them
-}
-
 rule win_chainshot_auto {
     meta:
         description = "code from the malware Chainshot, see https://malpedia.caad.fkie.fraunhofer.de/details/win.chainshot"
@@ -5074,11 +4832,8 @@ rule win_chinad_auto {
         description = "code from the malware Chinad, see https://malpedia.caad.fkie.fraunhofer.de/details/win.chinad"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 0FACC31AC1F81A8945EC8BC18B4DE80500000002899D38FFFFFF }
         $sequence_1 = { FF15????????A1????????8B08894DEC8B55EC8955FCEB08 }
-        $sequence_2 = { FFB534FFFFFF13DA03B5E8FEFFFFFFB548FFFFFF139D40FFFFFF050000000257 }
         $sequence_3 = { 8985DCFEFFFF8B8DDCFEFFFF8B1152E8????????83C404 }
-        $sequence_4 = { 5051E8????????FF75D80145FCFF75E0 }
         $sequence_5 = { 8BF10BB51CFDFFFF8B9524FDFFFF0B9530FDFFFF238D1CFDFFFF239520FDFFFF8B8524FDFFFF }
         $sequence_6 = { 85C0740DC70000000000C74004000000005F5E83C8FF }
         $sequence_7 = { 8BCFC1C007C1C90B33C88B9DC0FEFFFF8BC78BBDD4FEFFFF }
@@ -5178,12 +4933,9 @@ rule win_chrgetpdsi_stealer_auto {
             004C89C8
         }
         $sequence_2 = { 85C074D9488B8424800000004C8B4F18488D15267C1E004C89E14C8B00 }
-        $sequence_3 = { E8????????488B9424000200004885D2BE00000000480F45F24889B42400020000BA00000000 }
         $sequence_4 = { C7000A0000008B8424B80000004C8B6B08BA010000004889F1C7430C000000004C8D05FAD12000 }
-        $sequence_5 = { 750E488B8C24A007000048894818EB15488D7818488B8C24A00700000F1F4000 }
         $sequence_6 = { 4889742478488D05B3251E00E8????????48C7400806000000488D1507121F00488910488B9424F8000000 }
         $sequence_7 = { 4C8944242831C04889F34889D1488D3D5C961C00BE01000000E8???????? }
-        $sequence_8 = { 0F855D110000807802737417E9????????4883FB047513813874727565 }
         $sequence_9 = { 488DB4248805000041B8010000004D89C1488D0D0C911600E8????????488B8C24080400004885C9 }
     condition:
         7 of them
@@ -5234,13 +4986,10 @@ rule win_cicada3301_auto {
     strings:
         $sequence_0 = { E8????????8B4C24288B44242C83F902757449BE00000000020000004C09F0 }
         $sequence_1 = { F30F1040080F14C4F30F10600C0F14E5410F58E10F59E20F58E0 }
-        $sequence_2 = { EB1D4889C148D1E983E0014809C8F3480F2AC0F30F58C0 }
         $sequence_3 = { E9????????488B5424284889D14D89F8EBC34C8D0507C33A00EB07 }
-        $sequence_4 = { E8????????A8017526C1E81048897DD04C8975D8668945E0 }
         $sequence_5 = { E9????????418B859801000085C00F8485000000413985940100000F828D0000004C8B5E20 }
         $sequence_6 = { E8????????4885C074054883C428C3B908000000BA401B0000 }
         $sequence_7 = { E9????????41BB010000004531C9BE010000004531C04983FA050F830CFFFFFF }
-        $sequence_8 = { 80BECA01000000745C448D59BF4180FB1A730880C9204189CB }
         $sequence_9 = { F20F59C258C3F20F5805????????F20F100D????????B8FFFFFFFF660F28D0 }
     condition:
         7 of them
@@ -5765,21 +5514,15 @@ rule win_colony_auto {
         description = "code from the malware Colony, see https://malpedia.caad.fkie.fraunhofer.de/details/win.colony"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 8B421C2B4218660F6EC0F30FE6C0 }
-        $sequence_1 = { 8B420C2B4208660F6EC0F30FE6C0 }
         $sequence_2 = { 69D200008F042BC8C1E91069C161A4F778 }
         $sequence_3 = { 0F84D40000008B450C89460C8B45108946108B4508894608 }
         $sequence_4 = { 0FBED983EB57EB0383CBFF }
         $sequence_5 = { 03C08985BCFBFFFF8D85BCFBFFFF6A00508D45DC50 }
         $sequence_6 = { 1BF6F7DE4EFF15????????8BC65E }
-        $sequence_7 = { 8B42242B4220660F6EC0F30FE6C0 }
         $sequence_8 = { 7407B901000000EB0A33C9803F010F95C133C0 }
         $sequence_9 = { 334F148B4510894DFC8BCAC1E910 }
         $sequence_10 = { 2BC1894328EB07C74328000000008B4A14 }
-        $sequence_11 = { 740F0301EB0BA801 }
         $sequence_12 = { 33C0837D08020F95C083C004 }
-        $sequence_13 = { 8D42018947040FB74108A808 }
-        $sequence_14 = { 8B42142B4210660F6EC0F30FE6C0 }
         $sequence_15 = { 0FBED983EB30EB138AC1 }
         $sequence_16 = { 4885DB741BF0FF0B7516488D0558FC0000488B4C2430483BC8 }
         $sequence_17 = { 488B4C2438488D155CA90000FF15????????4885C07404 }
@@ -6326,13 +6069,7 @@ rule win_crat_auto {
         description = "code from the malware Crat, see https://malpedia.caad.fkie.fraunhofer.de/details/win.crat"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 7406E8????????90488B542420 }
         $sequence_1 = { 75230FB7FA8BCFE8????????4885C07427448BC7 }
-        $sequence_2 = { E8????????488BC84885C07433 }
-        $sequence_3 = { E8????????488BD0488D8D28010000E8????????90 }
-        $sequence_4 = { E8????????488BD0488D4D90E8????????90488BD0 }
-        $sequence_5 = { E8????????488BD0488D8DA8010000E8????????90 }
-        $sequence_6 = { E8????????488BD0488D8D78010000E8???????? }
         $sequence_7 = { 498BC448833D????????10480F4305????????482BC8 }
         $sequence_8 = { 33D2C1E902F7F1EB02 }
         $sequence_9 = { FFD085C0750FFF15????????83F87A }
@@ -6852,16 +6589,13 @@ rule win_curlback_auto {
         description = "code from the malware Curlback, see https://malpedia.caad.fkie.fraunhofer.de/details/win.curlback"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 83F801750D488D542468488BCEE8????????4C8B7424684D85F6 }
         $sequence_1 = { 90488D4C2430E8????????488B4D38488B01FF5010 }
         $sequence_2 = { BA2D270000488B09E8????????488B4F18BAAC00000041B801000000488B09 }
         $sequence_3 = { 74104883F8027411BB2B000000E9????????488D3D2E9B0900493BD1 }
         $sequence_4 = { E8????????B823000000EB14488D152DB00B00488BCEE8????????B84D000000 }
         $sequence_5 = { 791BFF15????????488D1579470D00448BC84C8BC7488BCEE8???????? }
         $sequence_6 = { 4863F84C8D35F5170F00488BCB48C1FF06E8????????83E03F488D14C0 }
-        $sequence_7 = { 742F80BB1F130000007526488D5424200F1F8400000000000FB60A488D5201 }
         $sequence_8 = { E8????????90488D4DE8E8????????90BB00100000488B55C0 }
-        $sequence_9 = { 750549893EEB0348893EFF8D00020000488B4B28FF15???????? }
     condition:
         7 of them
 }
@@ -6994,10 +6728,7 @@ rule win_danabot_auto {
         $sequence_0 = { A3????????8B45FCE8????????8BF056FF15???????? }
         $sequence_1 = { 74318D45F0506A048D45F450 }
         $sequence_2 = { E8????????8BC3B95800000033D2E8????????A1???????? }
-        $sequence_3 = { E8????????8B03508B442444 }
         $sequence_4 = { E8????????8B45FC8B0085C0740583E8048B00 }
-        $sequence_5 = { 68F87CA21F8BC78B0B8B5500E8????????8B03 }
-        $sequence_6 = { 6A0C68937198FD8BC58B0E }
         $sequence_7 = { 8BD8895DEC8B45F0C1E02003C38906 }
         $sequence_8 = { 83E8048B00D1E8E8????????8945E88B45FC85C0 }
         $sequence_9 = { 8BD6B900000000E8????????68???????? }
@@ -7228,9 +6959,6 @@ rule win_darkpulsar_auto {
         description = "code from the malware Darkpulsar, see https://malpedia.caad.fkie.fraunhofer.de/details/win.darkpulsar"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 03D35BC21000FF25????????FF25????????FF25????????33C0 }
-        $sequence_1 = { C20C0068????????64FF35000000008B442410896C2410 }
-        $sequence_2 = { FF25????????33C040C20C0068???????? }
         $sequence_3 = { 3A011BC083E0FE405F }
         $sequence_4 = { 59593BD874E00FB607 }
         $sequence_5 = { 568B35????????578B7D08EB09 }
@@ -7593,42 +7321,30 @@ rule win_deepdata_auto {
     strings:
         $sequence_0 = { 833D????????00751D68????????FF15????????50FF15???????? }
         $sequence_1 = { 83D00050518BCEE8???????? }
-        $sequence_2 = { 8BD08BCEE8????????83C4085F }
         $sequence_3 = { 558BEC8B450832C985C0 }
         $sequence_4 = { 837D08007502EB108B4508A3???????? }
         $sequence_5 = { B0015DC38AC1 }
-        $sequence_6 = { E8????????81E3FBFF0000F20F110683CB08 }
         $sequence_7 = { 8BC75F5E5B8B4C244833CC }
         $sequence_8 = { 8D45F464A3000000008BF18B7D08897DD0C745D800000000C745E800000000 }
-        $sequence_9 = { 85C0740A50FF15????????83C4048B8C245C010000 }
         $sequence_10 = { 5057FFD385C075DA }
         $sequence_11 = { 77608BC25150E8????????83C408C7463000000000 }
         $sequence_12 = { 56578BF98D77048BCEC707???????? }
         $sequence_13 = { 8BCE50E8????????8B08C70000000000890F8B4DD0 }
-        $sequence_14 = { 8B8C245C0100008BC65F5E }
         $sequence_15 = {
             C7855CFFFFFF00000000C78560FFFFFF00000000C78564FFFFFF00000000C78568FFFFFF00000000C7856CFF
             FFFF00000000C78550FFFFFF00000000C7458800000000
         }
         $sequence_16 = { 508BCEE8????????8B4DFC8BC65B }
-        $sequence_17 = { 8B0E3B08750A6A018B4DFCE8????????8B4DFC }
-        $sequence_18 = { E8????????8B4DFCE8????????8945F48B4DF48B11 }
-        $sequence_19 = { E8????????83C408B801000000E9????????8B4508 }
         $sequence_20 = { 837DF8007549837DF401754368???????? }
         $sequence_21 = { 6A006A00FF7514FF75C8FF75C0 }
         $sequence_22 = { 8955F4837DFC0074388B45F88B4DF4668B11 }
-        $sequence_23 = { E8????????8B163B10750A }
-        $sequence_24 = { 0FB645FF508B4DF8E8????????8BC8 }
-        $sequence_25 = { 51E8????????83C4043B45087709C745F801000000EB07 }
         $sequence_26 = { 8B45108945FC8B4D08894DF88B550C }
         $sequence_27 = { 50FF15????????837DF8007549 }
         $sequence_28 = { 89A514FFFFFF8D550852E8????????898504FFFFFF }
         $sequence_29 = { 83C40C83C1186A0850 }
         $sequence_30 = { 83C40CB0015F5B }
         $sequence_31 = { 508B4D108B11FFD2 }
-        $sequence_32 = { 83EC08894DFC8B4DFCE8????????8B0050 }
         $sequence_33 = { E8????????0FB6C885C974158B4528508B4D24 }
-        $sequence_34 = { 8945E8C745FC000000008B4DE8518B4DECE8????????8B10 }
         $sequence_35 = { 83C00C6A0050E8????????84C0 }
         $sequence_36 = { 6A01A1????????8B4858FFD183C40C }
     condition:
@@ -7840,25 +7556,6 @@ rule win_devilstongue_auto {
         $sequence_7 = { 488D4D0841B80C000000E8????????488D4D08E8????????488D4DC84889C2 }
         $sequence_8 = { 488B442428488B442420488B442438B800554687E9????????488B4C24704831E1 }
         $sequence_9 = { 81FA15B7785C75F0488B54241048C7411000000000BA251F32F5EBDC }
-    condition:
-        7 of them
-}
-
-rule win_devopt_auto {
-    meta:
-        description = "code from the malware Devopt, see https://malpedia.caad.fkie.fraunhofer.de/details/win.devopt"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { EB0CB8????????E8????????89F68B45FC83A808040000018B45FC }
-        $sequence_1 = { 8D8584FDFFFFE8????????8A1D????????80FB010F8C7D010000C645FC008D742600 }
-        $sequence_2 = { E8????????8B55F485D274038B52FC8B45F485C0 }
-        $sequence_3 = { EB04C645EC00807DEC00743B83BF8C0000000074328B878C000000 }
-        $sequence_4 = { EB478B45FC8B402883E009A9FFFFFFFF7502EB0C }
-        $sequence_5 = { FF129089D88B9394010000FF12807B45007410 }
-        $sequence_6 = { FF53088B55FC8944B20C908345F0543975E80F8F3BFEFFFF }
-        $sequence_7 = { FF92980000000FBEC08B55F88902EB388B45F48B55F4 }
-        $sequence_8 = { EB21FF7508FF75F4FF75F8A1????????E8????????50 }
-        $sequence_9 = { EB278B45F4837864007502EB1C8B45F48B5064 }
     condition:
         7 of them
 }
@@ -8301,10 +7998,7 @@ rule win_dnwipe_auto {
         description = "code from the malware Dnwipe, see https://malpedia.caad.fkie.fraunhofer.de/details/win.dnwipe"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 13061613072B221106 }
         $sequence_1 = { 002B37007E01000004281C00000A720F000070 }
-        $sequence_2 = { 00002B3700 }
-        $sequence_3 = { 580D09078E69FE04 }
         $sequence_4 = { 281B00000A000000DE04 }
         $sequence_5 = { 110C9A6F2400000A72850000706F2900000A3A01010000110A }
         $sequence_6 = { 002B090017 }
@@ -8814,7 +8508,6 @@ rule win_dreambot_auto {
         $sequence_51 = { 8D871802000050FF7310FF15????????33D289B7184A0000 }
         $sequence_52 = { 488B4C2450488D4424404C8BC7488BD648896C24284889442420 }
         $sequence_53 = { 506810040000FF15????????8945FC85C0 }
-        $sequence_54 = { 4D8BC433D2FF15????????488BF8 }
         $sequence_55 = { FF75F869F60D661900FF75F481C65FF36E3C89750C8D750CE8???????? }
         $sequence_56 = { 33FFEB038B750CFF75F869F60D661900 }
         $sequence_57 = { 493BC60F847E030000458D4601488BD6 }
@@ -8835,8 +8528,6 @@ rule win_dreambot_auto {
         $sequence_72 = { 488B0D????????4885C97405E8????????4883C428C34053 }
         $sequence_73 = { 395D1074236A01FF75FCE8????????3BC37518 }
         $sequence_74 = { 8D85A0FCFFFF68????????50FF15????????83C41C53 }
-        $sequence_75 = { C1ED030FB704426683E10766898C4788000000 }
-        $sequence_76 = { 88040A8B831417000083432801B9100000002AC8 }
         $sequence_77 = { 33D2E8????????44892D????????33C944892D????????E8????????488BCF }
         $sequence_78 = { 488B05????????89702A48897D00EB17 }
         $sequence_79 = { A1????????83C01E50FF15????????EB086A0A }
@@ -8852,7 +8543,6 @@ rule win_dreambot_auto {
         $sequence_89 = { 66B901004889442420E8????????3BC30F859B000000 }
         $sequence_90 = { EB0BB90A000000FF15????????4C8B1D????????418B435685C0 }
         $sequence_91 = { FF15????????8BF8897E3F3BFB750CFF15????????8945FC }
-        $sequence_92 = { C1ED0483C00481F91E010000894F74 }
         $sequence_93 = { 8B47780347743BC80F86A4000000 }
         $sequence_94 = { 8970045F5E5BC208005153 }
         $sequence_95 = { 488B0D????????488BFA4883C12EFF15????????EB0B }
@@ -8862,7 +8552,6 @@ rule win_dreambot_auto {
         $sequence_99 = { 488B15????????4C8D44246848C7C101000080FF15???????? }
         $sequence_100 = { 8BE55DC30FB7086683F902751C6683780200 }
         $sequence_101 = { 83C01E50FF15????????8AC35BC2040053 }
-        $sequence_102 = { 8A831017000088040A834328018A8311170000 }
         $sequence_103 = { C9C20800558BEC81EC1C0100008D480783E1F8 }
         $sequence_104 = { 0FB705????????50A1????????6A00E8????????A1????????83C01E }
         $sequence_105 = { 5BEB14A1????????89701A8B45088938EB14 }
@@ -8902,10 +8591,8 @@ rule win_dridex_auto {
         $sequence_13 = { E8????????85C074086A00FFD0 }
         $sequence_14 = { 3DB20D78977508C70350000000EB0D3DA665F63E7506C703BB010000 }
         $sequence_15 = { E8????????85C074046A7F }
-        $sequence_16 = { E8????????6A008D4E1CE8???????? }
         $sequence_17 = { 85C07407685A040000FFD0 }
         $sequence_18 = { E8????????EB0AB9D0070000E8???????? }
-        $sequence_19 = { E8????????8D4DC4E8????????5E }
         $sequence_20 = { E8????????6A748BC8E8????????6A748BC8E8???????? }
         $sequence_21 = { 85C074156A016A006A008D4DFC51 }
         $sequence_22 = { 8BC8E8????????6A708BC8E8????????6A738BC8 }
@@ -8930,12 +8617,10 @@ rule win_dridex_auto {
         $sequence_41 = { 8A442427A8017534EB00 }
         $sequence_42 = { 33C98BC1250F00008079054883C8F0 }
         $sequence_43 = { 6A6459E8????????33C9E8???????? }
-        $sequence_44 = { C20400558BEC83EC348365FC00 }
         $sequence_45 = { 7534EB0031C089C1 }
         $sequence_46 = { 51680210000068FFFF0000FF36 }
         $sequence_47 = { E8????????84C0740F6A05 }
         $sequence_48 = { FF7508FFD033C0405D }
-        $sequence_49 = { C3558BEC837D08007422 }
         $sequence_50 = { 8D4DE05168????????FFD0 }
         $sequence_51 = { 6A70E8????????8BC86A73E8????????833F007523 }
         $sequence_52 = { 6A006A02FFD050 }
@@ -9336,25 +9021,6 @@ rule win_earthworm_auto {
         7 of them
 }
 
-rule win_echo_gather_auto {
-    meta:
-        description = "code from the malware Echo Gather, see https://malpedia.caad.fkie.fraunhofer.de/details/win.echo_gather"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 4889C1488B45104989D84889C2E8????????8945EC }
-        $sequence_1 = { 89442454E9????????8B842498000000448974246889442448E9????????660FEFC9 }
-        $sequence_2 = { 488B8424C80500004889C1488B05????????FFD04883BC24D005000000 }
-        $sequence_3 = { 48894D10488955184C894520488D05372C00004889442420488D05322C00004889442428 }
-        $sequence_4 = { 8B4E088B462C4889F289461089C883E1200DC0010000 }
-        $sequence_5 = { 488945D048837DD000750E488B45E04889C1E8???????? }
-        $sequence_6 = { 4889EF4183C0014C89ED458802E9????????448B4C2448 }
-        $sequence_7 = { 4881FAFFFFFF7F77444C8D9424900000004C894C24204989C14C89542448 }
-        $sequence_8 = { 4885DB0F84E1FDFFFFE9????????4C09C641BC570007800F850CFEFFFF4D85C9 }
-        $sequence_9 = { E8????????488B5424304889C14889C6E8????????4C8B4C2430448B442438 }
-    condition:
-        7 of them
-}
-
 rule win_edam_auto {
     meta:
         description = "code from the malware Edam, see https://malpedia.caad.fkie.fraunhofer.de/details/win.edam"
@@ -9389,25 +9055,6 @@ rule win_eddiestealer_auto {
         $sequence_7 = { E8????????4889C7488928C74008030000004531FF4983FF0C7467 }
         $sequence_8 = { 48895810488970184C897020488978284C8960300F28B424400600004881C458060000 }
         $sequence_9 = { E8????????4C8B23F30F7E4308488B7B104889BC2430020000488DBC24200200004C8927 }
-    condition:
-        7 of them
-}
-
-rule win_edr_freeze_auto {
-    meta:
-        description = "code from the malware Edr Freeze, see https://malpedia.caad.fkie.fraunhofer.de/details/win.edr_freeze"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 4C8BF9E8????????4C8BE8488D4DCFE8????????0F10000F1145FF }
-        $sequence_1 = { 8D4805E8????????488B05????????4885C0751D4C8D0D2A8101004C8D051B810100 }
-        $sequence_2 = { 66C1E0028D0C106603C966442BC1664183C03066458902448BC2 }
-        $sequence_3 = { 415C5F5EC3F6C2047409488D1D43900200 }
-        $sequence_4 = { 4C897DAFC645B7004C897DBFC645C7004C897DCF6644897DD7 }
-        $sequence_5 = { 8B4C24344C8D05102AFDFFB8CDCCCCCCF7E1C1EA03 }
-        $sequence_6 = { 488B4C3148488B014D8BC7498BD5FF5048493BC77410 }
-        $sequence_7 = { 4903F5458BE64C8B6DC7E9????????4C8D1DDDA5FDFF4F8B84EB20AB0400 }
-        $sequence_8 = { 488D0DF9820200E8????????90E8????????CCE8????????CC }
-        $sequence_9 = { 4D8BE94C890748890E488B17493BD10F84AA000000483B8C24A0000000 }
     condition:
         7 of them
 }
@@ -9574,9 +9221,7 @@ rule win_emotet_auto {
         $sequence_15 = { 8BF1FF15????????8B1783C40C }
         $sequence_16 = { C745FC04000000508D45F881CA000000205052 }
         $sequence_17 = { 4188080FB7C1C1E91066C1E8084D8D4004418840FD }
-        $sequence_18 = { 488950104C8940184C894820C3 }
         $sequence_19 = { 4803C8EB08803900740848FFC9 }
-        $sequence_20 = { 488BD3488BCF488B5C24604883C450 }
         $sequence_21 = { 2BCAD1E903CAC1E906894D20 }
         $sequence_22 = { 418BD0D3E2418BCBD3E003D0 }
         $sequence_23 = { D3E783F841720883F85A7703 }
@@ -9613,7 +9258,6 @@ rule win_emotet_auto {
         $sequence_54 = { 8B70208B784089C383C33C }
         $sequence_55 = { FF15????????83F803740583F802751E }
         $sequence_56 = { 31F689720C897208897204 }
-        $sequence_57 = { E8????????84C0751933C9 }
         $sequence_58 = { 33D2C605????????000FB6D8E8???????? }
         $sequence_59 = { 743E8B5C243085DB741D }
         $sequence_60 = { 31C989E231F689720C }
@@ -9685,25 +9329,6 @@ rule win_entryshell_auto {
         $sequence_7 = { 660F282D????????660F59F5660F28AA00E12401660F54E5660F58FE }
         $sequence_8 = { E8????????660F6EC0F30FE6C0F20F5E05????????F20F5905????????F20F2CC0884435F0 }
         $sequence_9 = { 8A44241783C4088B54241C894C2410880419 }
-    condition:
-        7 of them
-}
-
-rule win_epsilon_red_auto {
-    meta:
-        description = "code from the malware Epsilon Red, see https://malpedia.caad.fkie.fraunhofer.de/details/win.epsilon_red"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 761331C931C0E9????????31C04889D9E8???????? }
-        $sequence_1 = { FFD2488B442450488D7001488B842498000000488B542440488B4C24484889742450 }
-        $sequence_2 = { EBD44883C108EBCE48895C242848894C241848837920000F85AE020000 }
-        $sequence_3 = { 4C894C24404C895424304C29D04889C648F7D848C1F83F4C21D0 }
-        $sequence_4 = { EB08488B8C24A000000048895424504839C20F8D8E0000004889442440488B9C2490000000 }
-        $sequence_5 = { 488D44242048890424488B8C247801000048894C24086690E8????????48C784248000000000000000 }
-        $sequence_6 = { E8????????4C89F04C89D9E8????????31C00F1F4000E8???????? }
-        $sequence_7 = { 75CE904839F07446488B5424584839F20F8234010000 }
-        $sequence_8 = { 751180B8B100000000740848C74010DEFAFFFF488B4424284889442468488B6C2450 }
-        $sequence_9 = { E8????????EBD348894C24404C894424604889542468488914244889742408 }
     condition:
         7 of them
 }
@@ -10965,23 +10590,6 @@ rule win_fudmodule_auto {
         7 of them
 }
 
-rule win_fullmetal_auto {
-    meta:
-        description = "code from the malware Fullmetal, see https://malpedia.caad.fkie.fraunhofer.de/details/win.fullmetal"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 488BC833D2E8????????488BD84885C07517 }
-        $sequence_1 = { 4863C84881F9FF0F00007366807C39FF5C740A }
-        $sequence_2 = { 75F648C7C1FFFFFFFF48FFC1803C0A0075F748FFC0 }
-        $sequence_3 = { 4B0394D8404A04008A0288440DFF48FFC148FFC2 }
-        $sequence_4 = { E8????????4885C0752041B800100000 }
-        $sequence_5 = { C3A1????????3D0000A13C0000053D0000F33C00 }
-        $sequence_6 = { 7512FF15????????4C8D0D06970200E9????????488D1512970200488BCB }
-        $sequence_7 = { 4D63C8488BD34C8D83400100004C895C2420FF15????????0F1000 }
-    condition:
-        7 of them
-}
-
 rule win_funksec_auto {
     meta:
         description = "code from the malware Funksec, see https://malpedia.caad.fkie.fraunhofer.de/details/win.funksec"
@@ -11267,25 +10875,6 @@ rule win_gearshift_auto {
         7 of them
 }
 
-rule win_geckostealer_auto {
-    meta:
-        description = "code from the malware Geckostealer, see https://malpedia.caad.fkie.fraunhofer.de/details/win.geckostealer"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { E8????????E9????????48C1EF20897D08488B0E488B4608488D15CC6B4200 }
-        $sequence_1 = { C383C804BD010000008946304885D2753A480FBF4636 }
-        $sequence_2 = { 897C2428488B5108488B094C89642420E8????????8BD883FB01 }
-        $sequence_3 = { E9????????4C8D249D010000004901ECE9????????4C8D249D020000004901ECE9???????? }
-        $sequence_4 = { E9????????41BC01000000EB0641BC020000004901F4488B6C2410E9???????? }
-        $sequence_5 = { EBE64D85E4488B7C2440745D488D05A4E23F004889442420488D4C2468 }
-        $sequence_6 = { E8????????CC56574881EC000A00004889CA31C0 }
-        $sequence_7 = { EB55C6442420014889D94889FA4989F04C8B4C2430E8???????? }
-        $sequence_8 = { EB234C8D05362D4600EB354C8D05152D4600EB1D4801DD4839EE }
-        $sequence_9 = { EB46243F8BCFC1E90C048081FF000001007314 }
-    condition:
-        7 of them
-}
-
 rule win_gemcutter_auto {
     meta:
         description = "code from the malware Gemcutter, see https://malpedia.caad.fkie.fraunhofer.de/details/win.gemcutter"
@@ -11324,25 +10913,6 @@ rule win_geminiduke_auto {
         $sequence_11 = { 6A1E6A006A0957 }
         $sequence_12 = { 33DB8B7C24188B74241C668B5C242033D2 }
         $sequence_13 = { 33D2F7F36689078BC25A5B59 }
-    condition:
-        7 of them
-}
-
-rule win_gentlemen_auto {
-    meta:
-        description = "code from the malware Gentlemen, see https://malpedia.caad.fkie.fraunhofer.de/details/win.gentlemen"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { E8????????E8????????488D05A8550D00BB1D0000000F1F440000E8????????90 }
-        $sequence_1 = { E9????????488B8C248001000048894C2478488D055B16010031DBE8????????48898424B0000000 }
-        $sequence_2 = { E8????????488B4C24086690EBCA4885C0740A4883C060 }
-        $sequence_3 = { C3807A0B0075150F1F004885DB0F865C02000080382B }
-        $sequence_4 = { BA00010000480F44FA48897C24284889F848C1E003488D0D52CD2D00E8???????? }
-        $sequence_5 = { E8????????498913488B742440488BBE8801000049897B0848899688010000488B542438 }
-        $sequence_6 = { E8????????498913488B3049897308488910488D05A3AB0700488B5C2420 }
-        $sequence_7 = { E8????????4885C0744C4885C97510488B15????????488B35???????? }
-        $sequence_8 = { 0F1F800000000048896C24F0488D6C24F0E8????????488B6D00488D8424B0040000488D9C2490000000 }
-        $sequence_9 = { E8????????488B5424604883BA3812000002750E4C8B442440F04C0FC1822812000041B801000000 }
     condition:
         7 of them
 }
@@ -11562,14 +11132,8 @@ rule win_ghostsocks_auto {
         description = "code from the malware Ghostsocks, see https://malpedia.caad.fkie.fraunhofer.de/details/win.ghostsocks"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { E8????????8D3C248DB424AC030000E8???????? }
         $sequence_1 = { E8????????8B8424D40100008B088B9424AC000000 }
-        $sequence_2 = { E8????????908B8424B0000000890424 }
         $sequence_3 = { E8????????8B8C2484010000898C24E00000008B9C2488010000 }
-        $sequence_4 = { E8????????8D3C248DB424A0000000E8???????? }
-        $sequence_5 = { E8????????8B84242001000089078B5114 }
-        $sequence_6 = { E8????????908B8424880000008B4C2474 }
-        $sequence_7 = { E8????????908B84242C010000890424894424048B8C2430010000 }
         $sequence_8 = { E8????????8985603EFBFF8995643EFBFF8B95BCAFFCFF }
         $sequence_9 = { E8????????8985603EFAFF8995643EFAFF0FBE15???????? }
         $sequence_10 = { E8????????89856026FCFF89956426FCFF0FB615????????0FB60D????????D3FA8815???????? }
@@ -11835,25 +11399,6 @@ rule win_gold_dragon_auto {
         7 of them
 }
 
-rule win_goldbackdoor_auto {
-    meta:
-        description = "code from the malware Goldbackdoor, see https://malpedia.caad.fkie.fraunhofer.de/details/win.goldbackdoor"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { C333C0555389442428E8????????8BF8 }
-        $sequence_1 = { FF742430FF74243055E8????????83C40450E8???????? }
-        $sequence_2 = { 50E8????????8D45D46A0450E8????????C7471000000000 }
-        $sequence_3 = { FF7620FF742418E8????????83C40C85C00F846CFFFFFFE8???????? }
-        $sequence_4 = { E8????????8BD0B9545555158B43042BC883F901730A }
-        $sequence_5 = { 55E8????????83C40885C00F8462020000834D100455 }
-        $sequence_6 = { 83C404C78538FFFFFF000000008D459C508D8D48FFFFFFE8???????? }
-        $sequence_7 = { C745FC000000008B8540FFFFFF85C0741350E8????????83C404 }
-        $sequence_8 = { E8????????FF7594E8????????83C4088BF085F67529 }
-        $sequence_9 = { 51E8????????85C08B4508740A8B00894508 }
-    condition:
-        7 of them
-}
-
 rule win_goldenspy_auto {
     meta:
         description = "code from the malware Goldenspy, see https://malpedia.caad.fkie.fraunhofer.de/details/win.goldenspy"
@@ -12107,9 +11652,6 @@ rule win_grabbot_auto {
         description = "code from the malware Grabbot, see https://malpedia.caad.fkie.fraunhofer.de/details/win.grabbot"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 83F85A770B83F8417206 }
-        $sequence_1 = { 83F841720683C0200FB7C0 }
-        $sequence_2 = { 83F85A770D83F841720883C020 }
         $sequence_3 = { C20800558BEC83C4F08945FC895DF8 }
         $sequence_4 = { 3BCD751585C974340FBE0A }
         $sequence_5 = { E8????????83C41085C0740485FF75D5 }
@@ -12499,25 +12041,6 @@ rule win_grimagent_auto {
         $sequence_7 = { 74268B55080FBE028B4D0C0FBE113BC2 }
         $sequence_8 = { 83C101894D0CEBD08B55080FB6028B4D0C0FB611 }
         $sequence_9 = { 8BEC8B45080FBE0885C974268B5508 }
-    condition:
-        7 of them
-}
-
-rule win_grimplant_auto {
-    meta:
-        description = "code from the malware Grimplant, see https://malpedia.caad.fkie.fraunhofer.de/details/win.grimplant"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { E8????????E8????????48898424C000000048899C24C8000000C644246700488B942418010000488B0A }
-        $sequence_1 = { E8????????488D15F448170048895424684889442470488D057B532300BB2C000000488D4C2468 }
-        $sequence_2 = { E8????????C70010000000833D????????00750E488B442420488905????????EB11 }
-        $sequence_3 = { EB0F488D3D73AA7F000F1F00E8????????31C031DB4889D9 }
-        $sequence_4 = { E8????????48C740080C000000833D????????00750C488D1504491300488910EB0F }
-        $sequence_5 = { EB0D4889C7488B542458E8????????488D05DA5D2500488B5C2420488B4C2448 }
-        $sequence_6 = { C3440F11BC24E8010000C644244700488B942400030000488B02FFD0488B8C24F8010000 }
-        $sequence_7 = { E8????????488B8C2410010000488B5148488B842418010000FFD2488944247048895C2438 }
-        $sequence_8 = { E8????????488D057EF94E00BB14000000E8????????90488944240848895C2410 }
-        $sequence_9 = { E9????????488BAC24000100004881C408010000C3488944240848895C2410884C2418 }
     condition:
         7 of them
 }
@@ -13350,14 +12873,10 @@ rule win_hive_auto {
         $sequence_0 = { 31C0B91D00000031D231DB }
         $sequence_1 = { 7F1E0FBAE00073ED90 }
         $sequence_2 = { 7F07BA01000000EB1983FA027307 }
-        $sequence_3 = { 89C2E8????????B801000000E8????????90 }
         $sequence_4 = { 31C031C931D2BB08000000BE2000000031FF }
-        $sequence_5 = { 89D1E8????????B802000000E8???????? }
         $sequence_6 = { 31D38D1C188D5B3A0F1F00 }
-        $sequence_7 = { 81C4B0000000C3E8????????90 }
         $sequence_8 = { 31C031C931D2BB07000000BE6500000031FFEB0E }
         $sequence_9 = { 31C931D2BB04000000BEB8000000 }
-        $sequence_10 = { 89D1E8????????B901000000E8???????? }
         $sequence_11 = { 31C931D2BB01000000BEAE000000 }
         $sequence_12 = { 01C183C10183F90C0F820FFFFFFF }
         $sequence_13 = { 01C1C1E106400FB6D601CA }
@@ -13465,16 +12984,13 @@ rule win_hookinjex_auto {
         $sequence_2 = { E8????????833D????????007411B903000000 }
         $sequence_3 = { E8????????85C0750FB9559B0100E8????????E9???????? }
         $sequence_4 = { E8????????85C0750FB948560100E8????????E9???????? }
-        $sequence_5 = { E8????????85C07408803B00 }
         $sequence_6 = { E8????????B95B730100E8????????E9???????? }
         $sequence_7 = { E8????????B964000000FF15????????0FB705???????? }
         $sequence_8 = { 0F84240100004533C0B201488B8C2490000000E8???????? }
         $sequence_9 = { 4889442470488D4424784889842490000000488D8424B0000000 }
         $sequence_10 = { 0FB6C085C07509E8????????32C0EB07 }
-        $sequence_11 = { 0FB6C085C0750732C0E9????????488B44247083B87C04000002 }
         $sequence_12 = { 4889442470488B8C24B0000000E8????????488B8C24B8000000 }
         $sequence_13 = { 4889442470488B8C2490000000E8????????90 }
-        $sequence_14 = { 488944247041B020488D9424B8000000488D4C2448E8????????488B4C2470 }
         $sequence_15 = { 4889442470488D542430488B8C24C0000000E8???????? }
     condition:
         7 of them
@@ -14217,25 +13733,6 @@ rule win_industroyer_auto {
         7 of them
 }
 
-rule win_infy_auto {
-    meta:
-        description = "code from the malware Infy, see https://malpedia.caad.fkie.fraunhofer.de/details/win.infy"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 31C985D2740A66837AF601 }
-        $sequence_1 = { C3558BEC8B45082B450C85C0 }
-        $sequence_2 = { 8945D4807DE30074098B45E4668338207304 }
-        $sequence_3 = { 88078D04928D149283F90183DFFFC1E817 }
-        $sequence_4 = { 7D0433FFEB0A8BF8 }
-        $sequence_5 = { 7507B801000000EB0233C05DC20800 }
-        $sequence_6 = { 8B460C8B55FC8B3C90EB52 }
-        $sequence_7 = { 565733C9894DF88955F08945FC8B45FC }
-        $sequence_8 = { 870C24518B4AFCE9????????E9????????E9???????? }
-        $sequence_9 = { 03C9E8????????8D14378BC3E8???????? }
-    condition:
-        7 of them
-}
-
 rule win_innaput_rat_auto {
     meta:
         description = "code from the malware Innaput Rat, see https://malpedia.caad.fkie.fraunhofer.de/details/win.innaput_rat"
@@ -14368,7 +13865,6 @@ rule win_isfb_auto {
         $sequence_10 = { FF35????????FF15????????85C0A3????????7402FFE0 }
         $sequence_11 = { 8BD3E8????????EB0233C03BC77413 }
         $sequence_12 = { FF15????????3C05750684E477043AC0 }
-        $sequence_13 = { C20400558BEC83EC0CA1????????8365F800 }
         $sequence_14 = { 7512E8????????3BC3A3???????? }
         $sequence_15 = { 74178B102B55FC8B7D100155FC }
         $sequence_16 = { FF7510E8????????83C40CC745FC010000008B4610 }
@@ -14389,7 +13885,6 @@ rule win_isfb_auto {
         $sequence_31 = { 85FF750E837D08007408FF7508E8???????? }
         $sequence_32 = { 8B52103BD0740E8B742408890E }
         $sequence_33 = { 488BCFC744242860EA00004C0F45C848895C2420 }
-        $sequence_34 = { 7408FF7508E8????????8BC75F5E }
         $sequence_35 = { 837D1800B8????????7505B8???????? }
         $sequence_36 = { 6A0BEB026A02585E }
         $sequence_37 = { 752F8B450C8930EB33 }
@@ -14454,7 +13949,6 @@ rule win_isfb_auto {
         $sequence_96 = { 85D24D8BF1458BF88BC2 }
         $sequence_97 = { 33D2488D0CC348890D????????410FB64102 }
         $sequence_98 = { 83FF0372D6EB13FF75FC6A00FF35???????? }
-        $sequence_99 = { 5057E8????????E9????????68???????? }
         $sequence_100 = { C3418BD84803DF410FB64101 }
         $sequence_101 = { 410FB64102488D0CC348890D????????410FB64103488D0CC348890D???????? }
         $sequence_102 = { 5BC9C204005156FF74240C }
@@ -14684,9 +14178,7 @@ rule win_jaku_auto {
         $sequence_14 = { 7507B800308000EB0233C0 }
         $sequence_15 = { 5556576880020000 }
         $sequence_16 = { 75DD57E8????????59 }
-        $sequence_17 = { 50E8????????598B4E2C }
         $sequence_18 = { 85FF8BEF0F84F90200008B5C243C8B4504 }
-        $sequence_19 = { E8????????59EB5753 }
         $sequence_20 = { 016C242C8B44242C5F5E5D }
         $sequence_21 = { 0245FD3245FE8A4DFFD2C8 }
         $sequence_22 = { 02C18845E98A45EE80E30F }
@@ -14694,8 +14186,6 @@ rule win_jaku_auto {
         $sequence_24 = { 02C18845EA8A45EE243F }
         $sequence_25 = { 0175FC8B75F8468975F83B75F4 }
         $sequence_26 = { 6A008D143752E8????????83C40C8D8D74FEFFFF }
-        $sequence_27 = { 6A0053E8????????0FBE532E }
-        $sequence_28 = { 6A0053578B07FF502C }
     condition:
         7 of them
 }
@@ -14715,25 +14205,6 @@ rule win_jasus_auto {
         $sequence_7 = { 52884804E8????????83C40883F8FF75168D85E0FDFFFF }
         $sequence_8 = { E8????????83C40885C07575837DFC0074538B0E }
         $sequence_9 = { 69C0058408084089460489442414C1E81833C7 }
-    condition:
-        7 of them
-}
-
-rule win_jelus_rat_auto {
-    meta:
-        description = "code from the malware Jelus Rat, see https://malpedia.caad.fkie.fraunhofer.de/details/win.jelus_rat"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { E8????????90488D4D8FE8????????488B4D874885C97411 }
-        $sequence_1 = { 8BF0488B8118040000488BCFFF15????????488B0F488B81E0020000488BCF }
-        $sequence_2 = { E9????????4883EC2833D2488D0D176B2800E8????????8325????????00488D0584721D00 }
-        $sequence_3 = { E8????????904533E44885F674664D85F67461 }
-        $sequence_4 = { FF15????????90E8????????488B4808E8????????90488B07 }
-        $sequence_5 = { C340535556574883EC38498B01 }
-        $sequence_6 = { D1F84C8D5424304863C84C8D1D80C01B00480FAFCA4803D24D8D144A }
-        $sequence_7 = { FFC648FFC34863C6488D4AFD483BC17CC7488B5C2430 }
-        $sequence_8 = { FF15????????8905????????4883C428C34883EC28BA01000000488D0DC4682800 }
-        $sequence_9 = { E8????????488BC3488B5C24304883C4205FC3488D0511501800 }
     condition:
         7 of them
 }
@@ -14970,12 +14441,9 @@ rule win_jupiter_auto {
         $sequence_0 = { 8A41468841058B4144C1F8088841068A4144 }
         $sequence_1 = { 8841048A41468841058B4144C1F8088841068A4144 }
         $sequence_2 = { 8841058B4144C1F808884106 }
-        $sequence_3 = { 66C705????????0101C605????????01C605????????0166C705????????0101 }
         $sequence_4 = { 8A41478841048A41468841058B4144C1F808 }
         $sequence_5 = { 506802000000FF35????????FF35???????? }
-        $sequence_6 = { C605????????01C605????????0166C705????????0101C605????????01 }
         $sequence_7 = { 8A41468841058B4144C1F808 }
-        $sequence_8 = { 66C705????????0101C605????????01C605????????0166C705????????0101C605????????01 }
         $sequence_9 = { 8841058B4144C1F8088841068A4144 }
     condition:
         7 of them
@@ -15145,25 +14613,6 @@ rule win_karma_auto {
         $sequence_7 = { 8D55E0578BCAE8????????8D4DE083C404 }
         $sequence_8 = { 83FE01751D8BC60F1F440000837C85E0007506 }
         $sequence_9 = { 74698B018B49045633F68945EC894DF0 }
-    condition:
-        7 of them
-}
-
-rule win_karsto_rat_auto {
-    meta:
-        description = "code from the malware Karsto Rat, see https://malpedia.caad.fkie.fraunhofer.de/details/win.karsto_rat"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 8BCA83E20748C1E903420FB604010FABD042880401488BCB }
-        $sequence_1 = { 7603488B364D8D442401488BD64B8D0C3EE8????????488B5C2478 }
-        $sequence_2 = { 74074188442409EB044D892C2441C644240801498B04244885DB }
-        $sequence_3 = { 483BCE741CFF15????????488B06486348044803CEFF15???????? }
-        $sequence_4 = { 458801448BC285D275D64C8D85CD040000498BD1488D4DC0 }
-        $sequence_5 = { 488D4C2460E8????????0F10000F114424400F1048100F114C24504C896810 }
-        $sequence_6 = { 760B4C8BF74D2BF7EB034D8BF449FFC0488D4F1C }
-        $sequence_7 = { 4C8D44244048837C24580F4C0F47442440448B4C2450498BD4 }
-        $sequence_8 = { 488B550F4C2BC249C1F804E8????????B301488D4D0FE8???????? }
-        $sequence_9 = { 740980F97D0F85770100008843780FBEC089437C }
     condition:
         7 of them
 }
@@ -15757,25 +15206,6 @@ rule win_kk_rat_auto {
         7 of them
 }
 
-rule win_kleptoparasite_stealer_auto {
-    meta:
-        description = "code from the malware Kleptoparasite Stealer, see https://malpedia.caad.fkie.fraunhofer.de/details/win.kleptoparasite_stealer"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 8951048BE55DC33B0D????????7502F3C3 }
-        $sequence_1 = { C3E9????????558BEC56E8????????8BF0 }
-        $sequence_2 = { CC558BEC56E8????????8B75086A02 }
-        $sequence_3 = { 50E8????????CC558BEC56E8???????? }
-        $sequence_4 = { 59C36A1068????????E8????????33FF897DE0 }
-        $sequence_5 = { B8????????C3E9????????558BEC56E8???????? }
-        $sequence_6 = { 89018951048BE55DC33B0D????????7502 }
-        $sequence_7 = { CC558BEC56E8????????8B7508 }
-        $sequence_8 = { 89018951048BE55DC33B0D???????? }
-        $sequence_9 = { E8????????CC558BEC56E8????????8B7508 }
-    condition:
-        7 of them
-}
-
 rule win_klrd_auto {
     meta:
         description = "code from the malware Klrd, see https://malpedia.caad.fkie.fraunhofer.de/details/win.klrd"
@@ -16185,15 +15615,12 @@ rule win_kugelblitz_auto {
         ice_verdict = "suspicious"
     strings:
         $sequence_0 = { 488D4C2470480F47542448E8????????488B442470 }
-        $sequence_1 = { 84C0750ABB04000000E9????????488B0648634004 }
         $sequence_2 = { B902000000CD29488D0D76400000E8????????488B442438 }
         $sequence_3 = { FF15????????BF01000000EB40488D4D80 }
         $sequence_4 = { 488D48080F1102FF15????????488D0557330000 }
-        $sequence_5 = { 4D8BC6498BD7488B4C3148FF15????????493BC6752C660F1F440000 }
         $sequence_6 = { 48895C2408574883EC20488D1D07190000488D3D00190000 }
         $sequence_7 = { 83E00185C07415836520FE488B4D284881C1B0000000 }
         $sequence_8 = { 488D15CC130000488D0DAD130000E8????????C705????????02000000EB0840B70140887C2420 }
-        $sequence_9 = { EB5148FFCFEBD3488B06 }
     condition:
         7 of them
 }
@@ -16279,10 +15706,7 @@ rule win_lalia_ransomware_auto {
         description = "code from the malware Lalia Ransomware, see https://malpedia.caad.fkie.fraunhofer.de/details/win.lalia_ransomware"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { B1124989C6E9????????4C8B45584983F82E440FB64D77488B4568 }
         $sequence_1 = { 4D21DA4909CA49C1EA3F4C89D14989F04939F7 }
-        $sequence_2 = { 740631C05B5F5EC3488B01 }
-        $sequence_3 = { 4C896550488D4DF84889F241B800002000E8????????837DF8027553 }
         $sequence_4 = { 4D09D1F30F6F8424380100004589C241C1EA08EB13C68424F40000000C4531C0 }
         $sequence_5 = { EB7D4D89C349C1EB20BA0C00000031C0EB77C684248C00000001 }
         $sequence_6 = { 4C89663048C7464800000000E9????????E8????????89C748C1E7204883CF02 }
@@ -16398,10 +15822,6 @@ rule win_latrodectus_auto {
         $sequence_6 = { 03C225FF0000002BC2488B4C2440898108010000488B442440 }
         $sequence_7 = { 0F84C9000000488B4424288B4C24588908488B4C2460E8???????? }
         $sequence_8 = { 0FAEE8E8????????8B451B8943040F10451F0F1143080F104D2F }
-        $sequence_9 = { 4863480448837C314800450F45F5440B743110440BF34183E6174489743110 }
-        $sequence_10 = { 3BD17D432BCA4863F985C97E3A0F1F00 }
-        $sequence_11 = { 483BFD75C6488BAC2490000000498BC649891E488B4C24584833CC }
-        $sequence_12 = { 4157488DAC2430FCFFFF4881ECD0040000488B05????????4833C4488985C0030000498BD8 }
         $sequence_13 = { 48837818077603488B00BA14000000895C242848894424204D8B4D38 }
         $sequence_14 = { 0F1145F8F20F104F10F20F114D088B47188945104863471485C0 }
         $sequence_15 = { 0F95C084C0741E4885C9750B488D0D9011070048894B40 }
@@ -16585,25 +16005,6 @@ rule win_lechiket_auto {
         $sequence_7 = { 598D7DB8F3AB8D7DD0ABABAB }
         $sequence_8 = { 750956FF15????????EBD5 }
         $sequence_9 = { 753568????????53535357 }
-    condition:
-        7 of them
-}
-
-rule win_ledgerchecker_auto {
-    meta:
-        description = "code from the malware Ledgerchecker, see https://malpedia.caad.fkie.fraunhofer.de/details/win.ledgerchecker"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 488B42204883C0084889442458498B008B002BC189442450 }
-        $sequence_1 = { E8????????488BF04885C074720F57C033C0B901000000 }
-        $sequence_2 = { EB318B5424348D4101898790000000488D0C49488B8788000000C704C88BFD0000 }
-        $sequence_3 = { 8B83900000004863D28904914883C468415F415E415D }
-        $sequence_4 = { E9????????488BCBFF15????????4C8B7C2430488BD7498BCDE8???????? }
-        $sequence_5 = { 85C00F852A030000F64334027410488BCBE8????????85C0 }
-        $sequence_6 = { 807B11000F8499000000836B1401744D33FFE9????????0F4EFD }
-        $sequence_7 = { C704C8880000008954C80444896CC808896CC80C48896CC810E9????????488B7F10 }
-        $sequence_8 = { 891F488947184A8D04AD000000004903C54C897F0848C1E0044883C020 }
-        $sequence_9 = { 83FD72448B43288BD6410F94C14889442420498BCEE8???????? }
     condition:
         7 of them
 }
@@ -16932,12 +16333,9 @@ rule win_lockfile_auto {
         ice_verdict = "suspicious"
     strings:
         $sequence_0 = { 488D0D293D07008B4401048B4C243C33C88BC18944243C8B442440 }
-        $sequence_1 = { 410FB6D2FF5060488B8C24800000004833CCE8????????4881C498000000C3 }
         $sequence_2 = { 4133C503D0488D05D72703000314884103D003D68B75BB }
         $sequence_3 = { 4889842480000000488D1510DA0400488D4C2420E8????????90488D542420488D4C2440 }
         $sequence_4 = { 041C346B884424608B442440041D346588442461 }
-        $sequence_5 = { 4D2BC174150F1F400048836B200175044C897B184983E801 }
-        $sequence_6 = { 4C2BC3420FB604113201488D4901440AC84983E80175EC }
         $sequence_7 = { 34688845E28B45D0040F34658845E38B45D0 }
         $sequence_8 = { 488D0D033507008B4401018B4C243C33C88BC18944243C8B44244C }
         $sequence_9 = { 4833C4488985900100004C8BAD080200000F57C00F1185B00000000F1185C00000000F1185D0000000 }
@@ -17138,28 +16536,6 @@ rule win_lookback_auto {
         $sequence_7 = { FF15????????8D54240052E8????????33C081C408010000 }
         $sequence_8 = { 5B81C410070000C3558BEC5153 }
         $sequence_9 = { 3BEF741B680080000057 }
-    condition:
-        7 of them
-}
-
-rule win_lorenz_auto {
-    meta:
-        description = "code from the malware Lorenz, see https://malpedia.caad.fkie.fraunhofer.de/details/win.lorenz"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 837804007C208B4D0C8B51048955FC8B4508 }
-        $sequence_1 = { 8B55D48D048A50E8????????83C40C8B4DEC8B55D4 }
-        $sequence_2 = { F775E88945D48B55E03B55D4731A8B45EC8B4DD4 }
-        $sequence_3 = { 8BC8E8????????0FB6D085D2751B8B45FC8B08 }
-        $sequence_4 = { E8????????C745FCFFFFFFFF8D4D08E8????????EB478B4DE883C104 }
-        $sequence_5 = { 8B515C833C820075188B4D0C8B5508C1E2058B45FC }
-        $sequence_6 = { C745EC000000000FB6451085C00F84160100008B4D08E8????????8945E4 }
-        $sequence_7 = {
-            C78184010000000000008B55F0C78288010000010000008B45F0C7808C010000000000008B4DF0C781900100
-            0000000000
-        }
-        $sequence_8 = { 558BEC83EC188B45088B48108B510C8955E8 }
-        $sequence_9 = { 8B4DFCC7410C010000008B4DF881C130010000E8????????8B45FC8BE5 }
     condition:
         7 of them
 }
@@ -17527,25 +16903,6 @@ rule win_maggie_auto {
         7 of them
 }
 
-rule win_magic_rat_auto {
-    meta:
-        description = "code from the malware Magic Rat, see https://malpedia.caad.fkie.fraunhofer.de/details/win.magic_rat"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 8B1085D2740B83FAFF740FF08328017509 }
-        $sequence_1 = { 8B1085D20F84BA01000083FAFF }
-        $sequence_2 = { 8B1085D20F844402000083FAFF }
-        $sequence_3 = { 89C183C90183E2010F45C189C2 }
-        $sequence_4 = { 3D09020000741F3D0C0200007418EB223D0C040000 }
-        $sequence_5 = { F20F5C0D????????660F2ECC7308660F570D????????F20F102D????????660F2EE97310 }
-        $sequence_6 = { 744883F8FF7406F0832901743D }
-        $sequence_7 = { 660FEFE4F20F2AE1F20F5CDCF20F1025???????? }
-        $sequence_8 = { 85C00F84C900000083F8FF740AF0832A01 }
-        $sequence_9 = { 89D0C1E8100FB6C08D1C808D1C580FB6C6 }
-    condition:
-        7 of them
-}
-
 rule win_magniber_auto {
     meta:
         description = "code from the malware Magniber, see https://malpedia.caad.fkie.fraunhofer.de/details/win.magniber"
@@ -17580,13 +16937,10 @@ rule win_mail_o_auto {
         ice_verdict = "suspicious"
     strings:
         $sequence_0 = { EB1241B849040000488D154EEF0B00E8????????F6430801488B4C24507416 }
-        $sequence_1 = { E8????????85C07513C74424201001000041B8A3000000E9????????488B06 }
         $sequence_2 = { 75048BDAEB09488B44245048635820488D052DD50B004A8B04F8 }
-        $sequence_3 = { EB2FC7839800000002000000B88002000041B870000000EB18B85A02000041B866000000 }
         $sequence_4 = { EB5D4D85D2740FC744242885070000BA32000000EB4383B9EC06000000 }
         $sequence_5 = { EB5AC7442428A10D0000BA5000000041B9F900000041B87E01000048896C2420E8???????? }
         $sequence_6 = { 488D0D13951500EB92488D1512961500488D4C2440E8????????85C00F84DA000000 }
-        $sequence_7 = { 898AB40000008BCEC1E90333C8418BC3338C24A0000000898AB8000000 }
         $sequence_8 = { C7870802000001000000EB30C7870802000002000000EB14483BCE7407B837000000 }
         $sequence_9 = { E9????????8B8784010000898380100000488B87E8030000B9050000004C89A42450010000F6407C07 }
     condition:
@@ -17953,13 +17307,10 @@ rule win_matrix_banker_auto {
         ice_verdict = "suspicious"
     strings:
         $sequence_0 = { EB0B8D4ABF80F905770380C2C9 }
-        $sequence_1 = { 8D489F80F905770404A9EB0A }
         $sequence_2 = { EB0A8D48BF80F905770204C98D4AD080F909 }
-        $sequence_3 = { EB168D489F80F9057704 }
         $sequence_4 = { FF15????????E8????????85C0740AE8????????83F8FF }
         $sequence_5 = { 721E8125????????FFFDFFFF8125????????FFFDFFFF8125????????FFFDFFFF }
         $sequence_6 = { 770204C98D4AD080F909 }
-        $sequence_7 = { 8D489F80F905770404A9EB0A8D48BF80F905 }
         $sequence_8 = { 770404A9EB0A8D48BF80F905770204C9 }
         $sequence_9 = { 8D48BF80F905770204C9 }
     condition:
@@ -17973,13 +17324,10 @@ rule win_matryoshka_rat_auto {
     strings:
         $sequence_0 = { B06FC3B063C3 }
         $sequence_1 = { B037C3B073C3 }
-        $sequence_2 = { 8B55EC730C891E8D7204 }
         $sequence_3 = { 750D66833B2E740732C0 }
         $sequence_4 = { 8B55EC5150FF762C }
         $sequence_5 = { 750D8B442440C1E00803C6 }
-        $sequence_6 = { 8B55EC3BCF8B7DE87443 }
         $sequence_7 = { 750DB8000001008905????????EB75 }
-        $sequence_8 = { 8B55E88BC82B0A8A55FF }
         $sequence_9 = { 750DB9F7FF00006623C166894424448B5584488BCF }
         $sequence_10 = { 750D4D890E33C044890BE9????????448B13 }
         $sequence_11 = { 8B55EC3BC80F42C88D04BB }
@@ -18070,15 +17418,12 @@ rule win_maze_auto {
         description = "code from the malware Maze, see https://malpedia.caad.fkie.fraunhofer.de/details/win.maze"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { C745F0000000008B45F083C4105E }
         $sequence_1 = { 7509C745F000000000EB17608B7D088B4D108B450C }
         $sequence_2 = { 8B4D0C8B5508837D08008945EC }
         $sequence_3 = { 894DE88955E47509C745F000000000 }
-        $sequence_4 = { 53575683EC108B45108B4D0C8B5508 }
         $sequence_5 = { 8B4D108B450CF3AA618945F0C745F0000000008B45F0 }
         $sequence_6 = { 837D08008945EC894DE88955E4 }
         $sequence_7 = { 898424FC0000008B44243089942400010000F7642404 }
-        $sequence_8 = { 4141414141 }
         $sequence_9 = { 6BC20A8B4D088B940100100000C1EA1088956EFFFFFF }
         $sequence_10 = { 8B4D088B940100100000C1E216B8040000006BC800 }
         $sequence_11 = { 038C9000040000898D58FEFFFF8B4DFC8B55088B848A14080000 }
@@ -18207,25 +17552,6 @@ rule win_medusa_auto {
         $sequence_7 = { BF010000008B4D1CBEFF030000390B0F84190100008B55080FB708 }
         $sequence_8 = { 64A10000000050515381ECC8040000A1????????33C5 }
         $sequence_9 = { 895DFC33F6C745F800000000C7451800000000EB4E8BC181F9F0000000 }
-    condition:
-        7 of them
-}
-
-rule win_medusa_http_auto {
-    meta:
-        description = "code from the malware Medusa Http, see https://malpedia.caad.fkie.fraunhofer.de/details/win.medusa_http"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { E1FB1CC93CA52C8EA1????????D528 }
-        $sequence_1 = { FF710052FF720053FF730054 }
-        $sequence_2 = { 6A004BFF6B004CFF6C004DFF6D004E }
-        $sequence_3 = { 0050FF700051FF7100 }
-        $sequence_4 = { 53FF730054FF740055FF750056 }
-        $sequence_5 = { 8B4C638686085FE1FB1CC93CA52C8E }
-        $sequence_6 = { 0C48B5F943324DD51DDF859F31 }
-        $sequence_7 = { 0000AA05854CFFAB004893 }
-        $sequence_8 = { 05854CFFAB0048933EB35B813BF80937DC8B4C6386 }
-        $sequence_9 = { 1CC93CA52C8EA1????????D52832F4 }
     condition:
         7 of them
 }
@@ -18489,25 +17815,6 @@ rule win_mewsei_auto {
         7 of them
 }
 
-rule win_mgbot_auto {
-    meta:
-        description = "code from the malware Mgbot, see https://malpedia.caad.fkie.fraunhofer.de/details/win.mgbot"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 0F8553FFFFFF5F33C05E }
-        $sequence_1 = { 5B8BE55DC208006808020000E8???????? }
-        $sequence_2 = { 6808020000E8????????68040100008BF0 }
-        $sequence_3 = { 8BE55DC208006808020000 }
-        $sequence_4 = { 5DC208006808020000E8???????? }
-        $sequence_5 = { 6808020000E8????????68040100008BF06A0056E8???????? }
-        $sequence_6 = { 5B8BE55DC208006808020000 }
-        $sequence_7 = { 6808020000E8????????68040100008BF06A0056 }
-        $sequence_8 = { 8BE55DC208006808020000E8???????? }
-        $sequence_9 = { 6808020000E8????????68040100008BF06A00 }
-    condition:
-        7 of them
-}
-
 rule win_miancha_auto {
     meta:
         description = "code from the malware Miancha, see https://malpedia.caad.fkie.fraunhofer.de/details/win.miancha"
@@ -18580,22 +17887,17 @@ rule win_microcin_auto {
         $sequence_1 = { FF15????????488D4D90FF15????????4863C8807C0D8F5C }
         $sequence_2 = { FF15????????B9FD0300002BC8488BD3 }
         $sequence_3 = { 6A105056FF15????????85C00F45F7 }
-        $sequence_4 = { 4863DF488BCBE8????????4C8BE0 }
         $sequence_5 = { 680401000050FF15????????8D85F8FEFFFF }
         $sequence_6 = { FFD385C07E1880BC35A8FEFFFF3A741F8D85A8FEFFFF }
         $sequence_7 = { FF15????????8B3D????????8D85E0FEFFFF50FFD7 }
         $sequence_8 = { FFC348FFC7FF15????????3BD87CE8 }
         $sequence_9 = { FF15????????4863C8C6840D8002000077488D8D80020000FF15????????4863C8C6840D8002000075 }
         $sequence_10 = { 488D4C2460FF15????????4863C8807C0C5F5C }
-        $sequence_11 = { FF75D4E8????????83C40C8BC7 }
         $sequence_12 = { 33C0488B1D????????48890348894308488B0D????????FF15???????? }
         $sequence_13 = { 8B1D????????8D85A8FEFFFF50FFD385C0 }
         $sequence_14 = { 68FFFF0000568B35????????FFD6 }
         $sequence_15 = { FF15????????85C074268B400C }
         $sequence_16 = { 8B4DF883C101894DF8837DF81A0F8D67010000 }
-        $sequence_17 = { 6E7669726F6E6D656E7400 }
-        $sequence_18 = { FAFAFAFAFAFA }
-        $sequence_19 = { 53535643 }
         $sequence_20 = { 4883EC208BD9488D0D950C0100FF15????????4885C07419 }
         $sequence_21 = { 4885C07419488D15730C0100488BC8FF15???????? }
         $sequence_22 = { 8B55FCC74224000000008B45FC83C00850 }
@@ -18603,7 +17905,6 @@ rule win_microcin_auto {
         $sequence_24 = { 488D15F811010041B810200100488BCDE8????????E9????????4533C94533C0 }
         $sequence_25 = { 8B85C4F4FFFF83E802898558FFFFFF8B8DC4F4FFFF6BC903894D9C }
         $sequence_26 = { FF15????????8B4DF48B512483C2018B45F4895024 }
-        $sequence_27 = { 68280100008D85CCFEFFFF6A0050 }
         $sequence_28 = { 4C8D05021301008BD7498BCDE8???????? }
         $sequence_29 = { 4C8D056C120100498BD4488BCDE8???????? }
         $sequence_30 = { 898A04010000C7857CFFFFFF00000000EB0F8B857CFFFFFF }
@@ -18618,7 +17919,6 @@ rule win_microcin_auto {
         $sequence_39 = { 8D85D4F4FFFF50FF15????????68040100008D85F0FEFFFF }
         $sequence_40 = { 83C438405F5E5D }
         $sequence_41 = { 83C4088D95F0FEFFFF8BCEE8????????83C404 }
-        $sequence_42 = { 8B4F08498B5710E8????????41 }
         $sequence_43 = { FF15????????83C40C8D45DC50FF15????????8BF085F6 }
         $sequence_44 = { 0F85A50000008D85B8FEFFFF50FF15????????0FB785C4FEFFFF50 }
         $sequence_45 = { 488D542450C70238020000FFD3 }
@@ -19923,10 +19223,7 @@ rule win_mydoom_auto {
         $sequence_3 = { 74EF84DB7FF10FBE45F3C1E008 }
         $sequence_4 = { B800000000E9????????8B830C040000800801C7442404020000008B4304 }
         $sequence_5 = { 5748F2AE55FF967CB00000 }
-        $sequence_6 = { 891424E8????????31D28915???????? }
-        $sequence_7 = { C20C00C7042480000000E8????????A3????????85C0 }
         $sequence_8 = { 8B451889442404893424E8????????BA00000000E9????????8B420C }
-        $sequence_9 = { 85D0754785F6750C8B0D????????85C97546 }
     condition:
         7 of them
 }
@@ -19938,11 +19235,8 @@ rule win_mykings_spreader_auto {
     strings:
         $sequence_0 = { 751951558BCEE8????????6A006A00 }
         $sequence_1 = { 8B1EFF938C0000008B04248B501485D27507BF00000000 }
-        $sequence_2 = { E8????????837E180074398B4620C1E00389C78B4618 }
-        $sequence_3 = { 89C1C745F4010000003B4DF4723DFF4DF48D7600FF45F4 }
         $sequence_4 = { 68????????50FF15????????A3????????83C0FE4040 }
         $sequence_5 = { 8942FC89D8C1F81F8B14248B72088B4A0C29DE }
-        $sequence_6 = { EB02B300E8????????8D45CCE8????????C745CC0000000058 }
         $sequence_7 = { 33D2B9????????8BC28BF2C1F80583E61F8B0485A02E4100 }
         $sequence_8 = { 89D829F085C07E398B55F485D27505 }
         $sequence_9 = { 8B75088B368975C88B7D088B7F04 }
@@ -19971,25 +19265,6 @@ rule win_mylobot_auto {
         $sequence_13 = { 895C24183BF274208BC68B088B5004 }
         $sequence_14 = { 0F84A20000008B088D55F4526A00 }
         $sequence_15 = { 8BF72BF38D460A6A0150 }
-    condition:
-        7 of them
-}
-
-rule win_mystic_stealer_auto {
-    meta:
-        description = "code from the malware Mystic Stealer, see https://malpedia.caad.fkie.fraunhofer.de/details/win.mystic_stealer"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 85F6741A8B4F6C8B472C2BCE2BC53BC8 }
-        $sequence_1 = { 83FD715D5B0F44C15E }
-        $sequence_2 = { 55568B742414578B460C8B4E2C83C0FB }
-        $sequence_3 = { 8956148A400688040A8B5614 }
-        $sequence_4 = { 8B8F98160000C60401008B8FA01600008B879816000041 }
-        $sequence_5 = { FF7008FF33FF175959 }
-        $sequence_6 = { 8B4F488B474466892C48458B8FB41600008B7774 }
-        $sequence_7 = { 8D7FFE33C90FB7078BD02BC53BD6 }
-        $sequence_8 = { 0F43C866890B83ED0175E4 }
-        $sequence_9 = { 240802C8837D10000F94C0FEC8240402C8 }
     condition:
         7 of them
 }
@@ -20977,25 +20252,6 @@ rule win_nimplant_auto {
         7 of them
 }
 
-rule win_nimrev_auto {
-    meta:
-        description = "code from the malware Nimrev, see https://malpedia.caad.fkie.fraunhofer.de/details/win.nimrev"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { B801000000EB05B8000000008845F7EB01900FB645F7 }
-        $sequence_1 = { C1E00201D001C029C189C883C030 }
-        $sequence_2 = { 3C5F7507B801000000EB05 }
-        $sequence_3 = { 0F95C08845F6EB0190 }
-        $sequence_4 = { 8845F7EB0190807DF700 }
-        $sequence_5 = { B8000000008845F7EB01900FB645F7 }
-        $sequence_6 = { 90E9????????90B9D0070000E8???????? }
-        $sequence_7 = { EB01900FB645F68845F7 }
-        $sequence_8 = { 83F00184C0740890E8????????EB0190 }
-        $sequence_9 = { 89C1E8????????EB0490EB0190E8???????? }
-    condition:
-        7 of them
-}
-
 rule win_ninerat_auto {
     meta:
         description = "code from the malware Ninerat, see https://malpedia.caad.fkie.fraunhofer.de/details/win.ninerat"
@@ -21330,44 +20586,6 @@ rule win_ntospy_auto {
         $sequence_7 = { 488D0D4C710000836424280041B8030000004533C9 }
         $sequence_8 = { C34883EC28E8????????488BC8488D1501040100 }
         $sequence_9 = { 4533F64863CE488D3D20F90000488BC1 }
-    condition:
-        7 of them
-}
-
-rule win_nullmixer_auto {
-    meta:
-        description = "code from the malware Nullmixer, see https://malpedia.caad.fkie.fraunhofer.de/details/win.nullmixer"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 0FAFC601D08945948B45C08B7D94F7E689C6 }
-        $sequence_1 = { 895424148D1471894C24048B4DD4895424088D5334897C2410 }
-        $sequence_2 = { 8D4AFE8948080FB742FE6683F8FF740889D8 }
-        $sequence_3 = { 890424E8????????8345C8010FB67DCE83EC048B4D088B4108 }
-        $sequence_4 = { 8D5701399424B00000000F84720400000FB64F0189D7F60448207421 }
-        $sequence_5 = { 891C24897DD0E8????????8B55D08B4DBC83EC088B01 }
-        $sequence_6 = { 565383EC2C8B41048B7424408B5424448B5C2448 }
-        $sequence_7 = { E8????????89C385C00F84F5800800892889442404 }
-        $sequence_8 = { 8B6C24348B74243C8B7C244039DA774E8B4424388B4004 }
-        $sequence_9 = { 89DA85DB750ABA01000000BB0100000085F60F8447030000 }
-    condition:
-        7 of them
-}
-
-rule win_nvisospit_auto {
-    meta:
-        description = "code from the malware Nvisospit, see https://malpedia.caad.fkie.fraunhofer.de/details/win.nvisospit"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 0F8E1601000085D20F8493010000B9????????81F9????????7384 }
-        $sequence_1 = { 8D95A2F9FFFF895424208D95A4F9FFFF8954241C8D95ACFBFFFF89542418 }
-        $sequence_2 = { 8D1C76C1E30201D8897808C70000000000 }
-        $sequence_3 = { 8B800000400083FB108DB9000040008945C40F849D00000083FB20 }
-        $sequence_4 = { 8B710485F60F85DFFEFFFF8B4108 }
-        $sequence_5 = { 8D9DA4F9FFFF81C307010000895C24148D9DA4F9FFFF }
-        $sequence_6 = { 8B55D48954240CC7442408????????C744240400000000890424 }
-        $sequence_7 = { C78594F9FFFF0100000066C78592F9FFFF0000C6857DF9FFFF4DC6857EF9FFFF4DC6857FF9FFFF4B8B45DC }
-        $sequence_8 = { 81C307010000895C24148D9DA4F9FFFF83C306895C2410894C240C89542408 }
-        $sequence_9 = { FFD083EC04C70424????????E8????????8B4304 }
     condition:
         7 of them
 }
@@ -22298,25 +21516,6 @@ rule win_petrwrap_auto {
         7 of them
 }
 
-rule win_petya_auto {
-    meta:
-        description = "code from the malware Petya, see https://malpedia.caad.fkie.fraunhofer.de/details/win.petya"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 50E8????????83C40C8D57508BCFE8????????035C2410 }
-        $sequence_1 = { 8BCA884424288BC6C1E810 }
-        $sequence_2 = { 538B5D0C33C9568B75082BDE83C303 }
-        $sequence_3 = { 5F5EE9????????4E }
-        $sequence_4 = { 5668700200008BF16A0056E8???????? }
-        $sequence_5 = { 578BF98B77043BF2 }
-        $sequence_6 = { C1E01733FF0BF9C1EB098B4C2424 }
-        $sequence_7 = { 33C95733FF8D04868BD82BDE83C303 }
-        $sequence_8 = { 33D20BD1C1E01E31542420 }
-        $sequence_9 = { 33FF8D04868BD82BDE }
-    condition:
-        7 of them
-}
-
 rule win_pgift_auto {
     meta:
         description = "code from the malware Pgift, see https://malpedia.caad.fkie.fraunhofer.de/details/win.pgift"
@@ -22386,9 +21585,6 @@ rule win_phantomgraph_auto {
         ice_verdict = "suspicious"
     strings:
         $sequence_0 = { B820000000E8????????482BE0488BD9498BF9488B89D80F0000498BF0 }
-        $sequence_1 = { EB67443A63037561443A6B04755B403A6B057555 }
-        $sequence_2 = { F30F7F442428498BD84C8BF1E8????????85C00F85AB0100004889AC24A8000000 }
-        $sequence_3 = { FFC124DF88041A48FFC340383375EAEB33 }
         $sequence_4 = { E8????????482BE080B9510B0000024C8BF2488BD9755CE8???????? }
         $sequence_5 = { E9????????488D15C1FE3100448BC64C8D0D7CC22E00488BCBE8????????33DB }
         $sequence_6 = { FFE1498B4A1848894D38C6454800410FB64A280FB6D14C8D0D65030000 }
@@ -23400,12 +22596,8 @@ rule win_powerpool_auto {
         ice_verdict = "suspicious"
     strings:
         $sequence_0 = { 8965F085C9750433FFEB16 }
-        $sequence_1 = { 74128B4D08833C88007409 }
-        $sequence_2 = { 74128B490480E10380F901 }
-        $sequence_3 = { 74128B45A483C01F3945B0 }
         $sequence_4 = { 74438BBD68FEFFFF3BF7742A837E1410720B8B06 }
         $sequence_5 = { 00531140005D1140006711 }
-        $sequence_6 = { 74128B5DAC83EB08F7DB }
         $sequence_7 = { 895E64FF15????????8B4C241851 }
         $sequence_8 = { 74128B45D024033C01 }
         $sequence_9 = { 896C24143BEF741657 }
@@ -23812,11 +23004,8 @@ rule win_pubload_auto {
         $sequence_0 = { 6A5C68????????E8????????83C40833C9 }
         $sequence_1 = { 6A00FF15????????6A5C68????????E8????????83C40833C9 }
         $sequence_2 = { FF15????????6A5C68????????E8????????83C40833C968???????? }
-        $sequence_3 = { 6A00FF15????????6A5C68????????E8????????83C408 }
         $sequence_4 = { 6A5C68????????E8????????83C40833C968????????66894802 }
-        $sequence_5 = { 680401000068????????6A00FF15????????6A5C }
         $sequence_6 = { E8????????83C40833C968????????66894802FF15???????? }
-        $sequence_7 = { 680401000068????????6A00FF15????????6A5C68????????E8???????? }
         $sequence_8 = { 6A006A006A00FF15????????C3 }
         $sequence_9 = { 68????????E8????????83C40833C968???????? }
     condition:
@@ -24171,9 +23360,6 @@ rule win_qakbot_auto {
         $sequence_21 = { 833D????????00750833C07402 }
         $sequence_22 = { C746600100000033C0405E }
         $sequence_23 = { 7402EBFA837D10007408 }
-        $sequence_24 = { 83F8417C0583F85A7EEB }
-        $sequence_25 = { 7EEB83F8617C0583F87A }
-        $sequence_26 = { E8????????833822750583C8FF }
         $sequence_27 = { 8138002000007304B301EB0C }
         $sequence_28 = { B301EB0C813800300000B3027202 }
         $sequence_29 = { C1E81E33448AFC69C06589076C03C189048AFF82C009000081BAC009000070020000 }
@@ -24366,44 +23552,6 @@ rule win_quickmute_auto {
         7 of them
 }
 
-rule win_quirkyloader_auto {
-    meta:
-        description = "code from the malware Quirkyloader, see https://malpedia.caad.fkie.fraunhofer.de/details/win.quirkyloader"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { EB08498BD0E8????????488BCB4C8D1569B6030041FF1285C0 }
-        $sequence_1 = { E8????????488D0DC59C0E00488B0948398D800000007405E8????????90 }
-        $sequence_2 = { C7442430410000004533C94C894C24204C8D4C2428488D5424304533C0E8???????? }
-        $sequence_3 = { E8????????448BC8897C242033D2895424288BD54C8BC6 }
-        $sequence_4 = { EB1CE8????????40383F488BCFE8????????488BC8488B00 }
-        $sequence_5 = { B9E8030000F3904883E90175F881C7E8030000E8????????482BC6 }
-        $sequence_6 = { 741F488D56074883E2F8488D8DFF0000004803D548C1E90848C1EA08 }
-        $sequence_7 = { E8????????EBB5488D0D53370800E8????????488BD8E8????????488BD0 }
-        $sequence_8 = { EB11488D4C2428488D159F8D0200E8????????8B5608488D4C2428E8???????? }
-        $sequence_9 = { E8????????E8????????E8????????48A5498D4E10488BD5E8???????? }
-    condition:
-        7 of them
-}
-
-rule win_quiterat_auto {
-    meta:
-        description = "code from the malware Quiterat, see https://malpedia.caad.fkie.fraunhofer.de/details/win.quiterat"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { FFB6CC000000E8????????83C40C8B0F8B0185C07411 }
-        $sequence_1 = { E8????????8B7C24148B0785C0741783F8FF7438 }
-        $sequence_2 = { FF50488B44241C83CFFF8378040075288B442414A801 }
-        $sequence_3 = { E8????????68????????508D45ACC645FC3450E8???????? }
-        $sequence_4 = { E8????????8B44240C8B0885C9741583F9FF7419 }
-        $sequence_5 = { E8????????807C2418000F84CF00000068DE0000008D44241C508D4C2410 }
-        $sequence_6 = { 8B44242C8944241C8B44243089442420F30F7F442428F30F6F442418F30F7F442438 }
-        $sequence_7 = { E8????????85C08D4C24080F94C3E8????????8B467084DB }
-        $sequence_8 = { E8????????56E8????????83C40457E8????????8B442420 }
-        $sequence_9 = { EB0232C98B550C884DEF85D20F84C20100008B4708 }
-    condition:
-        7 of them
-}
-
 rule win_r77_auto {
     meta:
         description = "code from the malware R77, see https://malpedia.caad.fkie.fraunhofer.de/details/win.r77"
@@ -24433,11 +23581,8 @@ rule win_r980_auto {
         ice_verdict = "suspicious"
     strings:
         $sequence_0 = { 5F5E744D8B4DFC33CDE8????????8BE5 }
-        $sequence_1 = { A1????????33C5508D45F464A3000000008BF18D45D8 }
-        $sequence_2 = { 740D8B1685D275ED5E5F5B }
         $sequence_3 = { 8B44242889551C0F85B9FEFFFF8B452083FA100F82960000008BC8 }
         $sequence_4 = { 837E34008B5D3077268B068BCEFF50203BC3 }
-        $sequence_5 = { 66894DD88D4DD850C745EC07000000C745E800000000E8????????8D4E60 }
         $sequence_6 = { C785ACFDFFFF000000006689859CFDFFFF663985E8FDFFFF74198D85E8FDFFFF8D5002 }
         $sequence_7 = { E8????????8BF08975ECC745FC02000000C745F0DC214F006A2056 }
         $sequence_8 = { E8????????5356E8????????83C40884C07456 }
@@ -24610,9 +23755,6 @@ rule win_ralord_auto {
         $sequence_1 = { 4883EC38488DAA8000000080BD6F02000000741941B801000000488B8D58020000488B9550020000 }
         $sequence_2 = { 84C00F845BFEFFFF4C896DE88B45FC8845F0488D05085C00004889442420 }
         $sequence_3 = { 4889014889C8E9????????4C8D0534E30300BA000010004C89F1E8???????? }
-        $sequence_4 = { 4A8D14384983F80F77334D39FC0F840D01000031C90F1F840000000000 }
-        $sequence_5 = { 488B85380100004885C07412F048FF08750C488D8D38010000E8???????? }
-        $sequence_6 = { E9????????4983F9040F83C400000031D24531D2E9????????31C0 }
         $sequence_7 = { 48894DC048C7442420060000004C8D0D33610100488D4DD8E8????????F645D8017457 }
         $sequence_8 = { 48C7454801000000488D7D10488D55304889F9E8????????488B55E0 }
         $sequence_9 = { EB0B488B4578488985E80000004C8D057CE203004C89F9488B95E8000000E8???????? }
@@ -24899,25 +24041,6 @@ rule win_ratankbapos_auto {
         $sequence_7 = { 8BC2C78574FFFFFF3C00000089B578FFFFFF89B57CFFFFFF89758466894D8C }
         $sequence_8 = { 68030100008D44242D5350885C2434E8????????6803010000 }
         $sequence_9 = { E8????????8B5D0C83C40C6800100000 }
-    condition:
-        7 of them
-}
-
-rule win_ratel_auto {
-    meta:
-        description = "code from the malware Ratel, see https://malpedia.caad.fkie.fraunhofer.de/details/win.ratel"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 890424FF523089C283EC088B45D039D6BA01000000 }
-        $sequence_1 = { 8B45108B551485DB75708B59FC8D73FF8971FC }
-        $sequence_2 = { 8B4D10837D14FF0F94C285C90F95C020D08845B8 }
-        $sequence_3 = { C645AA0085F60F840AFEFFFF0FB64DB0BA0F0000008D7E01884DBC }
-        $sequence_4 = { 8B41083B410C0F826BFFFFFF8DB426000000008B01FF50288B4D08 }
-        $sequence_5 = { 29D3D1FB89DFBBFFFFFF1F2B5DD039DF0F4EDF }
-        $sequence_6 = { C743F8????????C743FC00000000C74370C01D4C0083C4185BE9????????890424 }
-        $sequence_7 = { 72EA897C24188B7C241C750C8B16015424148B5604 }
-        $sequence_8 = { 899424340100008B507C899424380100008B90800000008994243C0100008B908400000089942440010000 }
-        $sequence_9 = { B8010000000F4EF00175E48B7DE4397DE00F84880100008B75D0 }
     condition:
         7 of them
 }
@@ -25259,14 +24382,10 @@ rule win_redcurl_auto {
         $sequence_10 = { 660FD645E0E8????????83C404C645FC03 }
         $sequence_11 = { 726F2BC283C9FF83F8FF0F42C8 }
         $sequence_12 = { A9000000807541D9ECD9C9D9F1833D????????000F856C090000 }
-        $sequence_13 = { 00C18B830001000083DA0329FA7468 }
         $sequence_14 = { 00C183DE0329DE89B504FEFFFF }
-        $sequence_15 = { 0154241C894104E9????????8B44241C }
         $sequence_16 = { 00C183DB032B9D34FDFFFF899D44FDFFFF }
         $sequence_17 = { 00C18D8510FEFFFF83DA0389442404 }
-        $sequence_18 = { 00C183DA032B54241C0F84442300008B7C241C }
         $sequence_19 = { 00C283DE032BB500FFFFFF89B530FFFFFF }
-        $sequence_20 = { 8B55E483EC0489D9893C2489542404E8???????? }
     condition:
         7 of them
 }
@@ -25276,12 +24395,9 @@ rule win_redleaves_auto {
         description = "code from the malware Redleaves, see https://malpedia.caad.fkie.fraunhofer.de/details/win.redleaves"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 47657449704164647254 }
-        $sequence_1 = { 72795573657254 }
         $sequence_2 = { 9C8945049C9C }
         $sequence_3 = { 5989F98D64241CD2C0 }
         $sequence_4 = { 89D029F85F5B }
-        $sequence_5 = { 575453517565727955 }
         $sequence_6 = { 8D64241CD2C08A019C }
         $sequence_7 = { 33C05050894604 }
         $sequence_8 = { 5DC20400558BECFF750881C140010000E8???????? }
@@ -25297,51 +24413,26 @@ rule win_redleaves_auto {
         7 of them
 }
 
-rule win_redpepper_auto {
-    meta:
-        description = "code from the malware Redpepper, see https://malpedia.caad.fkie.fraunhofer.de/details/win.redpepper"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 6A006A006A00FF15????????8B0D????????8904B1 }
-        $sequence_1 = { 33C05FC38B4710568B772085C0 }
-        $sequence_2 = { 57E8????????57E8????????83C410807C38FF5C7426 }
-        $sequence_3 = { E8????????8B4C2458508B4424608D5424306A00 }
-        $sequence_4 = { 50C705????????10010000C705????????02000000C705????????05000000 }
-        $sequence_5 = { 4183F9048B128A540AFF885429FF }
-        $sequence_6 = { 6A676A20E8????????83C414EBBA }
-        $sequence_7 = { 68????????6A7A6A706A20E8????????83C42833C0 }
-        $sequence_8 = { 5E8BC35D5BC357 }
-        $sequence_9 = { E8????????5056E8????????83C41C85C07502 }
-    condition:
-        7 of them
-}
-
 rule win_redsalt_auto {
     meta:
         description = "code from the malware Redsalt, see https://malpedia.caad.fkie.fraunhofer.de/details/win.redsalt"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 83C41433C983F8FF0F95C1 }
         $sequence_1 = { 750B68E8030000FF15????????E8????????85C0 }
         $sequence_2 = { E8????????85C0750A6A32 }
         $sequence_3 = { C745D060EA00006A048D45D0506806100000 }
-        $sequence_4 = { 51FFD685C07510 }
         $sequence_5 = { 85C07515C705????????01000000FF15????????E9???????? }
         $sequence_6 = { 83C9FF85F67C0E83FE7F7F09 }
         $sequence_7 = { 740D68????????E8????????83C404833D????????02 }
         $sequence_8 = { 750980780120750383C002 }
         $sequence_9 = { C601005F5E33C0 }
         $sequence_10 = { 6A0052C7442424010000008944242CC744243002000000FF15???????? }
-        $sequence_11 = { 8D8530FCFFFF50E8????????83C40C }
         $sequence_12 = { 83C40CEB0233C08B4DF4 }
-        $sequence_13 = { E8????????83C408680001000068???????? }
         $sequence_14 = { C0E2040AC28B542410884500 }
         $sequence_15 = { EB0383CAFF8B442410C0E1060ACA884D00 }
         $sequence_16 = { 833800750FC705????????01000000E9???????? }
         $sequence_17 = { C1FA04C0E3020AD383C004885500 }
         $sequence_18 = { C644243423C644243572C64424367AC644243700 }
-        $sequence_19 = { C8201CDDF7BE5B408D581B7F01D2CC }
-        $sequence_20 = { D2CCBBE3B46B7E6AA2DD45FF }
         $sequence_21 = { E8????????8B44242C09C88944242C }
         $sequence_22 = { E8????????8B44242083E00121C07402EB02EBBB }
         $sequence_23 = { E8????????8B4424504C8B4C2458FFC7 }
@@ -25483,25 +24574,6 @@ rule win_rekoobew_auto {
         $sequence_7 = { 8B5DE8C1EB1833349DE07040008B5DECC1EB100FB6DB }
         $sequence_8 = { 0345F089CFC1C70501F8C1C61E8B7DCC8D9C1F9979825A }
         $sequence_9 = { C74050E0644000C74054F0644000C740241CB040008910C7401898654000C7401CA06A4000C74020A86A4000 }
-    condition:
-        7 of them
-}
-
-rule win_rektloader_auto {
-    meta:
-        description = "code from the malware Rektloader, see https://malpedia.caad.fkie.fraunhofer.de/details/win.rektloader"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 558BEC83EC08B8040000006BC80D8B91789956003315???????? }
-        $sequence_1 = { 83C4088B4DF8E8????????8B10528D45F3 }
-        $sequence_2 = { 8B8D34FFFFFF0FBE940D14FFFFFF899528FFFFFF8B8528FFFFFF83E820898528FFFFFF83BD28FFFFFF58 }
-        $sequence_3 = { 8D4DF8518D55D8528B45D483C04050 }
-        $sequence_4 = { 3B8578FFFFFF7D228B4DA08B55948A8298B0520088018B4DA0 }
-        $sequence_5 = { C745FC000000000FB6451485C074548D8D30FEFFFF518B4D18 }
-        $sequence_6 = { E9????????C38B857CFEFFFF83E0200F841200000083A57CFEFFFFDF8D8D48FFFFFF }
-        $sequence_7 = { E8????????8945F88B45F8C74014000000008B4DF8C741180F000000C645F700 }
-        $sequence_8 = { 8B45E88945CCC745FCFFFFFFFF8D4DD8E8????????8B45CC52 }
-        $sequence_9 = { 0070914A0070914A005F914A }
     condition:
         7 of them
 }
@@ -25844,14 +24916,11 @@ rule win_rgdoor_auto {
         ice_verdict = "suspicious"
     strings:
         $sequence_0 = { 488D0D1AA30100E8????????48FFC04803D8488BD7488BCBE8???????? }
-        $sequence_1 = { 750A8BDE448BE6448BEFEB088BDF }
-        $sequence_2 = { 4885C0750DE8????????C70009000000EB4E488BCEE8???????? }
         $sequence_3 = { 44303241FFC0488D52014963C0483B45A876ED448B45A8 }
         $sequence_4 = { 755966904C8BC3BA80000000488D8D10020000E8???????? }
         $sequence_5 = { 4885C00F84A1020000498D550948C74424780F0000004C897C2470 }
         $sequence_6 = { 49FFC03BCB0F8C42FFFFFF4C8BB42450010000 }
         $sequence_7 = { 66660F1F8400000000004863C2F30F6F0418660FEFC6F30F7F04188D42104863C8 }
-        $sequence_8 = { 8B7C2458488B4C2478E8????????488BCEE8????????8B9C2460010000 }
         $sequence_9 = { 4C8D45D8488B4DD84883FF104C0F43C1 }
     condition:
         7 of them
@@ -25886,11 +24955,8 @@ rule win_rhino_auto {
         $sequence_2 = { 8B7424288BDAD1EB5753895C24148D2C9E }
         $sequence_3 = { 8B4D08668911EB110FB645FC66C1E108660BC88B4508 }
         $sequence_4 = { 8B74243C8BD9895C240885F60F84990000008D4EFF55 }
-        $sequence_5 = { 5E5D5B33CCE8????????83C44CC21000 }
         $sequence_6 = { 8D4C2438E8????????FF73048B178BCFFF33 }
         $sequence_7 = { B99A0500003BC86A051BD2F7DA83C2063D1B020000 }
-        $sequence_8 = { E8????????8B4D0C8D45DC8365FC0050E8????????8D4DE0 }
-        $sequence_9 = { 8A463F88473F8BC7E8????????C204006A04B8???????? }
     condition:
         7 of them
 }
@@ -26144,13 +25210,10 @@ rule win_roadsweep_auto {
     strings:
         $sequence_0 = { 8B7508893424E8????????83EC0489C283F8FF741F }
         $sequence_1 = { 89C6C74424088E040000C744240400000000E8????????89742408891C248D9D68FAFFFF }
-        $sequence_2 = { 0FB645BF8845C7741C85C974188B5508 }
         $sequence_3 = { BB5A0000008985A4F3FFFF90895C240C4B893424 }
         $sequence_4 = { C1E00481E7F0000000C1FF040FB68C38B09140008B4508880C1E8B38 }
         $sequence_5 = { C744240801000000C744240400000000894DD48B4B04890C24 }
-        $sequence_6 = { 898570FFFFFF85C0C74584080000000F8442020000C745A0FFFFFFFF8D45C88B9570FFFFFF }
         $sequence_7 = { C645DD68C645DE00C645DF00C645E010 }
-        $sequence_8 = { 35002B2B4309C1741B85FF7542891E }
         $sequence_9 = { 895C2408891C24E8????????E9????????C7042400000000E8???????? }
     condition:
         7 of them
@@ -26655,25 +25718,6 @@ rule win_runningrat_auto {
         7 of them
 }
 
-rule win_rustock_auto {
-    meta:
-        description = "code from the malware Rustock, see https://malpedia.caad.fkie.fraunhofer.de/details/win.rustock"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 0F848B0000008365FC0083C00383E0FC }
-        $sequence_1 = { 8B0D????????09FEF7D1B9????????29D1 }
-        $sequence_2 = { 29C3051C3367D029D829CB83C1FFEBB5 }
-        $sequence_3 = { FF15????????85C074718B7DE08D45B850FF15???????? }
-        $sequence_4 = { 740480270047FF068B5D0C }
-        $sequence_5 = { DA81E53A558CB9157556B8AF4442 }
-        $sequence_6 = { 8067FF008365FC008038000F84D60000008A0880F9207405 }
-        $sequence_7 = { 57FF15????????3BC6740750FF15???????? }
-        $sequence_8 = { 7409FF75D0E8????????59395DE07409 }
-        $sequence_9 = { 8D6424FCC70424BC0701005E8D6424FC891C245B }
-    condition:
-        7 of them
-}
-
 rule win_rustonotto_auto {
     meta:
         description = "code from the malware Rustonotto, see https://malpedia.caad.fkie.fraunhofer.de/details/win.rustonotto"
@@ -26805,23 +25849,6 @@ rule win_ryuk_stealer_auto {
         7 of them
 }
 
-rule win_sadbridge_auto {
-    meta:
-        description = "code from the malware Sadbridge, see https://malpedia.caad.fkie.fraunhofer.de/details/win.sadbridge"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 0143484439C10F8DAE0000004C63E1 }
-        $sequence_1 = { 0075CDBAFF0000004D8B8424180100004C89E1 }
-        $sequence_2 = { 019C24A800000048898424B8000000E9????????4C8DA424B0000000488D154CC6C000 }
-        $sequence_3 = { 0143480FB60A89C880F943 }
-        $sequence_4 = { 01C04189C24183CA01F6C202410F45C24883E902 }
-        $sequence_5 = { 00004C89E141C68424FF0000000041FF942410010000 }
-        $sequence_6 = { 0000498B842400010000483DFF0000000F841D0F0000 }
-        $sequence_7 = { 004489C24909D64183F8FF4889C3 }
-    condition:
-        7 of them
-}
-
 rule win_safenet_auto {
     meta:
         description = "code from the malware Safenet, see https://malpedia.caad.fkie.fraunhofer.de/details/win.safenet"
@@ -26855,12 +25882,7 @@ rule win_sage_ransom_auto {
         $sequence_6 = { 83EC0868B90B00006A08E8???????? }
         $sequence_7 = { 83EC0C8D04245650E8????????8D4C2408 }
         $sequence_8 = { 891C2489442404E8????????8D96BB1E0000 }
-        $sequence_9 = { 0141148B43180141188B431C }
-        $sequence_10 = { 0141088B430C01410C8B4310 }
-        $sequence_11 = { 01410C8B43100141108B4314 }
-        $sequence_12 = { 01018B43040141048B4308014108 }
         $sequence_13 = { 011911710483C11083C210 }
-        $sequence_14 = { 0141108B43140141148B4318 }
         $sequence_15 = { 013C1383C10246EBD3 }
     condition:
         7 of them
@@ -27078,14 +26100,11 @@ rule win_sarhust_auto {
         description = "code from the malware Sarhust, see https://malpedia.caad.fkie.fraunhofer.de/details/win.sarhust"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { E8????????8D8D4CFFFFFFE8????????6A00FF15???????? }
         $sequence_1 = { 8D8D4CFFFFFFE8????????8D8D4CFFFFFFE8????????8D8D4CFFFFFF }
         $sequence_2 = { E8????????8D8D4CFFFFFFE8????????8D8D4CFFFFFFE8????????6A00FF15???????? }
         $sequence_3 = { EB088B45208B4D0C8908 }
         $sequence_4 = { 6801000080FF15????????85C07408FF15???????? }
-        $sequence_5 = { 8D8D4CFFFFFFE8????????6A00FF15???????? }
         $sequence_6 = { 8D8D4CFFFFFFE8????????8D8D4CFFFFFFE8????????8D8D4CFFFFFFE8????????6A00 }
-        $sequence_7 = { 8D8D4CFFFFFFE8????????8D8D4CFFFFFFE8????????6A00FF15???????? }
         $sequence_8 = { 8D8D4CFFFFFFE8????????8D8D4CFFFFFFE8????????8D8D4CFFFFFFE8???????? }
         $sequence_9 = { E8????????8D8D4CFFFFFFE8????????8D8D4CFFFFFFE8????????6A00 }
     condition:
@@ -27271,25 +26290,6 @@ rule win_scarecrow_auto {
             F2FDFFFF64
         }
         $sequence_9 = { 8985F8FEFFFFC645A800C645A94CC645AA41C645AB34C645AC41C645AD03 }
-    condition:
-        7 of them
-}
-
-rule win_scavenger_auto {
-    meta:
-        description = "code from the malware Scavenger, see https://malpedia.caad.fkie.fraunhofer.de/details/win.scavenger"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 4833C44889842400010000488B8424300100004889442428488B442428488B40104889442430 }
-        $sequence_1 = { 48898424E8000000488B8424E800000048FFC048898424E800000048C744245000000000 }
-        $sequence_2 = { 48FFC048898424F000000048C744244000000000488B9424F0000000488B8C2488000000E8???????? }
-        $sequence_3 = { 4883C0204889442428488B4424404839442428 }
-        $sequence_4 = { 730C488B4424284889442430EB6133D2 }
-        $sequence_5 = { 488B4424484889442450488B4424504C8BC0 }
-        $sequence_6 = { 4839442420743A488B4424204889442438 }
-        $sequence_7 = { 488B442438488B542478488BC8E8????????4889442440488B4424404889442428 }
-        $sequence_8 = { EB08C7442404000000000FB64424048804240FB604240FB6C085C0 }
-        $sequence_9 = { 0FB6C085C07421488B442430488B004889442410 }
     condition:
         7 of them
 }
@@ -27553,10 +26553,7 @@ rule win_selfmake_auto {
         description = "code from the malware Selfmake, see https://malpedia.caad.fkie.fraunhofer.de/details/win.selfmake"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 8D44245C80387F0F844E0100008BC2 }
-        $sequence_1 = { 8BF80FBE44241C565055E8???????? }
         $sequence_2 = { 83C4088B550C528D85A0F9FFFF }
-        $sequence_3 = { 740A8B168B026A018BCEFFD08D742458 }
         $sequence_4 = { C745FC????????8B55FC8955FC8B4510508B4D0C }
         $sequence_5 = { 8955F48B4510508B4D0C518D55F0 }
         $sequence_6 = { 8BEC83EC0C833D????????00740AA1????????E9???????? }
@@ -28042,25 +27039,6 @@ rule win_sidewinder_auto {
         7 of them
 }
 
-rule win_sienna_purple_auto {
-    meta:
-        description = "code from the malware Sienna Purple, see https://malpedia.caad.fkie.fraunhofer.de/details/win.sienna_purple"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { E9????????8B8DE0FDFFFF8D8100280000663B85B8FDFFFF0F871D01000083FB040F8214010000 }
-        $sequence_1 = { C7459C00000000C7458C70105000251F00008079054883C8E040 }
-        $sequence_2 = { FF75E4E8????????66C7460D00008D8DCCFEFFFFC745FCFFFFFFFFE8????????8B4DF4 }
-        $sequence_3 = { E8????????83C404E9????????8B460C85C00F84FC010000807828CE }
-        $sequence_4 = { 9BD93C240FB7042483FA0874088482DF4853007526 }
-        $sequence_5 = { FF50148D8D78FFFFFFC745FCFFFFFFFFE8????????83C8FF0BD08B4DF4 }
-        $sequence_6 = { 83C40884C074095F5E32C05B }
-        $sequence_7 = { C645FC0185F6742968500100006A0056E8???????? }
-        $sequence_8 = { E8????????8D8D48FFFFFFE8????????8D8DD4FEFFFFE8????????68????????57 }
-        $sequence_9 = { 8A4D0B888C187C0E000083BB7C1E0000000F8573000000BAFF0F00008DB3B81E0000BF0F000000 }
-    condition:
-        7 of them
-}
-
 rule win_sierras_auto {
     meta:
         description = "code from the malware Sierras, see https://malpedia.caad.fkie.fraunhofer.de/details/win.sierras"
@@ -28390,12 +27368,9 @@ rule win_skynet_auto {
         ice_verdict = "suspicious"
     strings:
         $sequence_0 = { 488D1517BA8C004889F1E8????????85C074DE488D7B10 }
-        $sequence_1 = { 4889030F164424500F1143084885C90F845F01000048894C2440 }
         $sequence_2 = { 4989C14883FF010F84A10100004C89D24C89C94989F8 }
         $sequence_3 = { 668983F80000000FB687E20000008883FA000000488D054DC28D0048C7460800000000488D7028 }
-        $sequence_4 = { 488B8424F0000000488DBC2400010000488B8C249000000048897C24304C8B8424F8000000 }
         $sequence_5 = { 29C289C8C1E0088D8402C0FDFFFF8944240C8B44240C3D41010000 }
-        $sequence_6 = { 482B45084C39C00F82960000004889E9E8????????E9????????488BBC2418010000 }
         $sequence_7 = { 4889842470010000488D84246001000048898C2468010000488B4C24484889C24889442468E8???????? }
         $sequence_8 = { 4881ECF80400004889CE4885C90F84D9000000488D3DBA3C95004889F9 }
         $sequence_9 = { 83F808731CA804755F85C0740B0FB65310 }
@@ -28430,13 +27405,10 @@ rule win_slave_auto {
         description = "code from the malware Slave, see https://malpedia.caad.fkie.fraunhofer.de/details/win.slave"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 03D18BC70355FC8BCFC1C007C1C90B33C8 }
         $sequence_1 = { 57FF15????????85C074568B5DD48D642400FF15???????? }
         $sequence_2 = { 6A0050660F134580E8????????83C40C8D45808BCF }
         $sequence_3 = { 722F80F9FF73190FB6C1BA000100002BD00FB78610030000 }
         $sequence_4 = { 50FF15????????83C40C00860801000085DB743B8A9608010000 }
-        $sequence_5 = { C1C20F33D08BC38B5D9C8BCBC1E80A33D0 }
-        $sequence_6 = { 8B5DD803D18BC70355A88BCFC1C007C1C90B }
         $sequence_7 = { 56576AFFFF35????????8BFA8BD9FF15???????? }
         $sequence_8 = { 895DE8FF15????????85C00F84DF01000053FF15???????? }
         $sequence_9 = { 83F80175628B7DF08D9B000000006A016A006A00 }
@@ -28716,36 +27688,14 @@ rule win_smominru_auto {
         $sequence_0 = { 8B56048D45F4E8????????8D55F0 }
         $sequence_1 = { 89482CF7402C00070000668B4E3066894830668B4E32 }
         $sequence_2 = { 8338000F84B1FDBB7B50E8????????C745FCFEFFFFFFE8???????? }
-        $sequence_3 = { 8B56083B542410720D8B4C2420 }
-        $sequence_4 = { 8B5604B817B00000E8????????85C0 }
         $sequence_5 = { 8B560825FF0000000FA3020F92C0 }
         $sequence_6 = { 64FF15C000000083C404C3575F558D6C2400 }
         $sequence_7 = { 8D6C24005DFF25????????8D7F00558D6C2400 }
         $sequence_8 = { 8B5604E8????????83FA007503 }
-        $sequence_9 = { 8B56080FAFD003D28B8B34010000 }
-        $sequence_10 = { 8B5608428B4604E8???????? }
         $sequence_11 = { F3A5F74308000004015F0F841B3EA97B837B1000 }
         $sequence_12 = { 0F82F447AB7B8B45BC03C73BC70F82E747AB7B3BC8 }
         $sequence_13 = { 0F859792C17BF64748010F85F18FBD7BF6C3070F85AD92C17B8D43F880780705 }
-        $sequence_14 = { 8B56048BC6E8????????5E }
         $sequence_15 = { 55545D5DFF25????????B814200000B9C0D81F7B }
-    condition:
-        7 of them
-}
-
-rule win_snake_disk_auto {
-    meta:
-        description = "code from the malware Snake Disk, see https://malpedia.caad.fkie.fraunhofer.de/details/win.snake_disk"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { E8????????8B068B70508BCEFF15???????? }
-        $sequence_1 = { E8????????8B068B7028E8???????? }
-        $sequence_2 = { E8????????8B068B809400000085C0 }
-        $sequence_3 = { E8????????8B068B75CC8B4DDC }
-        $sequence_4 = { E8????????8B068B4E048945F8 }
-        $sequence_5 = { E8????????8B0689008B068940048B45A4 }
-        $sequence_6 = { E8????????8B06895DD0895DD4 }
-        $sequence_7 = { E8????????8B068B705833C0 }
     condition:
         7 of them
 }
@@ -28923,23 +27873,6 @@ rule win_socelars_auto {
         $sequence_7 = { FF7004E8????????8B7DD48BF08B4DBC56FF7704 }
         $sequence_8 = { FF7508E8????????83C40885C074268B442410FF442418 }
         $sequence_9 = { FF7424246AFFE8????????83C410894424143B472C7E03 }
-    condition:
-        7 of them
-}
-
-rule win_socks5_systemz_auto {
-    meta:
-        description = "code from the malware Socks5 Systemz, see https://malpedia.caad.fkie.fraunhofer.de/details/win.socks5_systemz"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 508D4C2440E8????????C7442448240000008974244CC74424640F000000C744246000000000 }
-        $sequence_1 = { 53FF15????????8B0EE8????????83C6083BF77593 }
-        $sequence_2 = { 59595DC3A1????????C36A08 }
-        $sequence_3 = { 53E8????????8B5C241C8BD083C4088BCA33C0 }
-        $sequence_4 = { 8D4C2414E8????????C744241C0100000089742420C74424380F000000C744243400000000C644242400 }
-        $sequence_5 = { 50FF7314FF7310E8????????8B431083C4108B3D???????? }
-        $sequence_6 = { 33C4508D44242464A300000000A1????????83F8FF7508 }
-        $sequence_7 = { 0F83930000008B07894424048D44240450E8????????F744240400000080 }
     condition:
         7 of them
 }
@@ -29501,17 +28434,12 @@ rule win_squidloader_auto {
         $sequence_0 = { 0F114C24400F114C24500F114C24600F114C2470 }
         $sequence_1 = { 83F801741C33DB488D1544D10200 }
         $sequence_2 = { 41BC010000004C8D1D1309FEFF4181F8E9FD00000F857A010000 }
-        $sequence_3 = { 0F104F100F114E280F114618488B0B }
-        $sequence_4 = { 0F104F100F114E340F114624488B4C2468 }
         $sequence_5 = { 488D15CCB00100488BCB488905????????FF15????????488D15C5B00100 }
         $sequence_6 = { 0F104F100F114E500F114640896E68 }
-        $sequence_7 = { 0F104F100F114E68488B472048894678 }
-        $sequence_8 = { 0F104F100F114E140F1146040F10442428 }
         $sequence_9 = { 0F104F100F114E100F1106FFC3488B4C24284831E1 }
         $sequence_10 = { E8????????837DD70C0F9DC30F8DC5010000 }
         $sequence_11 = { EB05488B7C24384C8B7424304C3BF7 }
         $sequence_12 = { 85C0742683F901488D05AB7C0200 }
-        $sequence_13 = { 0F104F100F114E100F1106E9????????F30F100FF30F104710F30F105314 }
         $sequence_14 = { FF15????????488BC8488D151C900200FF15????????4885C0 }
     condition:
         7 of them
@@ -29560,17 +28488,9 @@ rule win_ssload_auto {
         description = "code from the malware Ssload, see https://malpedia.caad.fkie.fraunhofer.de/details/win.ssload"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { C745D002000000648B0D00000000894DE864A300000000 }
-        $sequence_1 = { 01DE89770CE9????????8B770C }
-        $sequence_2 = { 85F6B8FFFFFFFF0F48F881FF01020000 }
         $sequence_3 = { F7E1C1EA038D04928D0442 }
-        $sequence_4 = { 894DD4518945E0FF10 }
         $sequence_5 = { 8B760857FF1683C404 }
-        $sequence_6 = { 5553575683EC2C8B5C24448B6C2440 }
-        $sequence_7 = { 8B6C24500FB64E058B471CA804 }
-        $sequence_8 = { 8B4F180F94C083C8025052FF7714FF510C }
         $sequence_9 = { 89D5575352E8???????? }
-        $sequence_10 = { 83EC0C8DB53CFFFFFF8BAEB00000008B4608 }
         $sequence_11 = { 034214508B4DF851E8???????? }
         $sequence_12 = { 0342288945C46A006A016800000010 }
         $sequence_13 = { 0348288B55FC894A2CEB0A }
@@ -29868,13 +28788,8 @@ rule win_stowaway_auto {
         description = "code from the malware Stowaway, see https://malpedia.caad.fkie.fraunhofer.de/details/win.stowaway"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 76E877E878E879E8 }
         $sequence_1 = { 8A7CBE46A3????????4EFB }
         $sequence_2 = { 4EFBB5012A37 }
-        $sequence_3 = { 78E879E87AE8CE }
-        $sequence_4 = { CEF67BE87CE87DE87EE8 }
-        $sequence_5 = { 0F11C1787552436B8AD456ED7902A2????????6B89130A83D644 }
-        $sequence_6 = { 7770777177727773 }
         $sequence_7 = { 8A56311F522021840637 }
         $sequence_8 = { F609049C26B6967A19 }
         $sequence_9 = { 8B5F048D843000A03B0001F35083C708FF9628A03B0095 }
@@ -29883,7 +28798,6 @@ rule win_stowaway_auto {
         $sequence_12 = { 9C5C4D79C74DE081025C51C9 }
         $sequence_13 = { 89F7B99EB400008A07472CE83C01 }
         $sequence_14 = { B0821716409D }
-        $sequence_15 = { 776A776D776E776F7770 }
         $sequence_16 = { 68B890E66C195039D0F11E }
         $sequence_17 = { 30C201420F9FD8682A1FD204C606 }
         $sequence_18 = { 0535BC767F111C0D16130D3CFCA40D00D7A01F825B85A01E }
@@ -29951,17 +28865,11 @@ rule win_stresspaint_auto {
         $sequence_0 = { 010301451029451483665800 }
         $sequence_1 = { 8D54AE58880684C0884E01 }
         $sequence_2 = { 010683560400837D1C007494 }
-        $sequence_3 = { 8D551452E8????????8B4B04 }
         $sequence_4 = { 01088B8E440100001148048B4F18 }
-        $sequence_5 = { 8D5501894C24308953488B4F10 }
-        $sequence_6 = { 8D5501895424348BD72BD1 }
-        $sequence_7 = { 8D55023BD37F318B4C2420 }
         $sequence_8 = { 01078357040085C97508 }
         $sequence_9 = { 010B8945FC8BC283530400 }
         $sequence_10 = { 0103EBAA8B44240856 }
         $sequence_11 = { 8D54AD008D6C90EC8B7C246C8B9C241003000083C514 }
-        $sequence_12 = { 8D550152506A67 }
-        $sequence_13 = { 8D54BE14668946088B442414895610 }
         $sequence_14 = { 0107115F043BCB7508 }
         $sequence_15 = { 01138B4E242B4DF8015510 }
     condition:
@@ -30084,25 +28992,6 @@ rule win_suncrypt_auto {
         $sequence_7 = { FF75108B7508FF750CC645170056E8????????83C40C }
         $sequence_8 = { FF15????????5E5B576A00FF15????????50 }
         $sequence_9 = { 5750E8????????83C40C834730017503 }
-    condition:
-        7 of them
-}
-
-rule win_sunorcal_auto {
-    meta:
-        description = "code from the malware Sunorcal, see https://malpedia.caad.fkie.fraunhofer.de/details/win.sunorcal"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 5BC210008B4424048B00813863736DE0752A }
-        $sequence_1 = { 68????????FF15????????33C0C3C355 }
-        $sequence_2 = { FF15????????6A03E8????????CC558BEC83EC0C }
-        $sequence_3 = { C210008B4424048B00813863736DE0752A837810037524 }
-        $sequence_4 = { EB0EE8????????E8????????85C0 }
-        $sequence_5 = { 5E5BC210008B4424048B00 }
-        $sequence_6 = { 8BC65E5BC210008B4424048B00813863736DE0 }
-        $sequence_7 = { 7C02EB0EE8????????E8????????85C0 }
-        $sequence_8 = { 68B7000000FF15????????6A6468???????? }
-        $sequence_9 = { 68????????FF15????????33C0C3C3558BEC }
     condition:
         7 of them
 }
@@ -30669,25 +29558,6 @@ rule win_telb_auto {
         7 of them
 }
 
-rule win_telebot_auto {
-    meta:
-        description = "code from the malware Telebot, see https://malpedia.caad.fkie.fraunhofer.de/details/win.telebot"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 893424FFD383EC0885C0A3????????0F84EB050000C7442404???????? }
-        $sequence_1 = { 0FB714466685D274110FB74C54648D59016689044F66895C5464 }
-        $sequence_2 = { 8B5C24408B74244485DB0F849901000085F60F84910100008B6E1C }
-        $sequence_3 = { 0FB61C43881C248B5C24380FB73C438B4C24042B4C2408 }
-        $sequence_4 = { 83C204D1E875F3D1FD745831FF }
-        $sequence_5 = { E8????????29DF0F85840000008B46308B562801D8 }
-        $sequence_6 = { 8B542414891424FF15????????892C24FF15????????85C07531 }
-        $sequence_7 = { C744240800000000895C2404C7042400000000E8????????85C089C6 }
-        $sequence_8 = { 89F183E80123442414D3E001423831C0 }
-        $sequence_9 = { 01D639C877E389D8896C244489CB89C1 }
-    condition:
-        7 of them
-}
-
 rule win_teleport_auto {
     meta:
         description = "code from the malware Teleport, see https://malpedia.caad.fkie.fraunhofer.de/details/win.teleport"
@@ -30911,25 +29781,6 @@ rule win_teslacrypt_auto {
         $sequence_13 = { 891689442424E9????????8B4424348B0881F9050000C0894C2420 }
         $sequence_14 = { 8B91B80000008B74242839D68944241C }
         $sequence_15 = { 83F6FF893289442424EB158B442430890424 }
-    condition:
-        7 of them
-}
-
-rule win_tetra_loader_auto {
-    meta:
-        description = "code from the malware Tetra Loader, see https://malpedia.caad.fkie.fraunhofer.de/details/win.tetra_loader"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 4983C0034D0F42C549C1E8026683FE014983D8004983C0024889D9 }
-        $sequence_1 = { 415D415E415F5DC3E8????????488D0D6F2A0300 }
-        $sequence_2 = { 4C89D848F7D04889F14C29D14801C14839F10F8390020000 }
-        $sequence_3 = { 48C7420801000000488955D0488B45E848894218488B45E048894220488B05???????? }
-        $sequence_4 = { 4D89C349C1C3304989DA49C1C2304989F849C1C0304C89CA }
-        $sequence_5 = { 83E13F4409C94409D94189C9EB1341C1E3064109F3 }
-        $sequence_6 = { 4889855005000080BDBE05000000750A4983FF640F8761010000C685BC05000000488D85BC050000 }
-        $sequence_7 = { 48C746080100000048C74610000000000FB605????????B918000000E8????????4885C07420 }
-        $sequence_8 = { E9????????E8????????84C00F85FFFEFFFFC6461801 }
-        $sequence_9 = { 488B3C244889394C8979084C89FE4183FC010F8569FEFFFF41B70A }
     condition:
         7 of them
 }
@@ -31486,16 +30337,13 @@ rule win_tollbooth_auto {
         description = "code from the malware Tollbooth, see https://malpedia.caad.fkie.fraunhofer.de/details/win.tollbooth"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 72194883C227488B49F8482BC14883C0F84883F81F0F8749020000 }
         $sequence_1 = { 66490F7EF94C8D05B9AC0900E8????????9041B92D0000004C8D0586C00900488D4D8F }
         $sequence_2 = { 4883F81F0F87AC020000E8????????4C896C245848C74424600F000000C644244800488B55E0 }
         $sequence_3 = { 0F8744020000E8????????4C8964245048C74424580F000000C6442440004C89264C896610 }
         $sequence_4 = { 904885DB740B493BDE0F8599000000EB6B4D8BBCF7401E0B00 }
         $sequence_5 = { 7611488BCFE8????????3973280F858C0200008B53284533C0 }
         $sequence_6 = { 904C896D100F57C0660F7F4520660F6F0D????????660F7F4D20C6451000 }
-        $sequence_7 = { 72194883C227488B49F8482BC14883C0F84883F81F0F8788140000 }
         $sequence_8 = { 7344498BFF482BF94D8BC7488BCFE8????????49890424 }
-        $sequence_9 = { 415541564157488DAC24E0FBFFFF4881EC20050000488B05????????4833C4 }
     condition:
         7 of them
 }
@@ -31510,9 +30358,6 @@ rule win_tonedeaf_auto {
         $sequence_2 = { 8B50048D4AF8898C153CFFFFFF8D45A8C745FC01000000 }
         $sequence_3 = { C745DC0000000033C0660FD645D433DB8945D8 }
         $sequence_4 = { 2BD92BF18BC346 }
-        $sequence_5 = { 8D7601884C32FF84C975F38BF3 }
-        $sequence_6 = { 8A0E8D7601884C32FF84C975F38BF3 }
-        $sequence_7 = { 2BD68A0E8D7601884C32FF84C975F38BF3 }
         $sequence_8 = { 8B45EC85C0740B6A08 }
         $sequence_9 = { 8B50048D4AF8898C153CFFFFFF8D45A8C745FC0100000050 }
     condition:
@@ -31893,12 +30738,9 @@ rule win_tuoni_auto {
         $sequence_1 = { E8????????598B4D08E8????????3C3275538D7304 }
         $sequence_2 = { E8????????C70021000000EB44C745E002000000C745E4147644008B4508 }
         $sequence_3 = { E8????????8B35????????8D85FCF8FFFF50FFD68D85ECF8FFFF }
-        $sequence_4 = { AB8B44240C8BFA836210008BF083621400F3A5 }
         $sequence_5 = { C645FC3A5068????????E8????????59598BC8 }
-        $sequence_6 = { 33C040C701????????89410489410889590CEB02 }
         $sequence_7 = { 8BF08D460150E8????????83C410897B108B7C2410 }
         $sequence_8 = { 8D8550FBFFFF5068????????FF15????????6A0068800000006A03 }
-        $sequence_9 = { 74215657E8????????6A06598BF5 }
     condition:
         7 of them
 }
@@ -31964,14 +30806,11 @@ rule win_turla_silentmoon_auto {
         description = "code from the malware Turla Silentmoon, see https://malpedia.caad.fkie.fraunhofer.de/details/win.turla_silentmoon"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 8B55EC4A8945F8894DE43BC27E268B4520 }
         $sequence_1 = { 7DD18B55F08B7DF4B9200000002B8E5C0200002B4DD0D3E7 }
         $sequence_2 = { 83EC188B46208B4E188B9668020000538B5E24 }
         $sequence_3 = { 8B44242083C40C6A0068800000006A026A006A03 }
-        $sequence_4 = { 85C07406C700000000008DB794130000C787C413000000000000E8???????? }
         $sequence_5 = { 568BF88944243CE8????????83C40884C00F840B070000 }
         $sequence_6 = { C745F8200000008BC8C1F9058D148B8BC883E11FBE01000000 }
-        $sequence_7 = { 33C1898E6002000089866402000083FB017E07C7464C0000000083BE6802000002 }
         $sequence_8 = { 5268800000008D44247C5051FF15???????? }
         $sequence_9 = { 894DE48945F4C745F80000000085C90F8E1C0100008BC10591000000 }
     condition:
@@ -32463,25 +31302,6 @@ rule win_unidentified_069_auto {
         7 of them
 }
 
-rule win_unidentified_070_auto {
-    meta:
-        description = "code from the malware Unidentified 070, see https://malpedia.caad.fkie.fraunhofer.de/details/win.unidentified_070"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 6A006A006A006A0450FF15????????8945FC }
-        $sequence_1 = { 6A006A006A0450FF15????????8945FC }
-        $sequence_2 = { 33C0C204003B0D????????7502 }
-        $sequence_3 = { 6A0450FF15????????8945FC85C0 }
-        $sequence_4 = { 6A006A0450FF15????????8945FC }
-        $sequence_5 = { 6A006A0450FF15????????8945FC85C0 }
-        $sequence_6 = { 6A006A006A0450FF15????????8945FC85C0 }
-        $sequence_7 = { 33C05F5E8B8C24D4040000 }
-        $sequence_8 = { 2AD88B45FC0FB64407015068????????E8???????? }
-        $sequence_9 = { 57FFD6A3????????85C0741C }
-    condition:
-        7 of them
-}
-
 rule win_unidentified_071_auto {
     meta:
         description = "code from the malware Unidentified 071, see https://malpedia.caad.fkie.fraunhofer.de/details/win.unidentified_071"
@@ -32738,25 +31558,6 @@ rule win_unidentified_089_auto {
         $sequence_5 = { 88041E880C1F0FB6041E8B4DFC03C28B550C }
         $sequence_6 = { 3DFFFFFF7F0F87A200000003C03D001000007227 }
         $sequence_7 = { 566A018D4DEC8975D8 }
-    condition:
-        7 of them
-}
-
-rule win_unidentified_090_auto {
-    meta:
-        description = "code from the malware Unidentified 090, see https://malpedia.caad.fkie.fraunhofer.de/details/win.unidentified_090"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 81F22083B8ED24010F44D18BC2D1E88BC881F12083B8ED }
-        $sequence_1 = { 8BD081F22083B8ED80E1010F44D08BCAD1E9 }
-        $sequence_2 = { 81F22083B8ED80E1010F44D08BCAD1E98BC1352083B8ED }
-        $sequence_3 = { 80E1010F44D08BCAD1E98BC1 }
-        $sequence_4 = { 0F44D08BCAD1E98BC1 }
-        $sequence_5 = { 81F22083B8ED80E1010F44D08BCA }
-        $sequence_6 = { 8BD181F22083B8ED24010F44D18BC2D1E88BC8 }
-        $sequence_7 = { 8BD181F22083B8ED24010F44D18BC2D1E8 }
-        $sequence_8 = { 8BCAD1E98BC1352083B8ED }
-        $sequence_9 = { 81F22083B8ED24010F44D18BC2D1E88BC8 }
     condition:
         7 of them
 }
@@ -33039,25 +31840,6 @@ rule win_unidentified_106_auto {
         7 of them
 }
 
-rule win_unidentified_107_auto {
-    meta:
-        description = "code from the malware Unidentified 107, see https://malpedia.caad.fkie.fraunhofer.de/details/win.unidentified_107"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 8B134883F80B0F8F330100008B03 }
-        $sequence_1 = { 0F856E010000E8????????4989D8BA010000004C89E9E8????????4189C6 }
-        $sequence_2 = { 0F8E16010000488B05????????4531C94883C018 }
-        $sequence_3 = { 0F83D6FDFFFF4C8B35????????8B7304448B2B }
-        $sequence_4 = { 48C7C164BD357EE8????????4989C748C7C164BD357EE8????????4883C464488B4C2408 }
-        $sequence_5 = { 4889F8F04C0FB12B4989C44885C075E9488B3D???????? }
-        $sequence_6 = { 85C00F8E9BFEFFFF83E801488B1D????????4531E4 }
-        $sequence_7 = { 48C7C12F398D13E8????????4883C464488B4C2408 }
-        $sequence_8 = { 4C894424184C894C24204883EC6448B96ECCBA8000000000E8???????? }
-        $sequence_9 = { 4885C0741B48894308488D800001000048894310 }
-    condition:
-        7 of them
-}
-
 rule win_unidentified_108_auto {
     meta:
         description = "code from the malware Unidentified 108, see https://malpedia.caad.fkie.fraunhofer.de/details/win.unidentified_108"
@@ -33205,15 +31987,12 @@ rule win_unidentified_116_auto {
         description = "code from the malware Unidentified 116, see https://malpedia.caad.fkie.fraunhofer.de/details/win.unidentified_116"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 8AC8448BD2458D43FC83F9057F65 }
         $sequence_1 = { 8D4DC7E8????????448D4306488D55C748 }
         $sequence_2 = { C1EB1844331432440BD90FB6433244 }
         $sequence_3 = { C7C201F0FFFF48897DE8897DE0E9????????8B4B5881E1FF7EFFFF }
         $sequence_4 = { 3305????????488D155C2BFDFF488BCB488905???????? }
         $sequence_5 = { FF15????????33ED8BC8817C2430020000C0750548892B }
-        $sequence_6 = { 8BC4488958184889702048895010 }
         $sequence_7 = { 8BCBE8????????488B4B3841BF0000040048 }
-        $sequence_8 = { E8????????498BD6488BCF4C896038 }
         $sequence_9 = { 8BF90F84BE00000048895C2430488974243848 }
     condition:
         7 of them
@@ -33244,21 +32023,16 @@ rule win_unidentified_121_auto {
         ice_verdict = "suspicious"
     strings:
         $sequence_0 = { 8B55FC8B451889420C8B4DFC8B551C }
-        $sequence_1 = { 807B0C5A0F8578FDFFFF4883C30D31D2 }
         $sequence_2 = { 8B55FC8B45148A08884A2D }
         $sequence_3 = { 8B55FC8B4518894208837DD401 }
         $sequence_4 = { 31C0B90A000000488D35779E0000F3A5488D7C2448B943000000 }
         $sequence_5 = { 4E8D3C01B920000000F348ABC707000000000F8550010000418B4114 }
-        $sequence_6 = { 750C48837C2428010F8675FBFFFF85FF0F89C1FBFFFFE8???????? }
         $sequence_7 = { 8B55FC8B451C89422C8B4DFC }
         $sequence_8 = { 8B55FC8B4518668B0866894A32 }
-        $sequence_9 = { 74AE8B43383B433C7DA6488B5330 }
         $sequence_10 = { 488D9424F00000004889D9FF15????????31C9FF15????????4531C94531C0 }
         $sequence_11 = { 8B55FC8B45188942686A08 }
         $sequence_12 = { 8B55FC8B45208942608B4DFC }
         $sequence_13 = { 8B55FC8B45148B4D18894204 }
-        $sequence_14 = { 4889D74183FE014889D64519ED4183E5FD4183C51E4183FE01 }
-        $sequence_15 = { 80FA090F8757FFFFFF0FB65002488D4802 }
     condition:
         7 of them
 }
@@ -33436,25 +32210,6 @@ rule win_usbferry_auto {
         7 of them
 }
 
-rule win_valkyrie_stealer_auto {
-    meta:
-        description = "code from the malware Valkyrie Stealer, see https://malpedia.caad.fkie.fraunhofer.de/details/win.valkyrie_stealer"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 85C00F8486000000488B5D484533C9418B8590000000BA0B000000FFC0 }
-        $sequence_1 = { 74238BC8410FB6000FB68438500C1200388439500C1200750C49FFC1 }
-        $sequence_2 = { E8????????448B4DDCEB2A8D4101418907488D0C49488B8388000000 }
-        $sequence_3 = { BA71000000C744242803000000488BCB89742420E8????????488D9388000000EB3C }
-        $sequence_4 = { 8B7C24544183FFFF4C8B7C2468B8010000008B6C2444400FB6FF0F44F8 }
-        $sequence_5 = { 8BC383E00FFFC3884C042084C978D3488BD6 }
-        $sequence_6 = { E8????????89442440448BD885C00F84810300008B44243C4103C3 }
-        $sequence_7 = { E9????????488B4210F20F101066490F7ED0488D15C2CC0600488D4DC0E8???????? }
-        $sequence_8 = { 7E31488D1500290D00488BCEE8????????EB204D85F6740B }
-        $sequence_9 = { 418557240F847D01000049837F10000F84370100006685D30F852E010000498B0424 }
-    condition:
-        7 of them
-}
-
 rule win_valley_rat_auto {
     meta:
         description = "code from the malware Valley Rat, see https://malpedia.caad.fkie.fraunhofer.de/details/win.valley_rat"
@@ -33463,14 +32218,8 @@ rule win_valley_rat_auto {
         $sequence_0 = { 005C7E4600847E46008A460323D188470383EE }
         $sequence_1 = { C7850CF8FFFFDFBFE764C78510F8FFFFEBB710D3C78514F8FFFFBB16DF9AC78518F8FFFFA3CB642F }
         $sequence_2 = { 00BCAF4500C5AF4500F8AF }
-        $sequence_3 = { 0101010102010102 }
         $sequence_4 = { C38B04C5B46C01105DC38BFF558BEC }
-        $sequence_5 = { 010133C08BE55D }
-        $sequence_6 = { 010101010101010101010505050505 }
-        $sequence_7 = { 0001010101020101 }
         $sequence_8 = { 0F85200200008D45F8506819000200 }
-        $sequence_9 = { 010133C05E5B }
-        $sequence_10 = { 010105050505050505050505050505050505050505050505050505 }
         $sequence_11 = {
             C785CCFEFFFFF79BE79BC785D0FEFFFFAB9BA19BC785D4FEFFFFF39BF99BC785D8FEFFFFE79BAB9BC785DCFE
             FFFFA19BEB9BC785E0FEFFFFF19BE79BC785E4FEFFFFAB9BAA9B
@@ -33482,44 +32231,6 @@ rule win_valley_rat_auto {
             C78564F6FFFFEF12C7BFC78568F6FFFFE310DB97C7856CF6FFFF10DB8FCDC78570F6FFFFCC70D994C78574F6
             FFFF2CD3BF10C78578F6FFFFCBB34A72C7857CF6FFFFA864A050
         }
-    condition:
-        7 of them
-}
-
-rule win_vanhelsing_auto {
-    meta:
-        description = "code from the malware Vanhelsing, see https://malpedia.caad.fkie.fraunhofer.de/details/win.vanhelsing"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 8945BC744A508B459C0F57C003C70F2945C0 }
-        $sequence_1 = { 03D38BC28995D8FBFFFF138D84FBFFFF33C68BB5F8FBFFFF898DB0FBFFFF }
-        $sequence_2 = { 897D9CFF7328E8????????8B732083C40C }
-        $sequence_3 = { 5959C36A1068????????E8????????8B7508 }
-        $sequence_4 = { 898518FFFFFF13F73385C8FEFFFF8BCE89B514FFFFFF338D0CFFFFFF8BF0 }
-        $sequence_5 = { 0FACC818C1E208C1E9180BD1899D78F7FFFF8B8DF8F7FFFF33DB }
-        $sequence_6 = { 83C40C33FF837B20400F82F1000000B82800000083C6182B45B8 }
-        $sequence_7 = { 8D4DB82BC1D1F83B45807358807D86008A888CD44800 }
-        $sequence_8 = { 0F29AD00FFFFFF0F28EB0F299D10FFFFFF660FD4E80F29A540FEFFFF0F57FC0F28C5 }
-        $sequence_9 = { 898704FEFFFF0BCE8B8570FBFFFFF7A5E8FBFFFF898F00FEFFFF8BF88BDA }
-    condition:
-        7 of them
-}
-
-rule win_vapor_rage_auto {
-    meta:
-        description = "code from the malware Vapor Rage, see https://malpedia.caad.fkie.fraunhofer.de/details/win.vapor_rage"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { E8????????A1????????85C07F0433C0EB59 }
-        $sequence_1 = { EB5948A3????????E8????????8845E48365FC00 }
-        $sequence_2 = { 8B45D4506A058B4DE451FF15???????? }
-        $sequence_3 = { FF15????????EB1E8B4DE451 }
-        $sequence_4 = { E8????????C705????????01000000E8????????84C0744DE8????????E8???????? }
-        $sequence_5 = { C745E4000000006A0068000080006A006A006A008B55D0 }
-        $sequence_6 = { C705????????02000000A9000000087454A9???????? }
-        $sequence_7 = { 526A1F8B45E450FF15???????? }
-        $sequence_8 = { 81CA800000008955F86A048D45F8506A1F }
-        $sequence_9 = { 68000080006A006A006A008B55D052 }
     condition:
         7 of them
 }
@@ -33615,25 +32326,6 @@ rule win_veletrix_auto {
         7 of them
 }
 
-rule win_velso_auto {
-    meta:
-        description = "code from the malware Velso, see https://malpedia.caad.fkie.fraunhofer.de/details/win.velso"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { BA3700000089342489E8E8????????8B4C2420890424BA36000000 }
-        $sequence_1 = { 8B4DA0C745A803000000E8????????8B45A083EC108B00E9???????? }
-        $sequence_2 = { 8B5424382B54243CC1E00501D0DD54242885C0DD442410 }
-        $sequence_3 = { E8????????8B1385F674238B44244083FE018D0C42 }
-        $sequence_4 = { 7704C64598008B4D080FB65D98085DA101C611D7 }
-        $sequence_5 = { E9????????8944241889E8E8????????8B4C2418890424 }
-        $sequence_6 = { E8????????85C00F84B6FDFFFF2B857CFFFFFF8D50FA83F8100F4DC2 }
-        $sequence_7 = { FF503083EC083945C40FB655D075238B4DC88B06 }
-        $sequence_8 = { 8B40308943308B42103D????????0F85A10300008D45E8894588 }
-        $sequence_9 = { 83C801884320A1????????85C00F8481010000890424E8???????? }
-    condition:
-        7 of them
-}
-
 rule win_vendetta_auto {
     meta:
         description = "code from the malware Vendetta, see https://malpedia.caad.fkie.fraunhofer.de/details/win.vendetta"
@@ -33658,16 +32350,13 @@ rule win_venomloader_auto {
         description = "code from the malware Venomloader, see https://malpedia.caad.fkie.fraunhofer.de/details/win.venomloader"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { FF5048488B4B08488D51014839D57E0B83F8FF0F852EFFFFFF }
         $sequence_1 = {
             E8????????4C89B424380200004989C2488D8424C0000000C78424E8000000000000004889442458488D058C
             87FCFF
         }
-        $sequence_2 = { 4889D9FF504889C26683F8FF0F8507FFFFFF0F1F00B8FFFFFFFF }
         $sequence_3 = { 4C89E24889E9E8????????488D05889B0200488D5370488B4E6848894318 }
         $sequence_4 = { 534883EC20488D053C7A0100488D155D7A010066480F6EC2488941F04883C050 }
         $sequence_5 = { 4585D20F85BB02000083430801488D053B350B00488906E9????????F083430801 }
-        $sequence_6 = { 6690488B164889F9E8????????85C07421 }
         $sequence_7 = { 4885C00F84A2000000488D158430010048C740180000000048895010C6402000C640482E }
         $sequence_8 = { 4C892B488983D00000000F1183B80100000F1183C8010000E8????????488D0541850400488D7B08 }
         $sequence_9 = { 4D89E84889DA4889C14989C4E8????????488D15FB030100B904000000 }
@@ -33709,25 +32398,6 @@ rule win_vermilion_strike_auto {
         $sequence_7 = { 33FF8BE85755E8????????83C40C6A58 }
         $sequence_8 = { 720C8B464450E8????????83C4045333DB }
         $sequence_9 = { 39B42480000000720D8B54246C52E8????????83C4048BC5 }
-    condition:
-        7 of them
-}
-
-rule win_vflooder_auto {
-    meta:
-        description = "code from the malware Vflooder, see https://malpedia.caad.fkie.fraunhofer.de/details/win.vflooder"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 3B45F0609C8D642424 }
-        $sequence_1 = { E8????????0000437265617465 }
-        $sequence_2 = { 000043726561 }
-        $sequence_3 = { F583EF04F5FF37 }
-        $sequence_4 = { 0000437265617465 }
-        $sequence_5 = { 9CFF7424048F45009C60 }
-        $sequence_6 = { E8????????000043726561 }
-        $sequence_7 = { E8????????0000437265 }
-        $sequence_8 = { 60FF35????????8F4424389C }
-        $sequence_9 = { 9CFF7424048D642434E9???????? }
     condition:
         7 of them
 }
@@ -33798,18 +32468,15 @@ rule win_vidar_auto {
         $sequence_20 = { 0FB605????????500FB605????????506A01 }
         $sequence_21 = { 399E70AF06007514C78678AF060001000000C78670AF06000000010068FCFF01008D8670AF040053 }
         $sequence_22 = { 5053FF75F0FF15????????3BC3 }
-        $sequence_23 = { 5368????????8D8DA8000000E8???????? }
         $sequence_24 = { 895DF08D45F0506A09 }
         $sequence_25 = { 741DFF75F0FF15????????895DF0 }
         $sequence_26 = { 5350899E6CAF0600E8???????? }
         $sequence_27 = { 0FBE4301508BC150E8???????? }
         $sequence_28 = { C3558BEC83EC0C8365FC008365F4008365F800 }
-        $sequence_29 = { C20400568BF1E8????????6A00FF74240C }
         $sequence_30 = { E8????????C9C3558BEC83EC188B450C }
         $sequence_31 = { 8B450889068B450C894608 }
         $sequence_32 = { 8D852CFFFFFF508D459C50 }
         $sequence_33 = { 8B412089108B41308910C356 }
-        $sequence_34 = { 0FAF450C50E8????????59 }
         $sequence_35 = { 50FF15????????6A1AE8???????? }
         $sequence_36 = { 6860EA00006A00FF15????????50 }
         $sequence_37 = { 5FC210008BFF558BEC6A0A6A00 }
@@ -33820,20 +32487,14 @@ rule win_vidar_auto {
         $sequence_42 = { 83F8FF740CA8107508 }
         $sequence_43 = { 458BC6488BD0488BCFFF15????????85C0 }
         $sequence_44 = { 0F3148C1E220480BC24C8BC8E8???????? }
-        $sequence_45 = { EB0E8D41BF3C057705 }
         $sequence_46 = { 8B00488D65085B5F }
-        $sequence_47 = { EB1A8D419F3C057705 }
-        $sequence_48 = { 574154415541564157488DA8C8FAFFFF4881ECF8050000 }
         $sequence_49 = { FF15????????4C8BC733D2488BC8FF15????????E8???????? }
         $sequence_50 = { 8B05????????8D48010FAFC8F6C101 }
         $sequence_51 = { 8B05????????448B05????????448D4801440FAFC8 }
         $sequence_52 = { EB0B8B45F405000400008945F4 }
         $sequence_53 = { 8B05????????8B15????????448D4001440FAFC0 }
         $sequence_54 = { 8B05????????448D4001440FAFC041F6C001 }
-        $sequence_55 = { E8????????488BD84885C00F8507FCFFFF }
         $sequence_56 = { 8B05????????448B0D????????448D5001440FAFD0 }
-        $sequence_57 = { 33C88BD1C1EA1133D1 }
-        $sequence_58 = { 8BC8C1E10D33C88BD1 }
         $sequence_59 = { 8B05????????89C1C1E10D31C189C8C1E811 }
         $sequence_60 = { 8B05????????8B0D????????8D50010FAFD0 }
         $sequence_61 = { 0FBE0D????????3BC10F846F0200008B55084B8D0C2E4C8B4DD0 }
@@ -34081,25 +32742,6 @@ rule win_voidstealer_auto {
         $sequence_7 = { 90488D4F40488D53400F57C00F11014889711048897118 }
         $sequence_8 = { 90488D4D58E8????????90488D4D78E8????????4403E6 }
         $sequence_9 = { F7D14C63C1488B15????????48F7D20FBE442444F7D04898 }
-    condition:
-        7 of them
-}
-
-rule win_voldemort_auto {
-    meta:
-        description = "code from the malware Voldemort, see https://malpedia.caad.fkie.fraunhofer.de/details/win.voldemort"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 8BC34883C4205BC34C8BDA4C8BD1450FB702 }
-        $sequence_1 = { 0F45C74803C148894308E9????????48895C240857 }
-        $sequence_2 = { 488B5C2408418AC0C3488BC4 }
-        $sequence_3 = { 668339258D78FE0F45C74803C148894308E9????????48895C2408 }
-        $sequence_4 = { 488B5C2408418AC0C3488BC44889580848896810 }
-        $sequence_5 = { 759741B001488B5C2408418AC0C3488BC4 }
-        $sequence_6 = { 415C5FC34C8BDC49895B18574883EC40 }
-        $sequence_7 = { 48894308E9????????48895C2408574883EC20 }
-        $sequence_8 = { 4803C148894308E9????????48895C2408574883EC20 }
-        $sequence_9 = { 4803C148894308E9????????48895C240857 }
     condition:
         7 of them
 }
@@ -34371,28 +33013,6 @@ rule win_warhawk_auto {
         7 of them
 }
 
-rule win_warlock_auto {
-    meta:
-        description = "code from the malware Warlock, see https://malpedia.caad.fkie.fraunhofer.de/details/win.warlock"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 8B44241C11542418F7E003F08B44242011542418F7E1 }
-        $sequence_1 = { 897DDC8A0880F940750C40898680000000E9???????? }
-        $sequence_2 = { 5750E8????????83C40C6B45E4308945DC8D8000BA4900 }
-        $sequence_3 = { 13D78B401403DAF761048BC88B44241803CE }
-        $sequence_4 = { 66C1E108660BC88B459888088D043E50FF759C }
-        $sequence_5 = {
-            8B8424F400000003842494000000898424D40100008B84248C01000003842498000000898424D80100008B44
-            2434
-        }
-        $sequence_6 = { E8????????80BD2FFFFFFF0074558BCBE8????????8B078D4D90 }
-        $sequence_7 = { FF15????????8B4DFCFFD6C60000EB03C607008A07 }
-        $sequence_8 = { 8B44241013FAF764245403E88B84248400000013FAF7E0 }
-        $sequence_9 = { C640043EEB0233C0508D4DF0E8????????8B7DF0 }
-    condition:
-        7 of them
-}
-
 rule win_warmcookie_auto {
     meta:
         description = "code from the malware Warmcookie, see https://malpedia.caad.fkie.fraunhofer.de/details/win.warmcookie"
@@ -34400,11 +33020,6 @@ rule win_warmcookie_auto {
     strings:
         $sequence_0 = { C744242880000000C74424200300000041B90000000041B807000000BA00000080 }
         $sequence_1 = { 41B90200000041B800000000BA000000004889C1 }
-        $sequence_2 = { 899C2498000000488D5E0248896C24708944242C48B8FFFFFFFFFDFFFFFF488984248000000031C0 }
-        $sequence_3 = { 83E8306683F8090F87090600004183FE03 }
-        $sequence_4 = { 415CC355415741564155 }
-        $sequence_5 = { 4181F80080FFFF74708B4C24484889C2 }
-        $sequence_6 = { 0F8E1BFFFFFF01D089430CE9????????41574156 }
         $sequence_7 = { E8????????3DFF2F00000F97C00FB6C0 }
         $sequence_8 = { BA19000000488B4C2438FF15????????85C0 }
         $sequence_9 = { FF5010B9E8030000FF15????????83EF01 }
@@ -34823,25 +33438,6 @@ rule win_whiskerspy_auto {
         7 of them
 }
 
-rule win_whispergate_auto {
-    meta:
-        description = "code from the malware Whispergate, see https://malpedia.caad.fkie.fraunhofer.de/details/win.whispergate"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 892C24E8????????89F289E8E8????????83F8FF898610010000 }
-        $sequence_1 = { FFD6A1????????85C0743A }
-        $sequence_2 = { 8B54241C29C685F60F848300000089D0 }
-        $sequence_3 = { 8D7C240C893C2489442404E8????????31C9 }
-        $sequence_4 = { 83D80329F8BA2A00000089FB66891407 }
-        $sequence_5 = { 5E5F5DC30FBE57FF85D2 }
-        $sequence_6 = { 0F85810000008B0D????????BB????????85C90F84BE000000BB????????8B4308 }
-        $sequence_7 = { E9????????8B550889F0E8????????E9????????C745C000000000E9???????? }
-        $sequence_8 = { 895C2408C74424041C000000C70424????????E8????????A1???????? }
-        $sequence_9 = { C706????????8934248B4D1089FA89D8E8???????? }
-    condition:
-        7 of them
-}
-
 rule win_whitebird_auto {
     meta:
         description = "code from the malware Whitebird, see https://malpedia.caad.fkie.fraunhofer.de/details/win.whitebird"
@@ -35214,16 +33810,13 @@ rule win_wslink_auto {
         description = "code from the malware Wslink, see https://malpedia.caad.fkie.fraunhofer.de/details/win.wslink"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 4533E4418BD485ED746A660F1F840000000000498B084D8B13 }
         $sequence_1 = { 448D404CC7442420B5010000E8????????33C0E9????????48895C24404885C9 }
         $sequence_2 = { 8D53798D4B0E448D4307C7442420E0000000E8????????E9????????488D0D1EEC0600 }
         $sequence_3 = { 488B410849894708488B411049894710488B411849894718498B0E }
         $sequence_4 = { 7520BA780000004C8D0DD6B70800C7442420AA0000008D4AAA448D42C9E8???????? }
         $sequence_5 = { 75ED85D20F84CCFDFFFF4C8D053A5C0A00488BC34C2BC3 }
-        $sequence_6 = { 488BC8E8????????3DB40000007F44743C2D8100000083F80A }
         $sequence_7 = { 48897424784A8D34297512B8648600006639460475078B4638 }
         $sequence_8 = { 7D5E488B4B084C8D052E95090041B9AF010000E8????????4885C0753F }
-        $sequence_9 = { 4C8BEA4C8BE185ED0F843D010000410FB60233D249FFC2 }
     condition:
         7 of them
 }
@@ -35243,11 +33836,8 @@ rule win_xagent_auto {
         $sequence_7 = { FF15????????6A08E8????????83C40485C0 }
         $sequence_8 = { 8BE55DC204008D4DE4E8????????B8????????C3 }
         $sequence_9 = { FF460C03FF03FF3B7E0C7707 }
-        $sequence_10 = { 84C0740C488B074C8B134889034C8917488B13 }
         $sequence_11 = { 4883EC304883792800498BF9498BF0488BEA }
         $sequence_12 = { E8????????48833B00740A488B4308 }
-        $sequence_13 = { 4889742418574883EC304883792800 }
-        $sequence_14 = { 740C488B07488B0B488903 }
         $sequence_15 = { E8????????488B43284C8BCF4C8BC6 }
         $sequence_16 = { 83F82075128D48F4FF15???????? }
         $sequence_17 = { E8????????900FB705????????6689442420 }
@@ -35341,25 +33931,6 @@ rule win_xenarmor_auto {
         $sequence_7 = { E8????????83C40C85C0750E3945FC741980BE806C6C0001 }
         $sequence_8 = { E8????????85C079284683C7483BF37CEA }
         $sequence_9 = { FF308B44241CFF74246CF6400204B8120000000F45C150 }
-    condition:
-        7 of them
-}
-
-rule win_xfilesstealer_auto {
-    meta:
-        description = "code from the malware Xfilesstealer, see https://malpedia.caad.fkie.fraunhofer.de/details/win.xfilesstealer"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { FFD3488BF84885C074CE488BC8E8????????488BD8 }
-        $sequence_1 = { FF15????????488D55DF488BCFFFD3448BF0498B4F20397118 }
-        $sequence_2 = { FFD38BC8E8????????488B942440030000448B4C243441FFC44489642474 }
-        $sequence_3 = { FFE14983F9FF41B827000000488BDA4C0F44CAE9????????4983F9FF }
-        $sequence_4 = { FFD3458BF5488B46084883E0FE48874608EB0941BF01000000 }
-        $sequence_5 = { FFD34C63C048C7442430800600004C8944242848C7442420202052484C8D0DEE771B00BA00400000 }
-        $sequence_6 = { FFD3488B7D304885FF7415488B07488B5810488BCB }
-        $sequence_7 = { FFD385C0753B0F1045BF0F1145870F1045CF0F114597 }
-        $sequence_8 = { FF15????????4C8D4E084C8BC68BD5498BCEFFD78BD8 }
-        $sequence_9 = { FFD7488BC8C74424280300000048895C24204D8BCC4D8BC6498BD7 }
     condition:
         7 of them
 }
@@ -35467,11 +34038,8 @@ rule win_xpan_auto {
         description = "code from the malware Xpan, see https://malpedia.caad.fkie.fraunhofer.de/details/win.xpan"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 83EC2CE8????????85C089C30F84BA0100008B6C244085ED }
-        $sequence_1 = { 89D889EF84C90F84F8FDFFFF89C38B44244089FD }
         $sequence_2 = { 0F8DC60000008B1C248D0C1B8B5C2438034B04894B088B0C24 }
         $sequence_3 = { 8B40108B1C38891C24E8????????891C248944240489F1 }
-        $sequence_4 = { 894C2414E8????????8B4C24140FB654241885C90F84940000008B442444 }
         $sequence_5 = { 3A55B90F8211FDFFFF85FF0F94C283FE080F94C008C2 }
         $sequence_6 = { 807D98008B459C0F843F0A00008B78288B4D08BB0100000085C9 }
         $sequence_7 = { 8B4DE48B018D510839D07408890424E8???????? }
@@ -35771,12 +34339,9 @@ rule win_yorekey_auto {
         $sequence_6 = { 83E01FC1F905C1E00603048DE0404100EB02 }
         $sequence_7 = { 7508FF15????????EB05E8????????8BC8 }
         $sequence_8 = { 83F808742A83F80D741583F81B7530 }
-        $sequence_9 = { 75C7EB0A48398C249000000074BB4D85F6 }
         $sequence_10 = { C1E606033485E0404100C745E40100000033DB }
         $sequence_11 = { 74168BC183E01F8BD1C1FA05C1E006030495E0404100 }
-        $sequence_12 = { 498BCFE8????????33C94D85F67456482BDE }
         $sequence_13 = { 6A0DFF15????????A3????????85C0750CB8010000005E }
-        $sequence_14 = { 482BDF48D1FB48399C249000000076214C8BCB4C8BC74883CAFF }
     condition:
         7 of them
 }
@@ -35876,25 +34441,6 @@ rule win_yty_auto {
         $sequence_53 = { 3B04CD30F0420074134183F92D72F18D48ED83F911 }
         $sequence_54 = { 03048DA0244300EB028BC2F64024800F8571FFFFFF33F63BFE }
         $sequence_55 = { FF75FC518B0D????????57E8????????8B0D????????B893244992 }
-    condition:
-        7 of them
-}
-
-rule win_zardoor_auto {
-    meta:
-        description = "code from the malware Zardoor, see https://malpedia.caad.fkie.fraunhofer.de/details/win.zardoor"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 740DC7442428F0040000E9????????483BCA7418C7442428F7040000BA2F000000 }
-        $sequence_1 = { E8????????4881C4900000005BC3488D0533D2FEFF48894424284C8D4C2440 }
-        $sequence_2 = { E8????????488BE84885C0750EC744242873020000448D4810EB76 }
-        $sequence_3 = { 492BC64803C6488D3D3821FDFF4803C84C8D354E120B0041894F1CBB01000000 }
-        $sequence_4 = { EB054D8B7C24F04C8BC5488BD3E8????????4C8B5C2430488BC8 }
-        $sequence_5 = { E8????????488BF84885C07511C7442420F3000000458D4607E9???????? }
-        $sequence_6 = { 4C8B1641F74210000010000F84860000004183FF01755F33DB498BCC }
-        $sequence_7 = { F30F6F5C1DE0660F6FD1660FEFD3660FDBD4660F6FC2660FEFD3F30F7F541DE0 }
-        $sequence_8 = { E8????????482BE0458BE04C8BFA488BF94885D20F84F2010000 }
-        $sequence_9 = { 81C1D6C162CA443324244103CD4103F8C1CB02448B44240C03F9 }
     condition:
         7 of them
 }
@@ -36224,13 +34770,9 @@ rule win_zloader_auto {
         description = "code from the malware Zloader, see https://malpedia.caad.fkie.fraunhofer.de/details/win.zloader"
         ice_verdict = "suspicious"
     strings:
-        $sequence_0 = { 0FB7C0575053 }
-        $sequence_1 = { 57568B75088B7D0C89F1E8????????89F1 }
-        $sequence_2 = { 568B7508FF36E8????????83C404FF7604E8???????? }
         $sequence_3 = { 575683EC108B75148D7DE489F9 }
         $sequence_4 = { 50FF31E8????????83C408A3???????? }
         $sequence_5 = { 0FB7450C8D9DF0FEFFFF5350 }
-        $sequence_6 = { 5057E8????????83C40C89F1 }
         $sequence_7 = { 31DB8D8DF0FEFFFFE8????????89D8 }
         $sequence_8 = { 5650A1????????89C1 }
         $sequence_9 = { 4531C9FFD083F8000F94C0 }
@@ -36241,7 +34783,6 @@ rule win_zloader_auto {
         $sequence_14 = { 483B010F95C024010FB6C0 }
         $sequence_15 = { 41B8070000004531C9C744242003000000C74424280000000448C744243000000000 }
         $sequence_16 = { 486BD2284801D18B490C4801C8 }
-        $sequence_17 = { 56508B451031DB }
         $sequence_18 = { E8????????5984C0743268????????FF742408 }
         $sequence_19 = { 8BC35BC38B44240C83F8FF750AFF742408 }
         $sequence_20 = { 68????????FF742408E8????????595984C0741E }
@@ -36252,9 +34793,7 @@ rule win_zloader_auto {
         $sequence_25 = { 66894424388B44243883C002668944243A }
         $sequence_26 = { 7CF55FC60430005EC35657 }
         $sequence_27 = { 83C414C356FF742410 }
-        $sequence_28 = { 89E553575681ECA8020000 }
         $sequence_29 = { 57FF7424308D44245CFF74243050E8????????8B442430 }
-        $sequence_30 = { E9????????31C083C40C5E }
         $sequence_31 = { C645E801E8????????33F683C410 }
         $sequence_32 = { FF742410FF7424106A00E8????????83C414C38B542404 }
         $sequence_33 = { C7460488130000C7462401000000C7462800004001E8???????? }
@@ -36291,25 +34830,6 @@ rule win_zlob_auto {
         $sequence_7 = { 68????????FF15????????6A0CA3????????E8????????5985C0 }
         $sequence_8 = { 0B0C984F2BC233D2 }
         $sequence_9 = { 894804C644241301FFD5FFD5 }
-    condition:
-        7 of them
-}
-
-rule win_zohomurk_auto {
-    meta:
-        description = "code from the malware Zohomurk, see https://malpedia.caad.fkie.fraunhofer.de/details/win.zohomurk"
-        ice_verdict = "suspicious"
-    strings:
-        $sequence_0 = { 83EC0C8B45085356578BF98B0F }
-        $sequence_1 = { 50E8????????8B4DE083C4048BF0894D108BC3 }
-        $sequence_2 = { A0????????88461CC6461D008B45C88B4DC4894DC0 }
-        $sequence_3 = { 0F9FC18D044DFFFFFFFF85C00F8582FDFFFF0FB6CB0FB6C22BC1 }
-        $sequence_4 = { 8957048B53148B420C8B400C8947648B4324FF7218 }
-        $sequence_5 = { 68????????885E4DE8????????83C40885C00F84610100000FB6C3 }
-        $sequence_6 = { 8975D885F67460FF75DC5653FF75E4 }
-        $sequence_7 = { 474821028B55083BFA0F83720600008B4318 }
-        $sequence_8 = { C1E805C1E0022BC883E904EB0A03D68BC2 }
-        $sequence_9 = { 8BE55DC20C00B905000000CD292BCB894D10 }
     condition:
         7 of them
 }

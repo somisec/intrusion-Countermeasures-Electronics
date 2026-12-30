@@ -119,7 +119,7 @@ protected:
 
 TEST_F(FamilyRules, FindTheCodeOfEveryFamily)
 {
-    EXPECT_GT(families_.size(), 1900U);
+    EXPECT_GT(families_.size(), 1800U);
     for (const Family& family : families_) {
         ASSERT_FALSE(family.pieces.empty()) << family.rule;
         EXPECT_TRUE(finds(*scan_, family.rule, file_with(family.pieces))) << family.rule;
