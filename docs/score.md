@@ -25,6 +25,7 @@ It's a warning and not a proof, so ICE never moves such a file. `ice inspect` sh
 | Its signature doesn't fit | 40 | Somebody has changed the program, or cut the signature out of another one |
 | It's packed with UPX, PyInstaller or another well-known packer | -50 | Many harmless tools are packed, for example Rufus, GPU-Z and ImgBurn. The model finds that suspicious, because most packed programs on VirusTotal are malware |
 | It has a genuine signature | -200 | For that, criminals have to steal a certificate or buy one |
+| It has a signature, but it's in an [archive](zip-files.md) | -100 | Windows only checks the signature of a file on the disk. As soon as somebody unpacks the program, it gets the 200 points or the 40 |
 
 The model doesn't know programs for .NET. For those, ICE [counts signs](#programs-for-net).
 

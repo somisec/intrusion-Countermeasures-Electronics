@@ -1,6 +1,6 @@
 # Rules
 
-ICE builds the rules in this folder into `ice.exe`. A mistake in one of them stops the build. The rules for malware families come from other projects, and they are in [third_party/families](../third_party/families/README.md).
+ICE builds the rules in this folder into `ice-worker.exe`. A mistake in one of them stops the build. The rules for malware families come from other projects, and they are in [third_party/families](../third_party/families/README.md).
 
 They are written in the [YARA language](https://virustotal.github.io/yara-x/docs/writing_rules/anatomy-of-a-rule/), which most security tools understand:
 

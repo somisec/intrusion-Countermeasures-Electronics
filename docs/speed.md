@@ -73,7 +73,7 @@ Rules cost little, because ICE reads a file only once for its hash and the rules
 
 Since then, YARA-X runs the rules instead of ICE's own engine. On one core of a Linux machine, both got through about 1,400 MB of programs per second.
 
-The rules for malware families need much more time, because there are 1,943 of them. One core gets through about 130 MB per second with them, and 830 without. That's why ICE only uses them on programs. Everything else is as fast as before. This is `C:\Windows\System32\drivers` on GitHub's Windows machine, 612 files with 158 MB that were already in memory:
+The rules for malware families need much more time, because there are more than 1,800 of them. One core gets through about 130 MB per second with them, and 830 without. That's why ICE only uses them on programs. Everything else is as fast as before. This is `C:\Windows\System32\drivers` on GitHub's Windows machine, 612 files with 158 MB that were already in memory:
 
 | | Time |
 | --- | --- |
@@ -84,6 +84,21 @@ The rules for malware families need much more time, because there are 1,943 of t
 A whole PC shows less of that. The first scan mostly waits for the disk and for Defender, and the next ones only read what has changed.
 
 The rules check files of any size. One file with 1 GB takes a core about a second, or up to three seconds if there are only zeros in it. Files that somebody made to be as slow as possible still get through with 4 MB per second or more. The disks of virtual machines are left out, because the two on the PC above alone have about 100 GB.
+
+## ZIP files
+
+ICE has to unpack an archive before it can look at the files in there. This is what 518 ZIP files need that people download from projects on GitHub, on a Windows machine there with 4 logical processors:
+
+| | Size | Files | Time |
+| --- | --- | --- | --- |
+| The ZIP files | 10.3 GB | 151,753 in there | 130 s |
+| The same files, after somebody has unpacked them | 25.2 GB | 114,683 | 84 s |
+
+The second number of files is smaller, because another 37,041 are in archives that were in there.
+
+If there is nothing new, the next scan doesn't open an archive again, like any other file.
+
+An archive can't fill the memory. When 16 threads look into large ones at the same time, `ice.exe` needs 14 MB and `ice-worker.exe` 122 MB.
 
 ## Memory
 

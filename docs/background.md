@@ -22,6 +22,7 @@ flowchart LR
 | Its own program, `ice-watch.exe` | It has no console window. It runs with the rights of the user, and `ice start` refuses to run as administrator |
 | `ice-worker.exe` looks into the files | It does that in a [sandbox](sandbox.md), because nobody can trust what is in them. If a file breaks it, ICE reports the file and starts a new worker |
 | Large files have to wait | ICE checks a file over 64 MB in small steps, so the others don't have to wait for it. And it only starts when nobody writes to the file anymore. Reading a huge download again and again while it grows would be a waste |
+| The same for what is in an archive | If more than 64 MB come out of it, that's one of the large files |
 | Nothing over 4 GB | Windows can't start a program that is larger. A virtual disk changes all the time, and reading all of it takes minutes |
 
 ICE writes everything it finds to `%LOCALAPPDATA%\ICE\findings.txt`. If another antivirus, such as Defender, already blocks a file, that's the only place where ICE mentions it. The other program shows its own message, and a second one wouldn't help.

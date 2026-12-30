@@ -2,13 +2,19 @@
 
 A free, open-source antivirus for Windows 11, written in C++. The name comes from cyberpunk fiction such as Neuromancer and Cyberpunk 2077, where ICE guards computers against intruders.
 
-**Status: version 0.2, after stage 2 of 5.** ICE can scan a folder, find code from more than 1,800 malware families, warn about suspicious programs that nobody knows yet, move malware to quarantine and check new files in the background. It can't stop a file from being opened yet, and it doesn't see through packed malware. Keep Microsoft Defender turned on.
+**Status: version 0.2, after stage 2 of 5.** ICE can scan a folder and look inside ZIP files, find code from more than 1,800 malware families, warn about suspicious programs that nobody knows yet, move malware to quarantine and check new files in the background. It can't stop a file from being opened yet, and it doesn't see through packed malware. Keep Microsoft Defender turned on.
 
 ## Get it
 
 Download the zip file from the newest [release](https://github.com/somisec/intrusion-Countermeasures-Electronics/releases) and unpack it. ICE doesn't need an installer. You use `ice.exe`, and it starts the other two programs when it needs them, so keep all three in one folder. `ice-worker.exe` looks into files, and `ice-watch.exe` works in the background.
 
-It isn't signed yet, so your browser or Windows may warn you about it. With Smart App Control turned on, Windows blocks it.
+It isn't signed yet, and only few people have downloaded it before. So your browser, Windows or another antivirus may warn you about it. Under every release, GitHub shows the SHA-256 of the zip file. If yours has the same one, nobody has changed it on the way:
+
+```powershell
+Get-FileHash ice-0.2.0-windows-x64.zip
+```
+
+With Smart App Control turned on, Windows blocks ICE for now.
 
 ## Use it
 
@@ -108,9 +114,16 @@ And this shows it in the background. A few seconds after the copy, there should 
 Copy-Item C:\ice-test\fake-virus.txt $HOME\Downloads
 ```
 
+ICE also finds it in a ZIP file:
+
+```powershell
+Compress-Archive C:\ice-test\fake-virus.txt C:\ice-test\fake-virus.zip
+.\ice.exe scan C:\ice-test --hashes C:\ice-test\my-list.txt
+```
+
 ### Rules
 
-A hash only recognises an exact copy of a file. Rules look for patterns inside it, so they can also find a new version of the same malware. ICE comes with almost 2,000 of them, and they are always on:
+A hash only recognises an exact copy of a file. Rules look for patterns inside it, so they can also find a new version of the same malware. ICE comes with more than 1,800 of them, and they are always on:
 
 - **Malware families.** Each of these rules knows pieces of code from one family, such as the password stealer Lumma, the spy tool Remcos or the ransomware LockBit. They come from [Malpedia](https://malpedia.caad.fkie.fraunhofer.de/) and [ReversingLabs](https://github.com/reversinglabs/reversinglabs-yara-rules), who share them with everybody. [third_party/families](third_party/families/README.md) has the details.
 - **Attacks in scripts,** such as PHP code that runs whatever somebody sends to a web page, or a hidden PowerShell command.
@@ -144,6 +157,24 @@ A scan reports a program as suspicious if its name hides that it is one:
 - `holiday.jpg` is a program and not a picture. A double-click doesn't start it, but other malware can.
 - `invoice.pdf.exe` looks like `invoice.pdf`, because Windows normally doesn't show the last part.
 - An invisible character turns a part of the name around. Then `photo_[...]gpj.exe` looks like `photo_exe.jpg`.
+
+### Inside ZIP files
+
+Malware often comes in a ZIP file. ICE checks every file in there like one on the disk, and also looks into ZIP files in ZIP files. It unpacks them in memory, so nothing gets out of the archive:
+
+```text
+suspicious: C:\Users\me\Downloads\invoice.zip
+    in more.zip > invoice.pdf.exe: rule: Windows normally hides the end of its name, .exe, so it looks like a document. But opening it runs a program (misleading_name)
+```
+
+Many other files are ZIP files as well, such as new Office documents, Java programs, apps for Android and packages for Python. The name of the file doesn't matter.
+
+- **Zip bombs.** Somebody can make a small file that unpacks to more than any disk can hold. ICE stops long before that, and calls it suspicious.
+- **Passwords.** ICE can't look into a file with a password. The scan says how many archives that were, and `--show-errors` shows which ones.
+- **Quarantine.** ICE can't take a single file out of an archive, so it moves the whole archive.
+- **Other archives,** such as RAR and 7z. ICE only checks those from the outside for now.
+
+`ice inspect` lists what is in an archive. [docs/zip-files.md](docs/zip-files.md) explains how it works, and what people do to hide something from a scanner.
 
 ### Suspicious programs
 
@@ -227,7 +258,7 @@ A folder itself can't be trusted, because malware could hide in it later.
 | 1 | Something went wrong, for example the folder doesn't exist |
 | 2 | The command was typed wrong |
 | 3 | Something malicious or suspicious was found |
-| 4 | Nothing was found, but some files couldn't be read |
+| 4 | Nothing was found, but ICE couldn't read some files, or couldn't look into all of an archive |
 
 ## Build it
 
@@ -269,7 +300,7 @@ If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a
 | `tests` | Automated tests |
 | `fuzz` | Throws random data at the parsers, to find crashes |
 | `third_party` | From other projects: [YARA-X](https://virustotal.github.io/yara-x/), which runs the rules, and the [rules for malware families](third_party/families/README.md) |
-| `docs` | [Stage 1](docs/stage-1.md), [stage 2](docs/stage-2.md), [in the background](docs/background.md), [sandbox](docs/sandbox.md), [inside programs](docs/inside-programs.md), [score](docs/score.md), [learned model](docs/learned-model.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
+| `docs` | [Stage 1](docs/stage-1.md), [stage 2](docs/stage-2.md), [in the background](docs/background.md), [sandbox](docs/sandbox.md), [inside programs](docs/inside-programs.md), [ZIP files](docs/zip-files.md), [score](docs/score.md), [learned model](docs/learned-model.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
 
 GitHub Actions builds and tests every push. Each run keeps the finished programs under **Artifacts**.
 
