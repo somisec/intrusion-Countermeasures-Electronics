@@ -72,6 +72,8 @@ These files are harmless, so every report is a mistake:
 
 The rules also ran on a PC that somebody uses every day. On 26 December 2026, they called 10 of 581,445 files suspicious. That PC has write-ups about hacking on it, and those contain code from real attacks.
 
+Later, 420,000 programs from other places showed that some more of these rules knew code from libraries that everybody can use. That code [isn't in the rules anymore](../third_party/families/README.md#code-that-everybody-uses).
+
 The [workflow](../.github/workflows/false-alarms.yml) **false alarms** repeats the first test. It has to run whenever somebody imports new rules.
 
 ICE never moves a suspicious file. If you know that a file is harmless, [`ice trust`](../README.md#when-a-list-or-a-rule-is-wrong) ends the report.

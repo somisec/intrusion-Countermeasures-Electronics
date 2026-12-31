@@ -22,10 +22,16 @@ ScanResult judge(const Sha256Digest& hash, std::span<const RuleInfo> matches, co
     if (score.points >= warning_from) {
         result.add(to_reason(score));
     }
-    if (result.verdict() != Verdict::clean && knowledge.trusted.contains(hash)) {
+    dismiss_if_trusted(result, knowledge);
+    return result;
+}
+
+void dismiss_if_trusted(ScanResult& result, const Knowledge& knowledge)
+{
+    if (result.verdict() != Verdict::clean && result.sha256() &&
+        knowledge.trusted.contains(*result.sha256())) {
         result.dismiss("you trust this file");
     }
-    return result;
 }
 
 } // namespace ice

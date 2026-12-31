@@ -9,6 +9,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -47,47 +48,77 @@ void send(Pipe& pipe, const WorkerAnswer& answer)
     pipe.send(to_bytes(answer));
 }
 
-// Gives true at the end of the file.
-bool read_file(Pipe& pipe, FileInspector& inspector, const ScanOrder& order)
-{
-    const UniqueHandle file = to_handle(order.file);
-    if (order.is_new) {
-        inspector.start(order.size, order.extension, order.look_inside);
-    }
-    Clock::time_point last_message = Clock::now();
-    return inspector.read(file.get(), order.most_bytes, [&] {
-        if (const Clock::time_point now = Clock::now();
-            now - last_message >= time_between_messages) {
-            send(pipe, ReadSoFar{ReadSoFar::State::still_reading, inspector.bytes()});
-            last_message = now;
-        }
-    });
-}
+// Carries out the orders for one thread of ICE.
+class OrderService {
+public:
+    OrderService(Pipe& pipe, const RuleEngine& rules) : pipe_(pipe), inspector_(rules) {}
 
-void carry_out(Pipe& pipe, FileInspector& inspector, const ScanOrder& order)
-{
-    const bool is_end = read_file(pipe, inspector, order);
-    // From here on, this program doesn't have the file open anymore.
-    if (!is_end) {
-        send(pipe, ReadSoFar{ReadSoFar::State::stopped, inspector.bytes()});
-        return;
+    void carry_out(const ScanOrder& order)
+    {
+        const bool is_done = read_file(order);
+        // From here on, this program doesn't have the file open anymore.
+        if (!is_done) {
+            send(pipe_, ReadSoFar{ReadSoFar::State::stopped, told_});
+            return;
+        }
+        if (inspector_.bytes() > small_file) {
+            send(pipe_, ReadSoFar{ReadSoFar::State::end_of_file, told_});
+        }
+        send(pipe_, inspector_.report());
     }
-    if (inspector.bytes() > small_file) {
-        send(pipe, ReadSoFar{ReadSoFar::State::end_of_file, inspector.bytes()});
+
+private:
+    // Gives true if it doesn't need the file anymore.
+    bool read_file(const ScanOrder& order)
+    {
+        const UniqueHandle file = to_handle(order.file);
+        if (order.is_new) {
+            inspector_.start(order.size, order.extension, order.look_inside);
+            told_ = 0;
+        }
+        const std::uint64_t told_before = told_;
+        const std::uint64_t bytes_before = inspector_.bytes();
+        // ICE expects that this stops exactly where it should. But the last step in an archive can
+        // go a bit too far, so that part doesn't count.
+        const auto progress = [&] {
+            return told_before + std::min(inspector_.bytes() - bytes_before, order.most_bytes);
+        };
+        Clock::time_point last_message = Clock::now();
+        const bool is_done = inspector_.read(
+            file.get(), order.most_bytes,
+            {.on_progress =
+                 [&] {
+                     const Clock::time_point now = Clock::now();
+                     if (now - last_message >= time_between_messages && progress() > told_) {
+                         told_ = progress();
+                         send(pipe_, ReadSoFar{ReadSoFar::State::still_reading, told_});
+                         last_message = now;
+                     }
+                 },
+             .on_file_inside =
+                 [&](const FileInside& inside) {
+                     send(pipe_, inside);
+                     last_message = Clock::now();
+                 }});
+        told_ = progress();
+        return is_done;
     }
-    send(pipe, inspector.report());
-}
+
+    Pipe& pipe_;
+    FileInspector inspector_;
+    std::uint64_t told_ = 0; // what ICE knows about the progress with this file
+};
 
 // Carries out one order after another until ICE closes the pipe.
 void serve_pipe(UniqueHandle handle, const RuleEngine& rules)
 {
     try {
         Pipe pipe(std::move(handle), any_size);
-        FileInspector inspector(rules);
+        OrderService service(pipe, rules);
         while (true) {
             const ScanOrder order = read_scan_order(pipe.receive());
             try {
-                carry_out(pipe, inspector, order);
+                service.carry_out(order);
             } catch (const WindowsError& error) {
                 send(pipe, CantRead{error.code()});
             }

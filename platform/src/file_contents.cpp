@@ -9,6 +9,10 @@ namespace ice::platform {
 
 std::size_t FileContents::read(std::uint64_t place, std::span<std::uint8_t> into)
 {
+    // Windows can't even ask for a place that is too large, and a file can make one up.
+    if (place >= size_) {
+        return 0;
+    }
     constexpr std::size_t most_at_once = 1024 * 1024;
     std::size_t done = 0;
     while (done < into.size()) {

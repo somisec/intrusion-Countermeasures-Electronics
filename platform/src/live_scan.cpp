@@ -502,7 +502,17 @@ void LiveScan::Watcher::scan(const std::filesystem::path& path, std::uint64_t si
     if (!scanner_) {
         scanner_.emplace(knowledge_, workers_);
     }
-    finish(path, *with_worker([&] { return scanner_->scan(path, settings_.large_file); }));
+    bool is_large = false;
+    const std::optional<ScanResult> result = with_worker([&] {
+        std::optional<ScanResult> scanned = scanner_->scan(path, settings_.large_file);
+        is_large = !scanned;
+        return scanned;
+    });
+    if (is_large) {
+        add_large_file(path); // it has grown, or it's an archive with a lot in it
+    } else {
+        finish(path, *result);
+    }
 }
 
 // Makes sure that there is a worker, and that it doesn't end right after this.

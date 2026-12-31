@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <istream>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,14 @@ public:
     [[nodiscard]] bool contains(const HashStart& start) const;
     [[nodiscard]] std::size_t size() const noexcept { return hashes_.size(); }
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
+
+    // Everything that is on the list, without a gap. Two lists with the same hashes have the same
+    // bytes.
+    [[nodiscard]] std::span<const std::uint8_t> bytes() const noexcept
+    {
+        return {reinterpret_cast<const std::uint8_t*>(hashes_.data()),
+                hashes_.size() * sizeof(HashStart)};
+    }
 
 private:
     std::string name_;

@@ -140,6 +140,9 @@ struct Totals {
     std::uint64_t unreadable = 0;
     std::uint64_t online_only = 0;
     std::uint64_t virtual_disks = 0;
+    std::uint64_t archives = 0;
+    std::uint64_t files_inside = 0;        // in all of these archives
+    std::uint64_t incomplete_archives = 0; // ICE couldn't look into everything in there
     unsigned threads = 0;
     double seconds = 0;
 };
@@ -155,6 +158,12 @@ void print_summary(const Totals& totals, const Options& options)
         first_line += std::format(", {:.0f} MB per second", megabytes / totals.seconds);
     }
     print_line(stdout, first_line + '.');
+    if (totals.archives > 0) {
+        print_line(stdout, std::format("ICE also looked into {}, with {} in {}.",
+                                       count(totals.archives, "archive", "archives"),
+                                       count(totals.files_inside, "file", "files"),
+                                       totals.archives == 1 ? "it" : "them"));
+    }
     if (totals.unchanged > 0) {
         print_line(stdout,
                    std::format("Another {} changed since the last scan, so ICE didn't read {} "
@@ -207,6 +216,13 @@ void print_summary(const Totals& totals, const Options& options)
                                count(totals.unreadable, "file or folder", "files or folders"),
                                options.show_errors ? "" : " Add --show-errors to see why."));
     }
+    if (totals.incomplete_archives > 0) {
+        print_line(stdout,
+                   std::format("Couldn't check everything in {}, for example because of a "
+                               "password.{}",
+                               count(totals.incomplete_archives, "archive", "archives"),
+                               options.show_errors ? "" : " Add --show-errors to see why."));
+    }
     if (totals.virtual_disks > 0) {
         print_line(stdout, std::format("Only compared the hash of {}. To check what is on {}, scan "
                                        "inside the virtual machine.",
@@ -242,7 +258,7 @@ ExitCode scan_command(Arguments arguments)
     ice::platform::FileWalker files(options.target);
     // If somebody asks about a single file, ICE always reads it.
     const bool check_all = options.check_all || !std::filesystem::is_directory(options.target);
-    RememberedFiles remembered(workers.settings(), options.target, check_all);
+    RememberedFiles remembered(workers.settings(), knowledge, options.target, check_all);
     ProgressLine progress;
     Totals totals;
     std::vector<Finding> findings;
@@ -253,8 +269,20 @@ ExitCode scan_command(Arguments arguments)
         if (result.rules_left_out()) {
             ++totals.virtual_disks;
         }
+        if (result.files_inside()) {
+            ++totals.archives;
+            totals.files_inside += *result.files_inside();
+        }
+        const bool incomplete = !result.gaps().empty();
+        if (incomplete) {
+            ++totals.incomplete_archives;
+        }
         if (result.unchanged()) {
             ++totals.unchanged;
+            if (incomplete && options.show_errors) {
+                progress.clear();
+                print_line(stdout, describe(file.path, result));
+            }
         } else if (result.verdict() == ice::Verdict::error) {
             ++totals.unreadable;
             if (options.show_errors) {
@@ -270,7 +298,8 @@ ExitCode scan_command(Arguments arguments)
             totals.checked_bytes += file.size;
             const bool clean = result.verdict() == ice::Verdict::clean;
             const bool ignored = !result.dismissed_because().empty();
-            if (!clean || options.show_all || (ignored && options.show_ignored)) {
+            if (!clean || options.show_all || (ignored && options.show_ignored) ||
+                (incomplete && options.show_errors)) {
                 progress.clear();
                 print_line(stdout, describe(file.path, result));
             }
@@ -315,5 +344,6 @@ ExitCode scan_command(Arguments arguments)
     if (totals.malicious > 0 || totals.suspicious > 0 || totals.blocked > 0) {
         return ExitCode::malware_found;
     }
-    return totals.unreadable > 0 ? ExitCode::incomplete : ExitCode::ok;
+    return totals.unreadable > 0 || totals.incomplete_archives > 0 ? ExitCode::incomplete
+                                                                   : ExitCode::ok;
 }

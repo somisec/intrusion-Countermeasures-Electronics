@@ -1,0 +1,52 @@
+# Compares ICE's reader for ZIP files with the one in Python, on as many archives of GitHub's machine
+# as it can read in 15 minutes. It runs for every pull request that changes the reader.
+name: compare with zipfile
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - engine/include/ice/archive_reader.h
+      - engine/include/ice/contents.h
+      - engine/include/ice/inflate.h
+      - engine/include/ice/unpacked_contents.h
+      - engine/include/ice/zip_reader.h
+      - engine/src/archive_reader.cpp
+      - engine/src/inflate.cpp
+      - engine/src/unpacked_contents.cpp
+      - engine/src/zip_reader.cpp
+      - tests/compare-with-zipfile.py
+      - tests/zip_dump.cpp
+      - .github/workflows/compare-with-zipfile.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# See build.yml for the long codes after "uses:".
+jobs:
+  compare:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      VCPKG_ROOT: C:\vcpkg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The reader doesn't need YARA-X, and without it, the build is quick.
+      - name: Build
+        run: |
+          cmake --preset windows -D ICE_YARA_X=OFF
+          cmake --build --preset windows-release --target zip_dump
+
+      - name: Compare
+        run: >
+          python tests/compare-with-zipfile.py
+          build/windows/tests/Release/zip_dump.exe
+          C:\Android C:\hostedtoolcache C:\Miniconda C:\ProgramData C:\Strawberry C:\tools
+          'C:\Program Files' 'C:\Program Files (x86)' --show 50 --minutes 15

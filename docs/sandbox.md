@@ -42,6 +42,7 @@ Browsers and apps from the Store use the same locks. Windows puts them on when t
 | Show a window, for example to ask for a password | The part of Windows for windows is switched off |
 | Attack the file system through its special commands | They are switched off. An older Windows, such as Server 2022, can't do that |
 | Fill the memory | At 3 GB, that's it |
+| Fill the memory of ICE with endless answers | There is a limit for every answer, and for the number of files that an archive can have |
 
 [tests/sandbox_test.cpp](../tests/sandbox_test.cpp) tries all of this from the inside, with 25 attempts, and every build repeats it. The same test also runs without the sandbox. There, almost all of the attempts work, so they are real ones.
 
@@ -92,7 +93,7 @@ If Windows can't start the sandbox on your PC, ICE says so and stops. It never g
 ## What went wrong on the way
 
 - **Windows didn't find the app container.** It only starts a program in one that it knows, so there has to be an entry for it. ICE makes a new one for every worker, and removes it as soon as the worker runs. Nothing is left behind.
-- **The first version had a console window.** But the console is a program of its own, and the worker isn't allowed to start any.
+- **The first version had a console window.** But the console is a program of its own, and the worker isn't allowed to start any. Now ICE tells Windows that the worker doesn't need one.
 - **YARA-X normally turns rules into machine code while it runs.** In the sandbox, no memory can become code. Luckily, YARA-X offers another way, and ICE has used that one since stage 2.
 - **A thread that waits looked like one that hangs.** Large files share a limited amount of memory, so a thread can wait for minutes. Now ICE only gives up if the worker is silent for all threads.
 - **A new worker doesn't know what the last one has read.** In the background, ICE reads a large file in steps. If another file breaks the worker in between, ICE has to start from the beginning again. Otherwise, nobody would ever look at the first steps.

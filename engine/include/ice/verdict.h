@@ -3,9 +3,11 @@
 
 #include "ice/sha256.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ice {
@@ -25,6 +27,9 @@ struct Reason {
 
     // More lines, for whoever wants to know exactly.
     std::vector<std::string> more{};
+
+    // If this is about a file in an archive, its name.
+    std::string file_inside{};
 };
 
 // The result of scanning one file. It starts out clean, and every finding can
@@ -69,6 +74,18 @@ public:
     void set_rules_left_out() noexcept { rules_left_out_ = true; }
     [[nodiscard]] bool rules_left_out() const noexcept { return rules_left_out_; }
 
+    // Something in an archive that ICE couldn't check, in plain words. The user has to know about
+    // it, but the archive isn't worse because of that.
+    void add_gap(std::string gap) { gaps_.push_back(std::move(gap)); }
+    [[nodiscard]] const std::vector<std::string>& gaps() const noexcept { return gaps_; }
+
+    // How many files there were in the archive. Nothing if this isn't one.
+    void set_files_inside(std::uint64_t count) noexcept { files_inside_ = count; }
+    [[nodiscard]] std::optional<std::uint64_t> files_inside() const noexcept
+    {
+        return files_inside_;
+    }
+
 private:
     Verdict worst_ = Verdict::clean;
     std::vector<Reason> reasons_;
@@ -76,6 +93,8 @@ private:
     std::optional<Sha256Digest> sha256_;
     bool unchanged_ = false;
     bool rules_left_out_ = false;
+    std::vector<std::string> gaps_;
+    std::optional<std::uint64_t> files_inside_;
 };
 
 } // namespace ice

@@ -124,6 +124,13 @@ TEST(Score, IsMuchLowerWithAGenuineSignature)
     EXPECT_EQ(points(learned(300), {}, by_mozilla), 100);
 }
 
+// ICE can't check the signature of a program in an archive. It could be genuine, or a fake.
+TEST(Score, IsLowerWithASignatureThatNobodyCanCheck)
+{
+    EXPECT_EQ(points(learned(199), {}, {State::unchecked, "", false}), 99);
+    EXPECT_EQ(points(learned(200), {}, {State::unchecked, "", false}), 100);
+}
+
 TEST(Score, IsHigherWithAWrongSignature)
 {
     EXPECT_EQ(points(learned(60), {}, not_from_mozilla), 100);

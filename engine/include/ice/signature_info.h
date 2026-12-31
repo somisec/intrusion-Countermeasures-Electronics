@@ -15,6 +15,7 @@ struct SignatureInfo {
         genuine,
         changed,     // somebody has changed the file after that
         not_trusted, // Windows doesn't know who vouches for the signer. It can be homemade
+        unchecked,   // the program is in an archive, and Windows only checks files on the disk
     };
     State state = State::none;
     std::string signer;      // such as "Mozilla Corporation". Only believe it if it's genuine

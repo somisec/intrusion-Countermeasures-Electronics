@@ -5,6 +5,7 @@
 #include "ice/platform/file_walk.h"
 #include "ice/platform/text.h"
 #include "temp_folder.h"
+#include "test_zip.h"
 #include "worker_settings.h"
 
 #include <gtest/gtest.h>
@@ -415,6 +416,23 @@ TEST_F(LiveScanOfLargeFiles, StopsInTheMiddleOfOne)
 
     EXPECT_FALSE(was_scanned(L"watched/huge.bin"));
     EXPECT_LT(std::chrono::steady_clock::now() - before, 5s);
+}
+
+// A small archive can have a lot in it. ICE notices that after a while, and starts again in steps.
+TEST_F(LiveScanTest, LooksIntoArchives)
+{
+    settings_.large_file = 1024 * 1024;
+    TestZip small;
+    small.add_deflated("evil.txt", "bad");
+    TestZip large;
+    large.add("text.txt", deflated_run('0', 20'000'000), TestZip::deflate, 20'000'000);
+    large.add_deflated("evil.txt", "bad");
+    start();
+    write(L"watched/small.zip", small.build());
+    write(L"watched/large.zip", large.build());
+
+    EXPECT_TRUE(reports(L"watched/small.zip", Verdict::malicious));
+    EXPECT_TRUE(reports(L"watched/large.zip", Verdict::malicious));
 }
 
 TEST_F(LiveScanTest, DoesNotCallAFileCleanThatIsTooLarge)

@@ -23,10 +23,12 @@ constexpr std::array harmless_kinds{
     Kind{"music", {".mp3", ".wav", ".flac", ".m4a", ".wma", ".ogg"}},
     Kind{"a video", {".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".mpg", ".mpeg"}},
 };
+constexpr std::string_view an_archive = "an archive";
+
 // These don't count if there's another ending after them. Many archives that unpack themselves
 // end in ".7z.exe", and "Company.Html.exe" is a normal name for a program as well.
 constexpr std::array more_harmless_kinds{
-    Kind{"an archive", {".zip", ".rar", ".7z"}},
+    Kind{an_archive, {".zip", ".rar", ".7z"}},
     Kind{"a web page", {".htm", ".html"}},
     Kind{"a table", {".csv"}},
     Kind{"a picture", {".svg"}},
@@ -94,7 +96,7 @@ std::string_view without_padding(std::string_view name)
 
 } // namespace
 
-std::string misleading_name(FileType type, std::string_view name)
+std::string misleading_name(FileType type, std::string_view name, bool is_archive)
 {
     const std::string small = to_lower(name);
     const std::string_view ending = ending_of(small);
@@ -114,7 +116,7 @@ std::string misleading_name(FileType type, std::string_view name)
         if (kind.empty()) {
             kind = kind_of(ending, more_harmless_kinds);
         }
-        if (!kind.empty()) {
+        if (!kind.empty() && !(is_archive && kind == an_archive)) {
             return std::format("it's a Windows program, but it has the name of {}", kind);
         }
     }
@@ -129,6 +131,23 @@ std::string misleading_name(FileType type, std::string_view name)
         }
     }
     return {};
+}
+
+FileType type_from_name(std::string_view name)
+{
+    return contains(endings_of_programs, ending_of(to_lower(name))) ? FileType::windows_program
+                                                                    : FileType::unknown;
+}
+
+std::string_view last_name_of(std::string_view path)
+{
+    // Nearly all archives use the first one. For an archive in an archive, ICE adds the last one.
+    for (const std::string_view border : {"/", "\\", " > "}) {
+        if (const std::size_t place = path.rfind(border); place != std::string_view::npos) {
+            path.remove_prefix(place + border.size());
+        }
+    }
+    return path;
 }
 
 } // namespace ice

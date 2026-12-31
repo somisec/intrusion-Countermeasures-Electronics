@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <exception>
 #include <format>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -56,17 +57,23 @@ std::string name_of(const std::filesystem::path& path)
 // Waits until the worker has carried out an order. Gives its report at the end of the file. If
 // it has stopped before that, it gives nothing, and `bytes` says how far it has come.
 //
-// `on_end_of_file` gets a call as soon as the worker doesn't need the file anymore. The rules
-// can go on for a while after that, and no other program should have to wait for them.
-template <typename OnEndOfFile>
+// If the file is an archive, `on_file_inside` gets every file in it. `on_end_of_file` gets a call
+// as soon as the worker doesn't need the file anymore. The rules can go on for a while after that,
+// and no other program should have to wait for them.
+template <typename OnFileInside, typename OnEndOfFile>
 std::optional<FileReport> wait_for_report(WorkerLine& line, const std::filesystem::path& path,
-                                          std::uint64_t& bytes, OnEndOfFile on_end_of_file)
+                                          std::uint64_t& bytes, OnFileInside on_file_inside,
+                                          OnEndOfFile on_end_of_file)
 {
     bool still_reading = true;
     while (true) {
         WorkerAnswer answer = line.next_answer();
         if (const auto* const problem = std::get_if<CantRead>(&answer)) {
             throw WindowsError(std::format("can't read {}", to_display(path)), problem->error);
+        }
+        if (const auto* const inside = std::get_if<FileInside>(&answer)) {
+            on_file_inside(*inside);
+            continue;
         }
         if (const auto* const progress = std::get_if<ReadSoFar>(&answer)) {
             bytes = progress->bytes;
@@ -120,12 +127,15 @@ ScanResult result_without_contents(const WindowsError& error)
 // remember what came before.
 class FileScanner::Steps {
 public:
-    Steps(std::filesystem::path path, ScanWorkers& workers)
-        : path_(std::move(path)), workers_(workers)
+    Steps(std::filesystem::path path, const Knowledge& knowledge, ScanWorkers& workers)
+        : path_(std::move(path)), knowledge_(knowledge), workers_(workers)
     {
     }
 
     [[nodiscard]] const std::filesystem::path& path() const noexcept { return path_; }
+
+    // What it has found in there so far, if this is an archive.
+    [[nodiscard]] const std::optional<ArchiveFindings>& inside() const noexcept { return inside_; }
 
     // Lets the worker read the next part. Gives its report at the end of the file.
     //
@@ -147,6 +157,7 @@ public:
         line_.reset();
         number_.reset();
         bytes_ = 0;
+        inside_.reset();
         return std::nullopt;
     }
 
@@ -167,15 +178,25 @@ private:
                             .is_new = is_new,
                             .size = file->size(),
                             .extension = extension_of(path_)});
-        return wait_for_report(*line_, path_, bytes_, [&file] { file.reset(); });
+        return wait_for_report(
+            *line_, path_, bytes_,
+            [this](const FileInside& one) {
+                if (!inside_) {
+                    inside_.emplace(knowledge_);
+                }
+                inside_->add(one);
+            },
+            [&file] { file.reset(); });
     }
 
     const std::filesystem::path path_;
+    const Knowledge& knowledge_;
     ScanWorkers& workers_;
     bool is_second_chance_ = false;
     std::optional<WorkerLine> line_;
     std::optional<FileNumber> number_; // nothing until the first step
     std::uint64_t bytes_ = 0;          // that the worker has read so far
+    std::optional<ArchiveFindings> inside_;
 };
 
 FileScanner::FileScanner(const Knowledge& knowledge, ScanWorkers& workers, CheckedFiles* checked)
@@ -208,8 +229,9 @@ const CheckedFiles::File* FileScanner::find_unchanged(const std::filesystem::pat
         return nullptr; // it's new, or somebody has changed it
     }
     // The same file can have a second name, and that one can make a difference.
-    if (!misleading_name(file->type, name_of(path)).empty() ||
-        (file->rules_left_out && !is_virtual_disk(file->type, extension_of(path)))) {
+    if (!misleading_name(file->type, name_of(path), file->is_archive).empty() ||
+        (file->rules_left_out && !file->is_archive &&
+         !is_virtual_disk(file->type, extension_of(path)))) {
         return nullptr;
     }
     // A new list can have a file on it that was clean before.
@@ -218,19 +240,32 @@ const CheckedFiles::File* FileScanner::find_unchanged(const std::filesystem::pat
     return on_a_list ? nullptr : file;
 }
 
-// Decides about a file from what the worker has found in it.
+// Decides about a file from what the worker has found in it. For an archive, `inside` has the
+// files in there.
 ScanResult FileScanner::decide(const std::filesystem::path& path, const FileReport& report,
+                               const std::optional<ArchiveFindings>& inside,
                                FileDetails* details) const
 {
     std::vector<RuleInfo> matches = report.matches;
-    const std::string trick = misleading_name(report.type, name_of(path));
+    if (inside) {
+        std::erase_if(matches, [&inside](const RuleInfo& rule) { return inside->has(rule); });
+    }
+    const std::string trick = misleading_name(report.type, name_of(path), report.is_archive);
     if (!trick.empty()) {
         matches.push_back(
             {.name = "misleading_name", .description = trick, .verdict = Verdict::suspicious});
     }
+    const auto judge_with = [&](const Score& score) {
+        ScanResult result = judge(report.hash, matches, score, knowledge_);
+        if (inside || !report.archive_problems.empty()) {
+            inside.value_or(ArchiveFindings(knowledge_)).add_to(result, report.archive_problems);
+            dismiss_if_trusted(result, knowledge_);
+        }
+        return result;
+    };
     SignatureInfo signature;
     Score score = score_of(report.signs, report.learned, signature);
-    ScanResult result = judge(report.hash, matches, score, knowledge_);
+    ScanResult result = judge_with(score);
 
     // Attackers use files from Windows too, so those end up on lists of malware. And a rule
     // can be wrong about any file. But if a program from Windows has a misleading name,
@@ -243,7 +278,7 @@ ScanResult FileScanner::decide(const std::filesystem::path& path, const FileRepo
         signature_matters(report.signs, report.learned)) {
         signature = signature_of(path, report.hash);
         score = score_of(report.signs, report.learned, signature);
-        result = judge(report.hash, matches, score, knowledge_);
+        result = judge_with(score);
     }
     if (could_be_a_mistake() && signature.is_windows) {
         result.dismiss("it's part of Windows, and Microsoft's signature on it is intact");
@@ -277,12 +312,13 @@ ScanResult FileScanner::result_if_it_breaks_the_worker(const std::filesystem::pa
                                     "file to attack it",
                                     error.what()),
          .verdict = Verdict::suspicious});
-    return decide(path, report);
+    return decide(path, report, std::nullopt);
 }
 
 // If the caller wants to know more than the result, the rest goes to `details`.
-ScanResult FileScanner::scan_with(WorkerLine& line, const std::filesystem::path& path,
-                                  std::uint64_t largest_size, FileDetails* details)
+std::optional<ScanResult> FileScanner::scan_with(WorkerLine& line,
+                                                 const std::filesystem::path& path,
+                                                 std::uint64_t most_bytes, FileDetails* details)
 {
     std::optional<OpenFile> file = open_for_reading(path);
     const std::optional<FileMark> mark = checked_ != nullptr ? mark_of(*file) : std::nullopt;
@@ -292,28 +328,49 @@ ScanResult FileScanner::scan_with(WorkerLine& line, const std::filesystem::path&
         remember = mark && is_finished(*file) && mark == mark_of(*file);
         file.reset();
     };
+    std::optional<ArchiveFindings> inside;
+    const auto on_file_inside = [&](const FileInside& one) {
+        if (!inside) {
+            inside.emplace(knowledge_);
+        }
+        inside->add(one);
+        if (details != nullptr && details->files_inside.size() < FileDetails::most_files_inside) {
+            details->files_inside.push_back({one.name, one.is_listed, one.state,
+                                             one.report ? one.report->type : FileType::unknown,
+                                             one.size});
+        }
+    };
+    if (details != nullptr) {
+        details->size = file->size();
+        details->files_inside.clear(); // this can be the second try
+    }
 
     // If there is one more byte than allowed, the worker stops before the end of the file.
-    const std::uint64_t most_bytes = largest_size + (largest_size + 1 != 0 ? 1 : 0);
-    line.send(*file, {.most_bytes = most_bytes,
+    const bool is_limited = most_bytes < std::numeric_limits<std::uint64_t>::max();
+    line.send(*file, {.most_bytes = most_bytes + (is_limited ? 1 : 0),
                       .is_new = true,
                       .size = file->size(),
                       .extension = extension_of(path),
                       .look_inside = details != nullptr});
-    if (details != nullptr) {
-        details->size = file->size();
-    }
     std::uint64_t bytes = 0;
-    std::optional<FileReport> report = wait_for_report(line, path, bytes, on_end_of_file);
+    std::optional<FileReport> report =
+        wait_for_report(line, path, bytes, on_file_inside, on_end_of_file);
     if (!report) {
-        throw std::runtime_error(std::format("{} is too large", to_display(path)));
+        return std::nullopt;
     }
 
-    ScanResult result = decide(path, *report, details);
-    if (mark && !result.reasons().empty()) {
+    ScanResult result = decide(path, *report, inside, details);
+    // If the user trusts a file in an archive, ICE has to look again the next time. By then, that
+    // can be different.
+    if (mark && (!result.reasons().empty() || (inside && inside->has_trusted_findings()))) {
         checked_->forget(*mark);
     } else if (remember) {
-        checked_->add({*mark, start_of(*result.sha256()), report->type, result.rules_left_out()});
+        checked_->add({.mark = *mark,
+                       .hash = start_of(*result.sha256()),
+                       .type = report->type,
+                       .rules_left_out = result.rules_left_out(),
+                       .is_archive = result.files_inside().has_value(),
+                       .has_gaps = !result.gaps().empty()});
     }
     if (details != nullptr) {
         details->type = report->type;
@@ -323,11 +380,12 @@ ScanResult FileScanner::scan_with(WorkerLine& line, const std::filesystem::path&
     return result;
 }
 
-ScanResult FileScanner::read_and_decide(const std::filesystem::path& path,
-                                        std::uint64_t largest_size, FileDetails* details)
+std::optional<ScanResult> FileScanner::read_and_decide(const std::filesystem::path& path,
+                                                       std::uint64_t most_bytes,
+                                                       FileDetails* details)
 {
     try {
-        return scan_with(shared_line(), path, largest_size, details);
+        return scan_with(shared_line(), path, most_bytes, details);
     } catch (const WorkerLost&) {
         // It could also be the fault of a file from another thread. So this one gets a second
         // chance, with a worker that looks at nothing else.
@@ -336,39 +394,50 @@ ScanResult FileScanner::read_and_decide(const std::filesystem::path& path,
     try {
         const std::unique_lock turn = workers_.wait_for_turn();
         WorkerLine line(workers_.one_more());
-        return scan_with(line, path, largest_size, details);
+        return scan_with(line, path, most_bytes, details);
     } catch (const WorkerLost& error) {
         workers_.make_sure_that_they_work();
         return result_if_it_breaks_the_worker(path, error);
     }
 }
 
-ScanResult FileScanner::scan(const std::filesystem::path& path, std::uint64_t largest_size)
+ScanResult FileScanner::scan(const std::filesystem::path& path)
 {
-    return result_of([&]() -> ScanResult {
+    return scan(path, std::numeric_limits<std::uint64_t>::max()).value();
+}
+
+std::optional<ScanResult> FileScanner::scan(const std::filesystem::path& path,
+                                            std::uint64_t most_bytes)
+{
+    return result_of([&]() -> std::optional<ScanResult> {
         if (const CheckedFiles::File* const file = find_unchanged(path)) {
             ScanResult result;
             result.set_unchanged();
             if (file->rules_left_out) {
                 result.set_rules_left_out();
             }
+            if (file->has_gaps) {
+                result.add_gap("ICE couldn't look into everything in it the last time. To see why, "
+                               "scan only this file");
+            }
             return result;
         }
-        return read_and_decide(path, largest_size, nullptr);
+        return read_and_decide(path, most_bytes, nullptr);
     });
 }
 
 FileDetails FileScanner::inspect(const std::filesystem::path& path)
 {
     FileDetails details;
-    details.result = result_of(
-        [&] { return read_and_decide(path, std::numeric_limits<std::uint64_t>::max(), &details); });
+    details.result = result_of([&] {
+        return read_and_decide(path, std::numeric_limits<std::uint64_t>::max(), &details).value();
+    });
     return details;
 }
 
 void FileScanner::start(const std::filesystem::path& path)
 {
-    steps_ = std::make_unique<Steps>(path, workers_);
+    steps_ = std::make_unique<Steps>(path, knowledge_, workers_);
 }
 
 std::optional<ScanResult> FileScanner::go_on()
@@ -376,7 +445,8 @@ std::optional<ScanResult> FileScanner::go_on()
     std::optional<ScanResult> result = result_of([this]() -> std::optional<ScanResult> {
         try {
             const std::optional<FileReport> report = steps_->do_a_step();
-            return report ? std::optional(decide(steps_->path(), *report)) : std::nullopt;
+            return report ? std::optional(decide(steps_->path(), *report, steps_->inside()))
+                          : std::nullopt;
         } catch (const WorkerLost& error) {
             workers_.make_sure_that_they_work();
             return result_if_it_breaks_the_worker(steps_->path(), error);

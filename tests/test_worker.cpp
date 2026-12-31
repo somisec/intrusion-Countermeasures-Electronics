@@ -244,13 +244,42 @@ void send_to_ice(std::span<const std::uint8_t> data)
 }
 
 // This looks like a real message, but it isn't true.
-void send_lie(const ice::WorkerAnswer& lie)
+std::vector<std::uint8_t> to_message(const ice::WorkerAnswer& lie)
 {
     const std::vector<std::uint8_t> message = to_bytes(lie);
     ice::ByteWriter writer;
     writer.number32(static_cast<std::uint32_t>(message.size()));
     writer.bytes(message);
-    send_to_ice(writer.result());
+    return writer.result();
+}
+
+void send_lie(const ice::WorkerAnswer& lie)
+{
+    send_to_ice(to_message(lie));
+}
+
+// Nobody reads from the main pipe, so every pipe needs its own thread.
+[[noreturn]] void send_lie_forever(const ice::WorkerAnswer& lie)
+{
+    const std::vector<std::uint8_t> message = to_message(lie);
+    std::vector<std::uint8_t> many; // it would take too long to send them one by one
+    while (many.size() < 1'000'000) {
+        many.insert(many.end(), message.begin(), message.end());
+    }
+    std::vector<std::jthread> threads;
+    for (const HANDLE pipe : find_handles(FILE_TYPE_PIPE)) {
+        threads.emplace_back([&many, pipe] {
+            OVERLAPPED operation{};
+            operation.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+            while (true) {
+                DWORD count = 0;
+                WriteFile(pipe, many.data(), static_cast<DWORD>(many.size()), nullptr, &operation);
+                GetOverlappedResult(pipe, &operation, &count, TRUE);
+            }
+        });
+    }
+    Sleep(INFINITE);
+    std::abort();
 }
 
 // Every file starts with a word that says what to do.
@@ -302,6 +331,20 @@ public:
             ice::FileReport report;
             report.program.emplace();
             send_lie(report);
+        }
+        if (is("lie: archive details")) {
+            ice::FileInside inside;
+            inside.report.emplace().program.emplace();
+            send_lie(inside);
+        }
+        if (is("lie: endless archive")) {
+            send_lie_forever(ice::FileInside{
+                .name = "a.txt", .state = ice::FileInside::State::missing, .report = {}});
+        }
+        if (is("lie: huge names")) {
+            send_lie_forever(ice::FileInside{.name = std::string(1024 * 1024, 'a'),
+                                             .state = ice::FileInside::State::missing,
+                                             .report = {}});
         }
         if (is("too slow")) {
             throw ice::RulesTooSlow("the rules didn't get through");
@@ -398,7 +441,7 @@ private:
 
 } // namespace
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
+int wmain()
 {
     return ice::platform::serve_scans([](const ice::WorkerSetup& setup) {
         return ice::platform::LoadedRules{std::make_unique<TestEngine>(setup.rule_files.at(0)), 0};

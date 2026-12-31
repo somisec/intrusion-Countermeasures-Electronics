@@ -1,5 +1,7 @@
 # What ice.exe and ice-watch.exe share.
 add_library(ice_app STATIC
+    archive_text.cpp
+    archive_text.h
     arguments.cpp
     arguments.h
     finding.cpp

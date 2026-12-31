@@ -62,23 +62,56 @@ struct CantRead {
     std::uint32_t error = 0; // from GetLastError()
 };
 
+// Why the worker hasn't seen everything in an archive.
+enum class ArchiveProblem : std::uint8_t {
+    list_damaged,   // the list of its files makes no sense
+    too_many_files, // more than it can remember
+    too_deep,       // archives in archives in archives
+    too_much,       // it unpacks to far more than a normal archive
+    too_slow,       // the rules need far too long for what is in it
+    old_method,     // a large file in it is packed with a method from before 1993
+};
+inline constexpr ArchiveProblem last_archive_problem = ArchiveProblem::old_method;
+
 // What is in the file. The worker says it after the end of the file, and that's the end of
 // the order as well.
 struct FileReport {
     Sha256Digest hash{};
     FileType type = FileType::unknown;
+    bool is_archive = false;             // it can be a program at the same time
     bool rules_left_out = false;         // see is_virtual_disk()
     std::vector<RuleInfo> matches;       // the rules that found something
     std::string problem;                 // why the rules couldn't finish. Empty if they could
     std::vector<FoundSign> signs;        // only for a Windows program
     std::optional<LearnedScore> learned; // the same, but the model doesn't know .NET
+    bool has_signature = false;          // the same. Nobody knows yet whether it's genuine
 
     // Only for a Windows program, and only if the order was to look inside.
     std::optional<ProgramInfo> program;
     std::string program_problem; // why there is nothing about the program. Empty if there is
+
+    std::vector<ArchiveProblem> archive_problems; // only for an archive
 };
 
-using WorkerAnswer = std::variant<ReadSoFar, CantRead, FileReport>;
+// A file in an archive. The worker says this for every one of them, and the report about the
+// archive itself comes at the end.
+struct FileInside {
+    enum class State : std::uint8_t {
+        complete,
+        damaged,        // the report is only about the first part of it
+        missing,        // it's on the list of files, but there is nothing at its place
+        needs_password, // so nobody can look into it
+        unknown_method, // it's packed in a way that ICE doesn't know
+    };
+
+    std::string name; // with the names of the archives around it, such as "inner.zip > setup.exe"
+    bool is_listed = true; // if not, most programs don't show this file to anybody
+    State state = State::complete;
+    std::uint64_t size = 0;           // unpacked
+    std::optional<FileReport> report; // if there is anything to look at
+};
+
+using WorkerAnswer = std::variant<ReadSoFar, CantRead, FileInside, FileReport>;
 
 [[nodiscard]] std::vector<std::uint8_t> to_bytes(const WorkerSetup& setup);
 [[nodiscard]] std::vector<std::uint8_t> to_bytes(const WorkerReady& ready);

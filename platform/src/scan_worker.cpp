@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/platform/scan_worker.h"
 
+#include "ice/archive_limits.h"
 #include "ice/byte_io.h"
 #include "ice/platform/background.h"
 #include "ice/platform/paths.h"
@@ -20,6 +21,7 @@
 #include <system_error>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace ice::platform {
 namespace {
@@ -52,6 +54,12 @@ bool is_on_another_pc(const std::filesystem::path& path)
 std::uint64_t to_number(HANDLE handle)
 {
     return reinterpret_cast<std::uintptr_t>(handle);
+}
+
+// Whether it says what is inside a program.
+bool has_details(const FileReport& report)
+{
+    return report.program || !report.program_problem.empty();
 }
 
 } // namespace
@@ -195,7 +203,11 @@ void WorkerLine::send(const OpenFile& file, ScanOrder order)
     bytes_ = order.is_new ? 0 : bytes_;
     stop_at_ =
         bytes_ + std::min(order.most_bytes, std::numeric_limits<std::uint64_t>::max() - bytes_);
-    looks_inside_ = order.is_new ? order.look_inside : looks_inside_;
+    if (order.is_new) {
+        looks_inside_ = order.look_inside;
+        files_left_ = ArchiveLimits().most_files(order.size);
+        bytes_left_ = largest_answer;
+    }
     order.file = worker_->give(file);
     try {
         pipe_->send(to_bytes(order));
@@ -216,16 +228,34 @@ void WorkerLine::check(const ReadSoFar& progress)
     bytes_ = progress.bytes;
 }
 
+// There can be many files in an archive, but not without end. And ICE keeps what the worker says
+// about some of them. A normal file needs less than 16 KB, so all of the others have to share the
+// space for one answer.
+void WorkerLine::check(const FileInside& file, std::size_t size)
+{
+    constexpr std::size_t normal = 16 * 1024;
+    const std::size_t more = size - std::min(size, normal);
+    if (files_left_ == 0 || more > bytes_left_) {
+        throw DamagedData("it says far too much about the files in there");
+    }
+    --files_left_;
+    bytes_left_ -= more;
+    if (file.report && (has_details(*file.report) || !file.report->archive_problems.empty())) {
+        throw DamagedData("it says something that nobody has asked for");
+    }
+}
+
 WorkerAnswer WorkerLine::next_answer()
 {
     try {
-        WorkerAnswer answer = read_worker_answer(pipe_->receive());
+        const std::vector<std::uint8_t> message = pipe_->receive();
+        WorkerAnswer answer = read_worker_answer(message);
         if (const auto* const progress = std::get_if<ReadSoFar>(&answer)) {
             check(*progress);
-        }
-        const auto* const report = std::get_if<FileReport>(&answer);
-        if (report != nullptr && !looks_inside_ &&
-            (report->program || !report->program_problem.empty())) {
+        } else if (const auto* const inside = std::get_if<FileInside>(&answer)) {
+            check(*inside, message.size());
+        } else if (const auto* const report = std::get_if<FileReport>(&answer);
+                   report != nullptr && !looks_inside_ && has_details(*report)) {
             throw DamagedData("it says something that nobody has asked for");
         }
         return answer;

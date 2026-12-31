@@ -1,6 +1,7 @@
 # What all programs of ICE share: files with hashes, what ICE remembers, and how it decides
 # about a file. No Windows headers in here: the Linux build in GitHub Actions checks that.
 add_library(ice_engine STATIC
+    include/ice/archive_findings.h
     include/ice/bounded_queue.h
     include/ice/byte_io.h
     include/ice/changed_files.h
@@ -19,6 +20,7 @@ add_library(ice_engine STATIC
     include/ice/signature_info.h
     include/ice/signs.h
     include/ice/verdict.h
+    src/archive_findings.cpp
     src/byte_io.cpp
     src/changed_files.cpp
     src/checked_files.cpp
@@ -44,15 +46,24 @@ endif()
 # Reads complicated files. Nobody can trust what is in them, so only the worker in the sandbox
 # may use this library.
 add_library(ice_parsers STATIC
+    include/ice/archive_reader.h
     include/ice/contents.h
     include/ice/entropy.h
+    include/ice/inflate.h
     include/ice/program_properties.h
     include/ice/program_reader.h
+    include/ice/unpacked_contents.h
+    include/ice/zip_reader.h
+    src/archive_reader.cpp
     src/entropy.cpp
+    src/inflate.cpp
+    src/old_methods.cpp
     src/names.h
     src/program_properties.cpp
     src/program_reader.cpp
     src/signs.cpp
+    src/unpacked_contents.cpp
+    src/zip_reader.cpp
 )
 target_link_libraries(ice_parsers PUBLIC ice_engine PRIVATE ice_flags)
 

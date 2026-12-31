@@ -296,7 +296,10 @@ private:
             if (is_program_) {
                 note(for_programs_->scan_piece(file_, offset_));
             }
-            time_ += Clock::now() - start;
+            // If the PC goes to sleep in the middle of a piece, the clock goes on. So a single
+            // one never uses up all of the time.
+            const std::chrono::milliseconds all = std::chrono::seconds(settings_.seconds_per_file);
+            time_ += std::min<Clock::duration>(Clock::now() - start, all / 2);
             if (time_ > std::chrono::seconds(most_seconds(offset_ + file_.size()))) {
                 note(YRX_SCAN_TIMEOUT);
             }

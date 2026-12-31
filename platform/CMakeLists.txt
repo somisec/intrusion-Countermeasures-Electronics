@@ -59,6 +59,8 @@ target_link_libraries(ice_platform
 # Looks into files. Only ice-worker.exe has this in it, because it runs in the sandbox.
 add_library(ice_scan_service STATIC
     include/ice/platform/scan_service.h
+    src/contents_inspector.cpp
+    src/contents_inspector.h
     src/file_contents.cpp
     src/file_contents.h
     src/file_inspector.cpp

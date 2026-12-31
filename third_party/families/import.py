@@ -17,12 +17,8 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 
-# These rules found harmless files. Most likely, somebody built the malware with the same
-# library in it, and the rule knows that part.
-FALSE_ALARMS = {
-    "win_hopeless_auto": "libintl-8.dll, which comes with Git",
-    "win_yokai_auto": "ucrtbased.dll, which comes with Visual Studio",
-}
+# Pieces of code that harmless programs have as well, see find_common_code.py.
+COMMON_CODE = HERE / "common-code.txt"
 
 # Comments, and texts in quotes, which can have something in them that looks like one.
 COMMENT = re.compile(r'"(?:[^"\\\n]|\\.)*"|//[^\n]*|/\*.*?\*/', re.DOTALL)
@@ -57,6 +53,10 @@ class Rule:
             sys.exit(f"{path}: can't read all of its strings")
         self.needs_module = re.search(r"^\s*import\b", text, re.MULTILINE) is not None
 
+    def pieces(self):
+        """The pieces of code that it looks for, without blanks."""
+        return ["".join(bytes_.split()).upper() for _, bytes_, _ in self.strings]
+
     def write(self, output, description, verdict):
         output.write(f"\nrule {self.name} {{\n    meta:\n"
                      f'        description = "{description}"\n        ice_verdict = "{verdict}"\n'
@@ -81,6 +81,18 @@ def wrap(bytes_, path):
     if len(lines) == 1:
         return f"{{ {lines[0]} }}"
     return "{\n" + "".join(f"            {line}\n" for line in lines) + "        }"
+
+
+def read_common_code():
+    lines = COMMON_CODE.read_text(encoding="utf-8").splitlines()
+    return {line for line in lines if not line.startswith("#")}
+
+
+def write_common_code(pieces):
+    COMMON_CODE.write_text(
+        "# Pieces of code from Malpedia's rules that harmless programs have as well. import.py leaves\n"
+        "# them out, and find_common_code.py looks for them. Licence: CC BY-SA 4.0, like the rules.\n"
+        + "".join(f"{piece}\n" for piece in sorted(pieces)), encoding="utf-8", newline="\n")
 
 
 def one_piece_is_enough(pieces, needed):
@@ -108,8 +120,10 @@ def import_malpedia(folder, output):
         source="https://github.com/malpedia/signator-rules",
         author="Felix Bilstein, with yara-signator and data from Malpedia (Fraunhofer FKIE)",
         licence="CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/",
-        changes="new descriptions, no comments, and no limit for the size of a file"))
-    count = 0
+        changes="new descriptions, no comments, no limit for the size of a file, and without the "
+                "code that harmless programs have as well"))
+    common_code = read_common_code()
+    count = left_out = 0
     for path in sorted(Path(folder, "rules").glob("win.*.yar")):
         rule = Rule(path)
         condition = re.fullmatch(r"(\d+) of them and filesize < \d+", rule.condition)
@@ -117,21 +131,24 @@ def import_malpedia(folder, output):
         family = re.fullmatch(r"https://malpedia\.caad\.fkie\.fraunhofer\.de/details/win\.(\w+)", link)
         if not condition or not family or rule.meta["malpedia_license"] != "CC BY-SA 4.0":
             sys.exit(f"{path} isn't like the others")
-        if rule.name in FALSE_ALARMS:
-            print(f"left out {rule.name}: it finds {FALSE_ALARMS[rule.name]}")
+        needed = int(condition[1])
+        # Most malware has some code from libraries in it, and harmless programs use those too.
+        rule.strings = [string for string, piece in zip(rule.strings, rule.pieces())
+                        if piece not in common_code]
+        if len(rule.strings) < needed:
+            left_out += 1
             continue
-        # Different programs can have one piece of code in common, for example from a library.
-        pieces = ["".join(bytes_.split()) for _, bytes_, _ in rule.strings]
-        if one_piece_is_enough(pieces, int(condition[1])):
+        if one_piece_is_enough(rule.pieces(), needed):
             print(f"left out {rule.name}: a single piece of code would be enough")
             continue
-        if condition[1] != "7":
+        if needed != 7:
             sys.exit(f"{path} isn't like the others")
         # An attacker only has to add enough useless bytes to a file to get around the limit.
         rule.condition = "7 of them"
         name = " ".join(word[0].upper() + word[1:] for word in family[1].split("_") if word)
         rule.write(output, f"code from the malware {name}, see {link}", "suspicious")
         count += 1
+    print(f"left out {left_out} rules that would mostly look for code from harmless programs")
     print(f"{count} rules from Malpedia")
 
 

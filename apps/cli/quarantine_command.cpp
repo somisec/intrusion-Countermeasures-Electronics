@@ -76,13 +76,16 @@ void offer_quarantine(const std::vector<Finding>& findings)
         return;
     }
 
+    const std::string archives = warning_about_archives(findings);
     const std::string question =
         findings.size() == 1
-            ? "\nMove the malicious file to quarantine? It can't run there, and you can put it "
-              "back. [y/n] "
+            ? std::format(
+                  "\nMove the malicious file to quarantine? It can't run there, and you can "
+                  "put it back. {}[y/n] ",
+                  archives)
             : std::format("\nMove the {} malicious files to quarantine? They can't run there, and "
-                          "you can put them back. [y/n] ",
-                          with_commas(findings.size()));
+                          "you can put them back. {}[y/n] ",
+                          with_commas(findings.size()), archives);
     std::fwrite(question.data(), 1, question.size(), stdout);
     std::fflush(stdout);
     if (!user_says_yes()) {

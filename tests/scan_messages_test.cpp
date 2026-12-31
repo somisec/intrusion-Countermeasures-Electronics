@@ -2,14 +2,17 @@
 #include "ice/scan_messages.h"
 
 #include "ice/byte_io.h"
+#include "test_report.h"
 
 #include <gtest/gtest.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -19,63 +22,6 @@ using Bytes = std::vector<std::uint8_t>;
 using ice::DamagedData;
 using ice::ReadSoFar;
 using ice::Verdict;
-
-ice::ProgramInfo example_program()
-{
-    ice::ProgramInfo program;
-    program.processor = ice::Processor::arm64;
-    program.kind = ice::ProgramKind::library;
-    program.is_64_bit = true;
-    program.is_dotnet = true;
-    program.is_python = true;
-    program.date = 1'700'000'000;
-    program.entry_point = 0x1234;
-    program.memory_size = 0xFFFF'FFFF;
-    program.memory_step = 4096;
-    program.list_sizes = {1, 0, 0xFFFF'FFFF};
-    program.sections = {{.name = ".text",
-                         .in_file = {1024, 2048},
-                         .address = 4096,
-                         .memory_size = 2000,
-                         .can_read = true,
-                         .can_run = true,
-                         .entropy = 6.5},
-                        {.name = ".bss",
-                         .in_file = {},
-                         .memory_size = 0xFFFF'FFFF,
-                         .can_write = true,
-                         .entropy = {}}};
-    program.imports = {{"KERNEL32.dll", false, {{"ReadFile", 0}, {"", 65'535}}},
-                       {"USER32.dll", true, {}}};
-    program.exports = {{"one", 1, ""}, {"", 70'000, "NTDLL.two"}};
-    program.own_name = "own.dll";
-    program.signature = {5000, 6000};
-    program.symbols = {1, std::numeric_limits<std::uint64_t>::max()};
-    program.overlay = {7000, 8000};
-    program.overlay_entropy = 8.0;
-    program.problems = {ice::ProgramProblem::file_ends_early,
-                        ice::ProgramProblem::too_many_functions};
-    return program;
-}
-
-ice::FileReport example_report()
-{
-    ice::FileReport report;
-    report.hash.fill(0xAB);
-    report.type = ice::FileType::windows_program;
-    report.rules_left_out = true;
-    report.matches = {{.name = "one", .description = "ett", .verdict = Verdict::suspicious},
-                      {.name = "two", .description = "två ord", .verdict = Verdict::malicious}};
-    report.problem = "a problem";
-    report.signs = {{ice::Sign::random_code, ".text"}, {ice::Sign::no_resources, ""}};
-    report.learned = {.points = 70,
-                      .evidence = {{ice::Topic::randomness, 100, ".text: 7.98 of 8"},
-                                   {ice::Topic::functions, 0, ""},
-                                   {ice::Topic::build, -30, "linker 14.36"}}};
-    report.program = example_program();
-    report.program_problem = "another problem";
-    return report;
-}
 
 TEST(ScanMessages, SurviveTheTrip)
 {
@@ -116,13 +62,48 @@ TEST(ScanMessages, SurviveTheTrip)
         ice::read_worker_answer(to_bytes(ice::WorkerAnswer(example_report()))));
     EXPECT_EQ(report.hash, example_report().hash);
     EXPECT_EQ(report.type, ice::FileType::windows_program);
+    EXPECT_TRUE(report.is_archive);
     EXPECT_TRUE(report.rules_left_out);
     EXPECT_EQ(report.matches, example_report().matches);
     EXPECT_EQ(report.problem, "a problem");
     EXPECT_EQ(report.signs, example_report().signs);
     EXPECT_EQ(report.learned, example_report().learned);
+    EXPECT_TRUE(report.has_signature);
     EXPECT_EQ(report.program, example_program());
     EXPECT_EQ(report.program_problem, "another problem");
+    EXPECT_EQ(report.archive_problems, example_report().archive_problems);
+
+    const auto inside = std::get<ice::FileInside>(ice::read_worker_answer(
+        to_bytes(ice::WorkerAnswer(ice::FileInside{.name = "a.zip > b\n.exe",
+                                                   .is_listed = false,
+                                                   .state = ice::FileInside::State::damaged,
+                                                   .size = large,
+                                                   .report = example_report()}))));
+    EXPECT_EQ(inside.name, "a.zip > b .exe"); // it could look like a message from ICE
+    EXPECT_FALSE(inside.is_listed);
+    EXPECT_EQ(inside.state, ice::FileInside::State::damaged);
+    EXPECT_EQ(inside.size, large);
+    ASSERT_TRUE(inside.report.has_value());
+    EXPECT_EQ(inside.report->hash, example_report().hash);
+}
+
+// If nobody can unpack a file, there can't be a report about it. And if somebody can, there has to
+// be one.
+TEST(ScanMessages, DoNotSayTooMuchAboutAFileInAnArchive)
+{
+    using State = ice::FileInside::State;
+    const auto read_with = [](State state, std::optional<ice::FileReport> report) {
+        return ice::read_worker_answer(to_bytes(ice::WorkerAnswer(
+            ice::FileInside{.name = "a.txt", .state = state, .report = std::move(report)})));
+    };
+    for (const State state : {State::missing, State::needs_password, State::unknown_method}) {
+        EXPECT_NO_THROW(static_cast<void>(read_with(state, std::nullopt)));
+        EXPECT_THROW(static_cast<void>(read_with(state, example_report())), DamagedData);
+    }
+    for (const State state : {State::complete, State::damaged}) {
+        EXPECT_NO_THROW(static_cast<void>(read_with(state, example_report())));
+        EXPECT_THROW(static_cast<void>(read_with(state, std::nullopt)), DamagedData);
+    }
 }
 
 // Otherwise, one of these could end up in the place of another one.

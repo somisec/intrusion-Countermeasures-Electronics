@@ -165,6 +165,8 @@ std::string describe_signature(const ice::SignatureInfo& signature)
         return std::format("wrong. Somebody has changed the file since {} signed it, or the "
                            "signature comes from another file",
                            signer);
+    case State::unchecked:
+        return "there is one, but ICE can only check it after somebody has unpacked the file";
     case State::not_trusted:
         break;
     }

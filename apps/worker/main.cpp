@@ -7,9 +7,8 @@
 #include "ice/rule_engine.h"
 #include "ice/scan_messages.h"
 
-#include <windows.h>
-
 #include <cstddef>
+#include <cstdio>
 #include <utility>
 #include <vector>
 
@@ -30,7 +29,12 @@ ice::platform::LoadedRules load_rules(const ice::WorkerSetup& setup)
 
 } // namespace
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
+int wmain(int argc, wchar_t**)
 {
+    if (argc != 2) {
+        std::fputs("ICE starts this program when it needs it. To scan something, use ice.exe.\n",
+                   stderr);
+        return 1;
+    }
     return ice::platform::serve_scans(load_rules);
 }

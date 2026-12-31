@@ -55,6 +55,18 @@ TEST(ReadHashList, AcceptsWindowsTextFiles)
     EXPECT_EQ(list.size(), 2U);
 }
 
+// That's how ICE notices that the user has a new list.
+TEST(ReadHashList, GivesTheSameBytesForTheSameHashes)
+{
+    const auto bytes = [](const std::string& text) {
+        const ice::HashList list = list_from(text);
+        return std::vector<std::uint8_t>(list.bytes().begin(), list.bytes().end());
+    };
+    EXPECT_EQ(bytes(hash_a + "\n" + hash_b), bytes("# newer\n" + hash_b + "\n" + hash_a));
+    EXPECT_NE(bytes(hash_a + "\n" + hash_b), bytes(hash_a));
+    EXPECT_NE(bytes(hash_b), bytes(hash_a));
+}
+
 TEST(ReadHashList, CountsTheSameHashOnce)
 {
     EXPECT_EQ(list_from(hash_a + "\n" + std::string(64, 'A') + "\n").size(), 1U);

@@ -41,6 +41,14 @@ TEST(MisleadingName, FindsAProgramThatClaimsToBeSomethingElse)
     }
 }
 
+// Some programs keep their files in themselves, and then they are an archive as well.
+TEST(MisleadingName, AcceptsAProgramThatIsAnArchiveToo)
+{
+    EXPECT_EQ(misleading_name(FileType::windows_program, "library.zip", true), "");
+    EXPECT_NE(misleading_name(FileType::windows_program, "library.zip", false), "");
+    EXPECT_NE(misleading_name(FileType::windows_program, "library.jpg", true), "");
+}
+
 // Windows leaves out the last ending in its windows, unless somebody has changed that.
 TEST(MisleadingName, FindsASecondEnding)
 {
@@ -116,6 +124,28 @@ TEST(MisleadingName, LeavesNormalNamesAlone)
           "invoice.pdf.txt", "mimikatz.exe.txt", "صورة.jpg", "\u200Fשלום.docx"}) {
         EXPECT_EQ(other(name), "") << name;
     }
+}
+
+// Nobody can look into a file with a password. But its name can still lie.
+TEST(MisleadingName, KnowsWhichNamesPromiseAProgram)
+{
+    for (const char* const name : {"setup.exe", "invoice.pdf.EXE", "a.scr", ".com"}) {
+        EXPECT_EQ(ice::type_from_name(name), FileType::windows_program) << name;
+    }
+    for (const char* const name :
+         {"holiday.jpg", "library.dll", "run.bat", "exe", "a.exe.txt", ""}) {
+        EXPECT_EQ(ice::type_from_name(name), FileType::unknown) << name;
+    }
+}
+
+TEST(MisleadingName, OnlyNeedsTheLastNameInAnArchive)
+{
+    EXPECT_EQ(ice::last_name_of("setup.exe"), "setup.exe");
+    EXPECT_EQ(ice::last_name_of("folder/more/setup.exe"), "setup.exe");
+    EXPECT_EQ(ice::last_name_of("folder\\more\\setup.exe"), "setup.exe"); // some programs do that
+    EXPECT_EQ(ice::last_name_of("a/inner.zip > setup.exe"), "setup.exe");
+    EXPECT_EQ(ice::last_name_of("inner.zip > a/b\\setup.exe"), "setup.exe");
+    EXPECT_EQ(ice::last_name_of("folder/"), "");
 }
 
 } // namespace

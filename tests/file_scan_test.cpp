@@ -152,10 +152,8 @@ TEST_F(ScanFile, GivesUpOnAFileThatIsTooLarge)
 {
     const std::filesystem::path path = write(L"ten.txt", "0123456789");
 
-    EXPECT_EQ(FileScanner(knowledge_, *workers_).scan(path, 10).verdict(), Verdict::clean);
-    const ice::ScanResult result = FileScanner(knowledge_, *workers_).scan(path, 9);
-    EXPECT_EQ(result.verdict(), Verdict::error);
-    EXPECT_FALSE(result.sha256().has_value());
+    EXPECT_EQ(FileScanner(knowledge_, *workers_).scan(path, 10).value().verdict(), Verdict::clean);
+    EXPECT_FALSE(FileScanner(knowledge_, *workers_).scan(path, 9).has_value());
 }
 
 // Both look at the same contents, because the file is only read once.
