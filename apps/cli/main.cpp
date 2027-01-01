@@ -65,6 +65,8 @@ constexpr std::string_view usage =
     "                       changed\n"
     "  --threads <number>   How many files to check at once. Normally as many as your\n"
     "                       processor can handle. 1 can be faster on an old hard disk\n"
+    "  --show-texts         Show the texts with commands from attacks, such as write-ups about\n"
+    "                       hacking. They can't run by themselves\n"
     "  --show-errors        Show which files couldn't be checked, and why\n"
     "  --show-ignored       Show the findings that don't count, and why\n"
     "\n"

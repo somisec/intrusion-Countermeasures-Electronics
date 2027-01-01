@@ -3,6 +3,9 @@
 
 #include "wording.h"
 
+#include "ice/command_line.h"
+#include "ice/platform/text.h"
+
 #include <algorithm>
 #include <format>
 #include <stdexcept>
@@ -10,6 +13,16 @@
 bool is_blocked(const ice::ScanResult& result)
 {
     return result.verdict() == ice::Verdict::malicious && !result.sha256();
+}
+
+bool is_only_a_text(const std::filesystem::path& path, const ice::ScanResult& result)
+{
+    return std::ranges::all_of(result.reasons(), [&path](const ice::Reason& reason) {
+        const std::string name = reason.file_inside.empty()
+                                     ? ice::platform::to_utf8(path.filename().native())
+                                     : reason.file_inside;
+        return reason.is_about_scripts && !ice::can_run(name);
+    });
 }
 
 Finding to_finding(const std::filesystem::path& path, const ice::ScanResult& result)

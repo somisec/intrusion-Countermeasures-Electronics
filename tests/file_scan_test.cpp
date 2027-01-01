@@ -239,6 +239,18 @@ TEST_F(ScanFile, FindsAProgramWithAMisleadingName)
     EXPECT_EQ(scan(in_folder(L"holiday.jpg")).verdict(), Verdict::clean);
 }
 
+TEST_F(ScanFile, KnowsWhereCommandsAreOnlyWords)
+{
+    use_rules(R"(rule a { meta: ice_about = "scripts"
+                          strings: $a = "start evil" condition: $a })");
+    EXPECT_TRUE(scan(write(L"notes.txt", "start evil")).reasons().at(0).is_about_scripts);
+
+    // A document like that can have macros in it.
+    const std::string old_word("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", 8);
+    const ice::ScanResult result = scan(write(L"invoice.doc", old_word + "start evil"));
+    EXPECT_FALSE(result.reasons().at(0).is_about_scripts);
+}
+
 // Malware can be nothing but a command in the registry. The same rules apply there.
 TEST_F(ScanFile, ChecksATextWithoutAFile)
 {

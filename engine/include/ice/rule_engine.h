@@ -85,8 +85,9 @@ using CompiledRules = std::function<std::vector<std::uint8_t>()>;
 // Compiles rules with YARA-X, for `for_programs`. Throws std::runtime_error like load_rules().
 [[nodiscard]] std::vector<std::uint8_t> compile_rules(const std::vector<RuleFile>& files);
 
-// What a rule says about itself with ice_verdict = "suspicious" or "malicious".
-// Gives nothing for any other text.
-[[nodiscard]] std::optional<Verdict> to_rule_verdict(std::string_view text);
+// Takes over a line from the "meta" part of a rule. Most of them are only for people, but these are
+// for ICE: description, ice_verdict and ice_about. Gives an explanation if one of them makes no
+// sense, and an empty text if all is well.
+[[nodiscard]] std::string take_over(RuleInfo& rule, std::string_view name, std::string text);
 
 } // namespace ice

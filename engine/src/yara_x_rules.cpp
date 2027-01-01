@@ -76,15 +76,14 @@ template <typename Result> struct Collected {
 extern "C" void on_meta(const YRX_METADATA* meta, void* collected) noexcept
 {
     static_cast<Collected<RuleInfo>*>(collected)->collect([meta](RuleInfo& rule) {
-        if (meta->value_type != YRX_STRING) {
+        if (meta->value_type != YRX_STRING || rule.verdict == Verdict::error) {
             return;
         }
-        const std::string_view name = meta->identifier;
-        if (name == "description") {
-            rule.description = meta->value.string;
-        } else if (name == "ice_verdict") {
+        std::string problem = take_over(rule, meta->identifier, meta->value.string);
+        if (!problem.empty()) {
             // A rule can't have the verdict "error", so that marks a mistake here.
-            rule.verdict = to_rule_verdict(meta->value.string).value_or(Verdict::error);
+            rule.verdict = Verdict::error;
+            rule.description = std::move(problem);
         }
     });
 }
@@ -379,8 +378,8 @@ YaraXRules::YaraXRules(const std::vector<RuleFile>& files, const Settings& setti
     infos_ = all.take();
     for (const RuleInfo& rule : infos_) {
         if (rule.verdict == Verdict::error) {
-            throw std::runtime_error(files[rule.file].name + ": the ice_verdict of " + rule.name +
-                                     " has to be \"suspicious\" or \"malicious\"");
+            throw std::runtime_error(files[rule.file].name + ": rule " + rule.name + ": " +
+                                     rule.description);
         }
     }
 }

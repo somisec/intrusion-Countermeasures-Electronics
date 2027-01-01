@@ -231,14 +231,8 @@ private:
             skip_space();
             if (next() == '"') {
                 const std::string text = read_text();
-                if (name == "description") {
-                    rule.description = text;
-                } else if (name == "ice_verdict") {
-                    const std::optional<Verdict> verdict = to_rule_verdict(text);
-                    if (!verdict) {
-                        fail("ice_verdict has to be \"suspicious\" or \"malicious\"");
-                    }
-                    rule.verdict = *verdict;
+                if (const std::string problem = take_over(rule, name, text); !problem.empty()) {
+                    fail(problem);
                 }
             } else if (!take_word("true") && !take_word("false")) {
                 take("-");

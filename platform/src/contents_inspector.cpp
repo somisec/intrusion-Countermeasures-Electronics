@@ -106,6 +106,13 @@ FileReport ContentsInspector::report()
             rules_->start(0);
         }
         report.matches = rules_->finish();
+        // In a write-up, commands are only words. But in a program, or in a document with macros,
+        // they can be a part of something that runs.
+        if (type_ != FileType::unknown && type_ != FileType::sqlite) {
+            for (RuleInfo& rule : report.matches) {
+                rule.is_about_scripts = false;
+            }
+        }
     } catch (const RulesTooSlow& error) {
         report.matches.push_back({.name = "too_slow",
                                   .description = std::string(error.what()) +

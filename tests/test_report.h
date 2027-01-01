@@ -54,9 +54,11 @@
     report.type = ice::FileType::windows_program;
     report.is_archive = true;
     report.rules_left_out = true;
-    report.matches = {
-        {.name = "one", .description = "ett", .verdict = ice::Verdict::suspicious},
-        {.name = "two", .description = "två ord", .verdict = ice::Verdict::malicious}};
+    report.matches = {{.name = "one", .description = "ett", .verdict = ice::Verdict::suspicious},
+                      {.name = "two",
+                       .description = "två ord",
+                       .verdict = ice::Verdict::malicious,
+                       .is_about_scripts = true}};
     report.problem = "a problem";
     report.signs = {{ice::Sign::random_code, ".text"}, {ice::Sign::no_resources, ""}};
     report.learned = {.points = 70,

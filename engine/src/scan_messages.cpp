@@ -82,6 +82,7 @@ void write_report(ByteWriter& writer, const FileReport& report)
         write_text(writer, rule.name);
         write_text(writer, rule.description);
         write_enum(writer, rule.verdict);
+        writer.number16(rule.is_about_scripts ? 1 : 0);
     }
     write_text(writer, report.problem);
     writer.number16(static_cast<std::uint16_t>(report.signs.size()));
@@ -187,6 +188,7 @@ FileReport read_report(ByteReader& reader)
         if (rule.verdict != Verdict::suspicious && rule.verdict != Verdict::malicious) {
             throw DamagedData("a rule can't have found nothing");
         }
+        rule.is_about_scripts = read_bool(reader);
         report.matches.push_back(std::move(rule));
     }
     report.problem = read_text_for_user(reader, Lines::one);

@@ -61,6 +61,37 @@ TEST_F(FindingFilterTest, ReportsMalwareThatComesBack)
     EXPECT_TRUE(filter_.is_news(file_, result(Verdict::malicious)));
 }
 
+// Somebody who writes about hacking saves such a file all the time.
+TEST_F(FindingFilterTest, KnowsTextsThatCannotRun)
+{
+    ice::Reason command{.verdict = Verdict::suspicious,
+                        .source = "rule",
+                        .detail = "a command",
+                        .is_about_scripts = true};
+    ice::ScanResult result;
+    result.add(command);
+    EXPECT_TRUE(is_only_a_text(L"C:\\notes.md", result));
+    EXPECT_FALSE(is_only_a_text(L"C:\\run.PS1", result));
+
+    command.file_inside = "folder/notes.md";
+    result.add(command);
+    EXPECT_TRUE(is_only_a_text(L"C:\\files.zip", result));
+    command.file_inside = "folder/run.js";
+    result.add(command);
+    EXPECT_FALSE(is_only_a_text(L"C:\\files.zip", result));
+
+    EXPECT_FALSE(is_only_a_text(file_, FindingFilterTest::result(Verdict::suspicious)));
+}
+
+TEST_F(FindingFilterTest, TellsWhatItHasFound)
+{
+    const Finding finding = to_finding(file_, result(Verdict::suspicious));
+    EXPECT_EQ(finding.verdict, Verdict::suspicious);
+    EXPECT_EQ(finding.reason, "looks bad");
+    EXPECT_FALSE(finding.is_archive);
+    EXPECT_THROW(static_cast<void>(to_finding(file_, result(Verdict::clean))), std::logic_error);
+}
+
 // Somebody uses `ice trust` while ICE watches the file.
 TEST_F(FindingFilterTest, ReadsTheNewestListOfTrustedFiles)
 {

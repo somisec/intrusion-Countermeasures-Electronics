@@ -13,6 +13,7 @@
 rule php_command_from_web_page {
     meta:
         description = "PHP code that takes a command from a web page and runs it"
+        ice_about = "scripts"
     strings:
         $input = /\$_(GET|POST|REQUEST)\[['"]cmd['"]\]/
         $run = /(system|exec|passthru|popen|proc_open)\(\$cmd/ nocase
@@ -27,6 +28,7 @@ rule php_command_from_web_page {
 rule php_glued_function_name {
     meta:
         description = "PHP code that hides the name of a function by gluing it together from pieces"
+        ice_about = "scripts"
     strings:
         // The last piece of a name in brackets, and then the bracket of the call.
         $call = /['"] ?\. ?['"]\w{1,12}['"] ?\) ?\(['"$@]/
@@ -46,6 +48,7 @@ rule php_glued_function_name {
 rule php_web_shell_with_gaps {
     meta:
         description = "PHP code that runs whatever somebody sends to a web page, with gaps in between"
+        ice_about = "scripts"
     strings:
         $before = /\b(system|shell_exec|exec|passthru|popen|proc_open|eval|assert)(\s|\/\*[^*]{0,200}\*\/){1,20}\(\s{0,20}@?\$_(GET|POST|REQUEST|COOKIE)\s?\[/ nocase
         $after = /\b(system|shell_exec|exec|passthru|popen|proc_open|eval|assert)\((\s{1,20}@?|@)\$_(GET|POST|REQUEST|COOKIE)\s?\[/ nocase
@@ -57,6 +60,7 @@ rule php_web_shell_with_gaps {
 rule php_function_from_web_page {
     meta:
         description = "PHP code that runs any function that somebody names in a web page"
+        ice_about = "scripts"
     strings:
         $call = /\$_(GET|POST|REQUEST|COOKIE)\[['"$]?[\w.-]{1,20}['"]?\] ?\(/
     condition:

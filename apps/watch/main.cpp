@@ -86,8 +86,9 @@ void run()
         if (filter.is_news(path, result)) {
             findings_file.add(describe(path, result));
             // The program that blocks a file also tells the user about it, so a second
-            // message from ICE wouldn't help anybody.
-            if (!is_blocked(result)) {
+            // message from ICE wouldn't help anybody. And a text can't do any harm, so nobody
+            // has to hear about it every time when they save their write-up about hacking.
+            if (!is_blocked(result) && !is_only_a_text(path, result)) {
                 inbox.add(to_finding(path, result));
             }
         }

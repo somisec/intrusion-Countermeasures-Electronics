@@ -190,6 +190,23 @@ if(WIN32)
     set_tests_properties(ice.scan_uses_more_rules PROPERTIES PASS_REGULAR_EXPRESSION
         "Loaded 1 rule from greeting.yar.+suspicious: .+greeting.txt.+rule: A friendly greeting .greeting.+Found 1 suspicious file\\.")
 
+    # Write-ups about hacking have the same commands in them as an attack, but they can't run.
+    set(texts "${CMAKE_CURRENT_SOURCE_DIR}/texts")
+    add_test(NAME ice.scan_puts_texts_into_one_line
+        COMMAND ${scan} "${texts}" --all --rules "${texts}/command.yar")
+    set_tests_properties(ice.scan_puts_texts_into_one_line PROPERTIES
+        PASS_REGULAR_EXPRESSION
+        "suspicious: .+script.cmd.+Found 1 suspicious file\\..+Found commands from attacks in 1 text, .+Add --show-texts"
+        FAIL_REGULAR_EXPRESSION "suspicious: .+notes.md")
+    add_test(NAME ice.scan_shows_texts
+        COMMAND ${scan} "${texts}" --all --rules "${texts}/command.yar" --show-texts)
+    set_tests_properties(ice.scan_shows_texts PROPERTIES
+        PASS_REGULAR_EXPRESSION "suspicious: .+notes.md.+Found commands from attacks in 1 text, ")
+    add_test(NAME ice.scan_shows_a_text_if_somebody_asks_about_it
+        COMMAND ${scan} "${texts}/notes.md" --rules "${texts}/command.yar")
+    set_tests_properties(ice.scan_shows_a_text_if_somebody_asks_about_it PROPERTIES
+        PASS_REGULAR_EXPRESSION "suspicious: .+notes.md")
+
     add_test(NAME ice.scan_explains_a_mistake_in_a_rule
         COMMAND ${scan} "${rules}" --rules "${rules}/broken.yar" --engine ice)
     set_tests_properties(ice.scan_explains_a_mistake_in_a_rule PROPERTIES PASS_REGULAR_EXPRESSION

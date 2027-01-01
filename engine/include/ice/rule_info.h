@@ -38,6 +38,10 @@ struct RuleInfo {
     Verdict verdict = Verdict::suspicious;
     std::size_t file = 0; // which of the files it comes from
 
+    // It finds commands or code that only do something in a script. In a text, such as a write-up
+    // about hacking, they are only words.
+    bool is_about_scripts = false;
+
     bool operator==(const RuleInfo&) const = default;
 };
 

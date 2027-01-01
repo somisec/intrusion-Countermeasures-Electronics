@@ -256,13 +256,13 @@ TEST_P(EveryEngine, FindsTextsAnywhereInAHugeFile)
 TEST_P(EveryEngine, KnowsWhatTheRulesSayAboutThemselves)
 {
     const auto rules =
-        load({{"one.yar", "rule a { meta: description = \"Looks odd\" "
+        load({{"one.yar", "rule a { meta: description = \"Looks odd\" ice_about = \"scripts\" "
                           "condition: true }"},
               {"two.yar", "rule b { meta: ice_verdict = \"malicious\" author = \"x\" "
                           "score = 5 condition: true }"
                           "rule a { condition: true }"}});
 
-    const std::vector<ice::RuleInfo> expected{{"a", "Looks odd", Verdict::suspicious, 0},
+    const std::vector<ice::RuleInfo> expected{{"a", "Looks odd", Verdict::suspicious, 0, true},
                                               {"b", "", Verdict::malicious, 1},
                                               {"a", "", Verdict::suspicious, 1}};
     EXPECT_EQ(rules->rules(), expected);
@@ -287,6 +287,8 @@ TEST_P(EveryEngine, SaysWhichFileHasAMistake)
              "rule a { condition: true } rule a { condition: true }",
              "rule a { strings: $x = \"abc\" condition: $y }",
              "rule a { meta: ice_verdict = \"terrible\" condition: true }",
+             "rule a { meta: ice_about = \"pictures\" ice_verdict = \"malicious\" condition: true "
+             "}",
              "include \"other.yar\"",
              "import \"pe\"",
          }) {

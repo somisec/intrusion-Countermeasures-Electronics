@@ -54,14 +54,23 @@ std::vector<std::uint8_t> compile_rules([[maybe_unused]] const std::vector<RuleF
 #endif
 }
 
-std::optional<Verdict> to_rule_verdict(std::string_view text)
+std::string take_over(RuleInfo& rule, std::string_view name, std::string text)
 {
-    for (const Verdict verdict : {Verdict::suspicious, Verdict::malicious}) {
-        if (text == to_string(verdict)) {
-            return verdict;
+    if (name == "description") {
+        rule.description = std::move(text);
+    } else if (name == "ice_verdict") {
+        if (text != to_string(Verdict::suspicious) && text != to_string(Verdict::malicious)) {
+            return "ice_verdict has to be \"suspicious\" or \"malicious\"";
         }
+        rule.verdict =
+            text == to_string(Verdict::malicious) ? Verdict::malicious : Verdict::suspicious;
+    } else if (name == "ice_about") {
+        if (text != "scripts") {
+            return "ice_about can only be \"scripts\"";
+        }
+        rule.is_about_scripts = true;
     }
-    return std::nullopt;
+    return {};
 }
 
 } // namespace ice

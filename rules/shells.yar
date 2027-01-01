@@ -7,6 +7,7 @@
 rule reverse_shell {
     meta:
         description = "A command that gives somebody else control of a computer"
+        ice_about = "scripts"
     strings:
         $bash1 = "sh -i >& /d\x65v/tcp/"
         $bash2 = "exec 5<>/d\x65v/tcp/"
