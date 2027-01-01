@@ -1,0 +1,141 @@
+# Throws damaged data at every parser of ICE for 24 hours of processor time: twelve with libFuzzer,
+# and then twelve with AFL++, which has other ideas for what to damage. Start it by hand:
+# Actions > 24-hour test > Run workflow. Because there are four processes for every parser, it takes
+# about seven hours.
+name: 24-hour test
+
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: How long libFuzzer and AFL++ have to go on, each with four processes
+        type: number
+        default: 3
+
+permissions:
+  contents: read
+
+env:
+  HOURS: ${{ inputs.hours || 3 }}
+
+defaults:
+  run:
+    shell: bash # so a mistake in the middle of a pipe counts as well
+
+# See build.yml for the long codes after "uses:".
+jobs:
+  libfuzzer:
+    name: ${{ matrix.parser }}, libFuzzer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        parser: [checked_files, command, file_type, inflate, old_methods, program, rule, scan_messages, shortcut, zip]
+    env:
+      VCPKG_ROOT: /usr/local/share/vcpkg
+      FUZZER: build/linux-fuzz/fuzz/${{ matrix.parser }}_fuzzer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: |
+          cmake --preset linux-fuzz
+          cmake --build --preset linux-fuzz --target ${{ matrix.parser }}_fuzzer
+
+      # Every run goes on where the last one has stopped.
+      - name: Get the interesting data from earlier runs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: corpus
+          key: corpus-${{ matrix.parser }}-${{ github.run_id }}
+          restore-keys: corpus-${{ matrix.parser }}-
+
+      # A crash isn't the only mistake. Nothing may take longer than 20 seconds or need 3 GB either.
+      - name: Throw damaged data at it
+        run: |
+          mkdir -p corpus crash
+          "$FUZZER" -fork=4 -max_total_time=$((HOURS * 3600)) -max_len=20000 \
+            -timeout=20 -ignore_timeouts=0 -rss_limit_mb=3000 -ignore_ooms=0 \
+            -artifact_prefix=crash/ corpus rules tests/packed 2>&1 | tail -n 100
+
+      - name: Show the data that broke it
+        if: failure()
+        run: for file in crash/*; do echo "$file"; base64 "$file"; done
+
+      - name: Keep the interesting data for the next run
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: corpus
+          key: corpus-${{ matrix.parser }}-${{ github.run_id }}
+
+      - name: Keep it for AFL++
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: corpus-${{ matrix.parser }}
+          path: corpus/
+          retention-days: 7
+
+  afl:
+    name: ${{ matrix.parser }}, AFL++
+    needs: libfuzzer
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        parser: [checked_files, command, file_type, inflate, old_methods, program, rule, scan_messages, shortcut, zip]
+    env:
+      VCPKG_ROOT: /usr/local/share/vcpkg
+      FUZZER: build/linux-fuzz/fuzz/${{ matrix.parser }}_fuzzer
+      AFL_NO_UI: 1
+      AFL_QUIET: 1
+      AFL_SKIP_CPUFREQ: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the interesting data that libFuzzer has found
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: corpus-${{ matrix.parser }}
+          path: corpus
+
+      - name: Install AFL++
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q afl++
+
+      # AFL++ comes with its own compiler, and that one can't look for C++ modules.
+      - name: Build
+        run: |
+          cmake --preset linux-fuzz \
+            -D CMAKE_CXX_COMPILER=afl-clang-fast++ -D CMAKE_CXX_SCAN_FOR_MODULES=OFF
+          cmake --build --preset linux-fuzz --target ${{ matrix.parser }}_fuzzer
+
+      - name: Throw damaged data at it
+        run: |
+          echo core | sudo tee /proc/sys/kernel/core_pattern
+          for name in first second third fourth; do
+            role=$([ $name = first ] && echo -M || echo -S)
+            afl-fuzz $role $name -i corpus -o found -V $((HOURS * 3600)) -t 20000 \
+              -- "$FUZZER" > $name.log 2>&1 &
+          done
+          wait
+          tail -n 4 ./*.log
+          grep -E "execs_done|corpus_count|saved_crashes|saved_hangs" found/*/fuzzer_stats
+          test "$(ls found | wc -l)" = 4
+
+      # AFL++ only writes down what it has found, and doesn't call that a mistake of its own.
+      - name: Show the data that broke it
+        run: |
+          shopt -s nullglob
+          broken=(found/*/crashes/id* found/*/hangs/id*)
+          for file in "${broken[@]}"; do echo "$file"; base64 "$file"; done
+          test ${#broken[@]} = 0
