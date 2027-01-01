@@ -51,6 +51,16 @@ bool is_on_another_pc(const std::filesystem::path& path)
            GetDriveTypeW(drive.c_str()) == DRIVE_REMOTE;
 }
 
+// Windows can run ICE on an ARM processor, by translating its code all the time. But in the
+// sandbox, no memory can become code.
+bool has_arm_processor()
+{
+    USHORT of_this_program = 0;
+    USHORT of_the_pc = 0;
+    return IsWow64Process2(GetCurrentProcess(), &of_this_program, &of_the_pc) &&
+           of_the_pc == IMAGE_FILE_MACHINE_ARM64;
+}
+
 std::uint64_t to_number(HANDLE handle)
 {
     return reinterpret_cast<std::uintptr_t>(handle);
@@ -93,6 +103,11 @@ ScanWorker::ScanWorker(const WorkerSettings& settings)
         }
         throw NoWorker(error.what());
     } catch (const std::exception& error) { // from the pipe, or a message that makes no sense
+        if (settings.sandbox && has_arm_processor()) {
+            throw NoWorker("the sandbox doesn't work on a PC with an ARM processor yet. With "
+                           "--no-sandbox, ICE can look into files without it, but that's less "
+                           "safe");
+        }
         throw NoWorker(
             std::format("{} doesn't work: {}", to_display(settings.program), error.what()));
     }
@@ -209,6 +224,22 @@ void WorkerLine::send(const OpenFile& file, ScanOrder order)
         bytes_left_ = largest_answer;
     }
     order.file = worker_->give(file);
+    send(order);
+}
+
+void WorkerLine::send(std::string text)
+{
+    bytes_ = 0;
+    stop_at_ = text.size();
+    looks_inside_ = false;
+    files_left_ = 0;
+    ScanOrder order;
+    order.text = std::move(text);
+    send(order);
+}
+
+void WorkerLine::send(const ScanOrder& order)
+{
     try {
         pipe_->send(to_bytes(order));
     } catch (const std::exception& error) {

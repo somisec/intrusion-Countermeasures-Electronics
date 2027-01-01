@@ -99,14 +99,24 @@ function Send-Message($window, $message, $wparam, $lparam) {
         throw "The window doesn't take the message $message"
     }
 }
+function Read-Dialog {
+    try {
+        $dialog = [Windows.Automation.AutomationElement]::FromHandle((Find-Dialog))
+        $dialog.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) |
+            ForEach-Object { "  $($_.Current.AutomationId): $($_.Current.Name)" }
+    } catch {} # it has just closed
+}
 Send-Message (Find-Watcher) 0x8001 0 0x405 # the same as a click on the message
 Wait-Until { (Find-Dialog) -ne 0 } 'the dialog opened'
-$dialog = [Windows.Automation.AutomationElement]::FromHandle((Find-Dialog))
-$dialog.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) |
-    ForEach-Object { "  $($_.Current.AutomationId): $($_.Current.Name)" }
+Read-Dialog
 Send-Message (Find-Dialog) 0x466 100 0 # the same as a click on "Move to quarantine"
 Wait-Until { -not (Test-Path "$HOME\fake-virus.txt") } 'the file is in quarantine'
 Invoke-Ice quarantine
+
+'== The files that ICE is not sure about'
+Wait-Until { (Read-Dialog) -match 'renamed\.pdf\.exe' } 'there is a second dialog'
+Read-Dialog
+if ((Read-Dialog) -match 'notes\.md') { throw 'A text can not run, so nobody has to hear about it' }
 
 '== What it needs while nothing happens'
 # The worker ends after 30 seconds without a new file. If this fails, other programs didn't

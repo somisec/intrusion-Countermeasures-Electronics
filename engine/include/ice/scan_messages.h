@@ -6,6 +6,7 @@
 #include "ice/program_info.h"
 #include "ice/rule_info.h"
 #include "ice/sha256.h"
+#include "ice/shortcut_info.h"
 #include "ice/signs.h"
 
 #include <cstdint>
@@ -47,6 +48,10 @@ struct ScanOrder {
     std::uint64_t size = 0;       // of a new file, when ICE opened it
     std::string extension;        // of a new file, such as ".exe"
     bool look_inside = false;     // of a new file: whether to say what is inside a program
+
+    // Or there is no file, and the worker should look at this. Malware can be a command in the
+    // registry, and nothing else.
+    std::string text{};
 };
 
 // How far the worker has come. It also says this now and then while it reads a large file, so
@@ -90,6 +95,7 @@ struct FileReport {
     std::optional<ProgramInfo> program;
     std::string program_problem; // why there is nothing about the program. Empty if there is
 
+    std::optional<ShortcutInfo> shortcut;         // only for a shortcut
     std::vector<ArchiveProblem> archive_problems; // only for an archive
 };
 

@@ -55,6 +55,11 @@ public:
 
     void carry_out(const ScanOrder& order)
     {
+        if (order.file == 0) {
+            inspector_.read_text(order.text);
+            send(pipe_, inspector_.report());
+            return;
+        }
         const bool is_done = read_file(order);
         // From here on, this program doesn't have the file open anymore.
         if (!is_done) {

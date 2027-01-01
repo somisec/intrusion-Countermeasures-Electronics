@@ -3,6 +3,7 @@
 rule powershell_hidden_command {
     meta:
         description = "A PowerShell command that tries not to be seen"
+        ice_about = "scripts"
     strings:
         // "wide" also finds it in shortcuts, which store text in that form.
         $powershell = "powersh\x65ll" nocase ascii wide

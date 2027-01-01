@@ -30,6 +30,9 @@ struct Reason {
 
     // If this is about a file in an archive, its name.
     std::string file_inside{};
+
+    // ICE has found commands or code. They only do something if the file is a script.
+    bool is_about_scripts = false;
 };
 
 // The result of scanning one file. It starts out clean, and every finding can

@@ -2,12 +2,15 @@
 #include "contents_inspector.h"
 
 #include "ice/byte_io.h"
+#include "ice/command_tricks.h"
 #include "ice/learned_model.h"
 #include "ice/program_reader.h"
+#include "ice/shortcut_reader.h"
 #include "ice/signs.h"
 
 #include <algorithm>
 #include <exception>
+#include <iterator>
 #include <utility>
 
 namespace ice::platform {
@@ -30,6 +33,7 @@ void ContentsInspector::start(std::uint64_t size, std::string extension)
     has_signature_ = false;
     program_.reset();
     program_problem_.clear();
+    shortcut_.reset();
     sha256_.emplace();
 }
 
@@ -46,6 +50,19 @@ void ContentsInspector::add(std::span<const std::uint8_t> block)
     sha256_->update(block);
     if (!rules_left_out_) {
         rules_->add(block);
+    }
+}
+
+void ContentsInspector::look_again(Contents& contents, bool look_inside)
+{
+    if (type_ == FileType::windows_program) {
+        read_program(contents, look_inside);
+    } else if (type_ == FileType::shortcut) {
+        try {
+            shortcut_ = read_shortcut(contents);
+        } catch (const DamagedData&) {
+            // Windows can't open it either.
+        }
     }
 }
 
@@ -80,6 +97,7 @@ FileReport ContentsInspector::report()
     report.has_signature = has_signature_;
     report.program = std::move(program_);
     report.program_problem = std::move(program_problem_);
+    report.shortcut = std::move(shortcut_);
     if (rules_left_out_) {
         return report;
     }
@@ -88,6 +106,13 @@ FileReport ContentsInspector::report()
             rules_->start(0);
         }
         report.matches = rules_->finish();
+        // In a write-up, commands are only words. But in a program, or in a document with macros,
+        // they can be a part of something that runs.
+        if (type_ != FileType::unknown && type_ != FileType::sqlite) {
+            for (RuleInfo& rule : report.matches) {
+                rule.is_about_scripts = false;
+            }
+        }
     } catch (const RulesTooSlow& error) {
         report.matches.push_back({.name = "too_slow",
                                   .description = std::string(error.what()) +
@@ -96,6 +121,9 @@ FileReport ContentsInspector::report()
                                   .verdict = Verdict::suspicious});
     } catch (const std::exception& error) {
         report.problem = error.what();
+    }
+    if (report.shortcut) {
+        std::ranges::move(tricks_in(*report.shortcut), std::back_inserter(report.matches));
     }
     return report;
 }

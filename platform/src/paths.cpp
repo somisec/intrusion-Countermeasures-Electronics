@@ -3,10 +3,9 @@
 
 #include "ice/platform/text.h"
 #include "ice/platform/windows_error.h"
+#include "known_folder.h"
 
 #include <windows.h>
-// This one only works after windows.h.
-#include <shlobj.h>
 
 #include <algorithm>
 #include <format>
@@ -24,7 +23,8 @@ constexpr std::wstring_view long_network_prefix = LR"(\\?\UNC\)";
 constexpr std::wstring_view network_prefix = LR"(\\)";
 constexpr std::wstring_view device_prefix = LR"(\\.\)";
 
-// One of the folders that Windows knows by a name. Empty if it doesn't exist.
+} // namespace
+
 std::filesystem::path known_folder(const KNOWNFOLDERID& id)
 {
     PWSTR text = nullptr;
@@ -32,8 +32,6 @@ std::filesystem::path known_folder(const KNOWNFOLDERID& id)
     const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owner(text, &CoTaskMemFree);
     return SUCCEEDED(result) ? std::filesystem::path(text) : std::filesystem::path();
 }
-
-} // namespace
 
 std::filesystem::path to_long_path(const std::filesystem::path& path)
 {

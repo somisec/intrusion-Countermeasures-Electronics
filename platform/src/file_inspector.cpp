@@ -71,9 +71,7 @@ bool FileInspector::read(HANDLE file, std::uint64_t most_bytes, const Listener& 
     }
     contents_ = FileContents(file, file_bytes_);
     if (std::exchange(state_, State::at_the_end) == State::reading) {
-        if (inspector_.type() == FileType::windows_program) {
-            inspector_.read_program(contents_, look_inside_);
-        }
+        inspector_.look_again(contents_, look_inside_);
         if (!inspector_.rules_left_out()) {
             open_archive();
         }
@@ -87,6 +85,13 @@ bool FileInspector::read(HANDLE file, std::uint64_t most_bytes, const Listener& 
         listener.on_progress();
     }
     return !archive_;
+}
+
+void FileInspector::read_text(std::string_view text)
+{
+    start(text.size(), {}, false);
+    inspector_.add({reinterpret_cast<const std::uint8_t*>(text.data()), text.size()});
+    state_ = State::at_the_end;
 }
 
 bool FileInspector::read_file(HANDLE file, std::uint64_t stop_at, const Listener& listener)
@@ -197,9 +202,7 @@ void FileInspector::end_file_inside(const Listener& listener)
         file_inside_ = nullptr;
         return;
     }
-    if (inspector_.type() == FileType::windows_program) {
-        inspector_.read_program(*file.contents, false);
-    }
+    inspector_.look_again(*file.contents, false);
     const bool is_damaged = file.contents->is_damaged();
     if (!file.is_listed && is_damaged && place_ == 0) {
         file_inside_ = nullptr; // it only looked like a file

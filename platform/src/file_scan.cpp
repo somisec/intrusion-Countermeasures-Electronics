@@ -93,6 +93,18 @@ std::optional<FileReport> wait_for_report(WorkerLine& line, const std::filesyste
     }
 }
 
+// Two workers have broken over the same file, and the second one had nothing else to do. So it's
+// the file, and somebody may have made it to attack ICE.
+RuleInfo breaks_the_worker(const WorkerLost& error)
+{
+    return {.name = "breaks_the_worker",
+            .description = std::format("the program that looks into files can't deal with this "
+                                       "one: {}. Either that's a mistake in ICE, or somebody has "
+                                       "made it to attack ICE",
+                                       error.what()),
+            .verdict = Verdict::suspicious};
+}
+
 // Gives the result of `work`, or what its exception says about the file.
 template <typename Work> auto result_of(Work work) -> decltype(work())
 {
@@ -250,7 +262,7 @@ ScanResult FileScanner::decide(const std::filesystem::path& path, const FileRepo
     if (inside) {
         std::erase_if(matches, [&inside](const RuleInfo& rule) { return inside->has(rule); });
     }
-    const std::string trick = misleading_name(report.type, name_of(path), report.is_archive);
+    const std::string trick = misleading_name(report, name_of(path));
     if (!trick.empty()) {
         matches.push_back(
             {.name = "misleading_name", .description = trick, .verdict = Verdict::suspicious});
@@ -298,27 +310,20 @@ ScanResult FileScanner::decide(const std::filesystem::path& path, const FileRepo
     return result;
 }
 
-// Two workers have broken over this file, and the second one had nothing else to do. So it's
-// the file, and somebody may have made it to attack ICE.
 ScanResult FileScanner::result_if_it_breaks_the_worker(const std::filesystem::path& path,
                                                        const WorkerLost& error) const
 {
     FileReport report;
     report.hash = hash_file(path); // so the user can trust the file, or find out more about it
-    report.matches.push_back(
-        {.name = "breaks_the_worker",
-         .description = std::format("the program that looks into files can't deal with this one: "
-                                    "{}. Either that's a mistake in ICE, or somebody has made the "
-                                    "file to attack it",
-                                    error.what()),
-         .verdict = Verdict::suspicious});
+    report.matches.push_back(breaks_the_worker(error));
     return decide(path, report, std::nullopt);
 }
 
 // If the caller wants to know more than the result, the rest goes to `details`.
 std::optional<ScanResult> FileScanner::scan_with(WorkerLine& line,
                                                  const std::filesystem::path& path,
-                                                 std::uint64_t most_bytes, FileDetails* details)
+                                                 std::uint64_t most_bytes, FileDetails* details,
+                                                 bool look_inside)
 {
     std::optional<OpenFile> file = open_for_reading(path);
     const std::optional<FileMark> mark = checked_ != nullptr ? mark_of(*file) : std::nullopt;
@@ -351,7 +356,7 @@ std::optional<ScanResult> FileScanner::scan_with(WorkerLine& line,
                       .is_new = true,
                       .size = file->size(),
                       .extension = extension_of(path),
-                      .look_inside = details != nullptr});
+                      .look_inside = look_inside});
     std::uint64_t bytes = 0;
     std::optional<FileReport> report =
         wait_for_report(line, path, bytes, on_file_inside, on_end_of_file);
@@ -376,16 +381,17 @@ std::optional<ScanResult> FileScanner::scan_with(WorkerLine& line,
         details->type = report->type;
         details->program = std::move(report->program);
         details->program_problem = std::move(report->program_problem);
+        details->shortcut = std::move(report->shortcut);
     }
     return result;
 }
 
 std::optional<ScanResult> FileScanner::read_and_decide(const std::filesystem::path& path,
                                                        std::uint64_t most_bytes,
-                                                       FileDetails* details)
+                                                       FileDetails* details, bool look_inside)
 {
     try {
-        return scan_with(shared_line(), path, most_bytes, details);
+        return scan_with(shared_line(), path, most_bytes, details, look_inside);
     } catch (const WorkerLost&) {
         // It could also be the fault of a file from another thread. So this one gets a second
         // chance, with a worker that looks at nothing else.
@@ -394,7 +400,7 @@ std::optional<ScanResult> FileScanner::read_and_decide(const std::filesystem::pa
     try {
         const std::unique_lock turn = workers_.wait_for_turn();
         WorkerLine line(workers_.one_more());
-        return scan_with(line, path, most_bytes, details);
+        return scan_with(line, path, most_bytes, details, look_inside);
     } catch (const WorkerLost& error) {
         workers_.make_sure_that_they_work();
         return result_if_it_breaks_the_worker(path, error);
@@ -426,13 +432,38 @@ std::optional<ScanResult> FileScanner::scan(const std::filesystem::path& path,
     });
 }
 
-FileDetails FileScanner::inspect(const std::filesystem::path& path)
+FileDetails FileScanner::inspect(const std::filesystem::path& path, bool look_inside)
 {
     FileDetails details;
     details.result = result_of([&] {
-        return read_and_decide(path, std::numeric_limits<std::uint64_t>::max(), &details).value();
+        constexpr std::uint64_t no_limit = std::numeric_limits<std::uint64_t>::max();
+        return read_and_decide(path, no_limit, &details, look_inside).value();
     });
     return details;
+}
+
+std::vector<RuleInfo> FileScanner::check_text(const std::string& text)
+{
+    const auto ask = [&text](WorkerLine& line) {
+        line.send(text);
+        std::uint64_t bytes = 0;
+        std::optional<FileReport> report =
+            wait_for_report(line, L"a text", bytes, [](const FileInside&) {}, [] {});
+        return report ? std::move(report->matches) : std::vector<RuleInfo>();
+    };
+    try {
+        return ask(shared_line());
+    } catch (const WorkerLost&) {
+        line_.reset(); // the same as for a file
+    }
+    try {
+        const std::unique_lock turn = workers_.wait_for_turn();
+        WorkerLine line(workers_.one_more());
+        return ask(line);
+    } catch (const WorkerLost& error) {
+        workers_.make_sure_that_they_work();
+        return {breaks_the_worker(error)};
+    }
 }
 
 void FileScanner::start(const std::filesystem::path& path)

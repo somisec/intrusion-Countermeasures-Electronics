@@ -31,9 +31,10 @@ function Hide-WebShell([IO.FileInfo] $file) {
     $file.LastWriteTimeUtc = $old
 }
 
+# The list starts with scripts. In a text, a web shell wouldn't get a line of its own.
 function New-Folder([string] $folder) {
     Copy-Item "$env:ProgramFiles\Git\usr\share" $folder -Recurse
-    Get-ChildItem $folder -Recurse -File | Sort-Object Length -Descending
+    Get-ChildItem $folder -Recurse -File | Sort-Object { $_.Extension -ne '.pl' }, { -$_.Length }
 }
 
 Remove-Item "$env:LOCALAPPDATA\ICE\checked-files-*" -ErrorAction Ignore # from earlier scans

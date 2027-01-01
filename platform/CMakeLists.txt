@@ -13,12 +13,16 @@ add_library(ice_platform STATIC
     include/ice/platform/quarantine.h
     include/ice/platform/scan_worker.h
     include/ice/platform/signature.h
+    include/ice/platform/startup.h
     include/ice/platform/text.h
     include/ice/platform/trusted_files.h
     include/ice/platform/windows_error.h
     src/background.cpp
     src/checked_files_store.cpp
     src/clock.cpp
+    src/com.h
+    src/file_finder.cpp
+    src/file_finder.h
     src/file_hash.cpp
     src/file_scan.cpp
     src/file_state.cpp
@@ -29,6 +33,7 @@ add_library(ice_platform STATIC
     src/folder_contents.h
     src/folder_watch.cpp
     src/folder_watch.h
+    src/known_folder.h
     src/live_scan.cpp
     src/locked_process.cpp
     src/locked_process.h
@@ -39,10 +44,18 @@ add_library(ice_platform STATIC
     src/pipe.cpp
     src/pipe.h
     src/quarantine.cpp
+    src/registry_key.cpp
+    src/registry_key.h
     src/scan_worker.cpp
     src/sha256_stream.cpp
     src/sha256_stream.h
     src/signature.cpp
+    src/startup.cpp
+    src/startup_places.h
+    src/startup_registry.cpp
+    src/startup_services.cpp
+    src/startup_tasks.cpp
+    src/startup_wmi.cpp
     src/text.cpp
     src/trusted_files.cpp
     src/unique_handle.h
@@ -53,7 +66,8 @@ target_compile_definitions(ice_platform PUBLIC
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN ICE_VERSION="${ice_version}")
 target_link_libraries(ice_platform
     PUBLIC ice_engine
-    PRIVATE ice_flags advapi32 bcrypt crypt32 ole32 shell32 shlwapi user32 userenv uuid wintrust
+    PRIVATE ice_flags advapi32 bcrypt crypt32 ole32 oleaut32 shell32 shlwapi taskschd user32 userenv
+            uuid wbemuuid wintrust
 )
 
 # Looks into files. Only ice-worker.exe has this in it, because it runs in the sandbox.

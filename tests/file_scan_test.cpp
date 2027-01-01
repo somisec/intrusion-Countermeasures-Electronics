@@ -15,6 +15,7 @@
 #include "small_program.h"
 #include "temp_folder.h"
 #include "test_program.h"
+#include "test_shortcut.h"
 #include "worker_settings.h"
 
 #include <gtest/gtest.h>
@@ -55,6 +56,12 @@ std::string dotnet_program(bool is_random)
     put(bytes, program.directory(14), 0x1000, 4);
     put(bytes, program.directory(14) + 4, size_of_header, 4);
     return bytes;
+}
+
+std::string text_of(const TestShortcut& shortcut)
+{
+    const std::vector<std::uint8_t> bytes = shortcut.build();
+    return {bytes.begin(), bytes.end()};
 }
 
 class ScanFile : public TempFolder {
@@ -230,6 +237,62 @@ TEST_F(ScanFile, FindsAProgramWithAMisleadingName)
     knowledge_.trusted = ice::HashList(
         "trusted", {ice::start_of(ice::platform::hash_file(in_folder(L"holiday.jpg")))});
     EXPECT_EQ(scan(in_folder(L"holiday.jpg")).verdict(), Verdict::clean);
+}
+
+TEST_F(ScanFile, KnowsWhereCommandsAreOnlyWords)
+{
+    use_rules(R"(rule a { meta: ice_about = "scripts"
+                          strings: $a = "start evil" condition: $a })");
+    EXPECT_TRUE(scan(write(L"notes.txt", "start evil")).reasons().at(0).is_about_scripts);
+
+    // A document like that can have macros in it.
+    const std::string old_word("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", 8);
+    const ice::ScanResult result = scan(write(L"invoice.doc", old_word + "start evil"));
+    EXPECT_FALSE(result.reasons().at(0).is_about_scripts);
+}
+
+// Malware can be nothing but a command in the registry. The same rules apply there.
+TEST_F(ScanFile, ChecksATextWithoutAFile)
+{
+    use_rules(R"(rule a { strings: $a = "start evil" condition: $a }
+                 rule b { strings: $b = "start evil" condition: $b at 0 })");
+    FileScanner scanner(knowledge_, *workers_);
+    EXPECT_EQ(scanner.check_text("cmd /c start evil").size(), 1U);
+    EXPECT_EQ(scanner.check_text("start evil").size(), 2U);
+    EXPECT_TRUE(scanner.check_text("cmd /c start good").empty());
+    EXPECT_TRUE(scanner.check_text("").empty());
+
+    // It doesn't matter what came before.
+    EXPECT_EQ(scanner.scan(write(L"a.txt", "start evil")).reasons().size(), 2U);
+    EXPECT_EQ(scanner.check_text("start evil").size(), 2U);
+}
+
+// A shortcut is a command in a file. Attackers send them in ZIP files, and call them a document.
+TEST_F(ScanFile, KnowsWhatAShortcutStarts)
+{
+    const TestShortcut harmless{.folders = {u"C:\\", u"App", u"app.exe"}, .arguments = u"-one"};
+    const ice::platform::FileDetails details =
+        FileScanner(knowledge_, *workers_).inspect(write(L"app.lnk", text_of(harmless)));
+    EXPECT_EQ(details.type, ice::FileType::shortcut);
+    EXPECT_EQ(details.result.verdict(), Verdict::clean);
+    ASSERT_TRUE(details.shortcut.has_value());
+    EXPECT_EQ(details.shortcut->targets, std::vector<std::string>{"C:\\App\\app.exe"});
+    EXPECT_EQ(details.shortcut->arguments, "-one");
+
+    const TestShortcut with_script{.arguments = u"/i:C:\\a.txt scrobj.dll",
+                                   .target_with_variables = u"%windir%\\System32\\regsvr32.exe"};
+    const ice::ScanResult result = scan(write(L"b.lnk", text_of(with_script)));
+    EXPECT_EQ(result.verdict(), Verdict::suspicious);
+    ASSERT_EQ(result.reasons().size(), 1U);
+    EXPECT_EQ(result.reasons()[0].detail,
+              "it runs a script that looks like something else (disguised_script)");
+
+    const TestShortcut console{.local_path = "C:\\Windows\\System32\\cmd.exe"};
+    EXPECT_EQ(scan(write(L"console.lnk", text_of(console))).verdict(), Verdict::clean);
+    EXPECT_EQ(scan(write(L"invoice.pdf.lnk", text_of(console))).verdict(), Verdict::suspicious);
+
+    // Windows can't open this one, and that's no reason for a warning.
+    EXPECT_EQ(scan(write(L"cut.lnk", text_of(harmless).substr(0, 60))).verdict(), Verdict::clean);
 }
 
 TEST_F(ScanFile, KnowsWhatAFileReallyIs)

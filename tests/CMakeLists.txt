@@ -13,6 +13,8 @@ add_executable(engine_tests
     builtin_rules_test.cpp
     changed_files_test.cpp
     checked_files_test.cpp
+    command_line_test.cpp
+    command_tricks_test.cpp
     entropy_test.cpp
     file_type_test.cpp
     hash_list_test.cpp
@@ -29,6 +31,7 @@ add_executable(engine_tests
     rule_test.cpp
     scan_messages_test.cpp
     score_test.cpp
+    shortcut_reader_test.cpp
     sha256_test.cpp
     signs_test.cpp
     test_program.h
@@ -47,9 +50,11 @@ if(ICE_YARA_X)
 endif()
 gtest_discover_tests(engine_tests ${time_to_list_tests})
 
-# For compare-with-pefile.py and compare-with-zipfile.py.
+# For compare-with-pefile.py, compare-with-zipfile.py and compare-shortcuts.ps1.
 add_executable(program_dump program_dump.cpp)
 target_link_libraries(program_dump PRIVATE ice_model ice_flags)
+add_executable(shortcut_dump shortcut_dump.cpp)
+target_link_libraries(shortcut_dump PRIVATE ice_parsers ice_flags)
 add_executable(zip_dump zip_dump.cpp)
 target_link_libraries(zip_dump PRIVATE ice_parsers ice_flags)
 
@@ -98,6 +103,7 @@ if(WIN32)
         archive_scan_test.cpp
         broken_worker_test.cpp
         checked_files_store_test.cpp
+        file_finder_test.cpp
         file_hash_test.cpp
         file_scan_test.cpp
         file_walk_test.cpp
@@ -108,8 +114,10 @@ if(WIN32)
         sandbox_test.cpp
         signature_test.cpp
         small_program.h
+        startup_test.cpp
         temp_folder.h
         test_program.h
+        test_shortcut.h
         test_zip.h
         text_test.cpp
         trusted_files_test.cpp
@@ -119,6 +127,8 @@ if(WIN32)
     )
     target_link_libraries(platform_tests PRIVATE
         ice_model ice_platform ice_flags GTest::gtest_main userenv ws2_32)
+    # Most of the library is for its own use, and some of that needs tests as well.
+    target_include_directories(platform_tests PRIVATE "${CMAKE_SOURCE_DIR}/platform/src")
     target_compile_definitions(platform_tests PRIVATE
         ICE_WORKER=L"$<TARGET_FILE:ice-worker>" ICE_TEST_WORKER=L"$<TARGET_FILE:test_worker>")
     add_dependencies(platform_tests ice-worker test_worker)
@@ -129,6 +139,7 @@ if(WIN32)
         finding_filter_test.cpp
         options_test.cpp
         program_text_test.cpp
+        startup_text_test.cpp
         temp_folder.h
     )
     target_link_libraries(app_tests PRIVATE ice_app ice_flags GTest::gtest_main)
@@ -178,6 +189,23 @@ if(WIN32)
         COMMAND ${scan} "${rules}" --rules "${rules}/greeting.yar")
     set_tests_properties(ice.scan_uses_more_rules PROPERTIES PASS_REGULAR_EXPRESSION
         "Loaded 1 rule from greeting.yar.+suspicious: .+greeting.txt.+rule: A friendly greeting .greeting.+Found 1 suspicious file\\.")
+
+    # Write-ups about hacking have the same commands in them as an attack, but they can't run.
+    set(texts "${CMAKE_CURRENT_SOURCE_DIR}/texts")
+    add_test(NAME ice.scan_puts_texts_into_one_line
+        COMMAND ${scan} "${texts}" --all --rules "${texts}/command.yar")
+    set_tests_properties(ice.scan_puts_texts_into_one_line PROPERTIES
+        PASS_REGULAR_EXPRESSION
+        "suspicious: .+script.cmd.+Found 1 suspicious file\\..+Found commands from attacks in 1 text, .+Add --show-texts"
+        FAIL_REGULAR_EXPRESSION "suspicious: .+notes.md")
+    add_test(NAME ice.scan_shows_texts
+        COMMAND ${scan} "${texts}" --all --rules "${texts}/command.yar" --show-texts)
+    set_tests_properties(ice.scan_shows_texts PROPERTIES
+        PASS_REGULAR_EXPRESSION "suspicious: .+notes.md.+Found commands from attacks in 1 text, ")
+    add_test(NAME ice.scan_shows_a_text_if_somebody_asks_about_it
+        COMMAND ${scan} "${texts}/notes.md" --rules "${texts}/command.yar")
+    set_tests_properties(ice.scan_shows_a_text_if_somebody_asks_about_it PROPERTIES
+        PASS_REGULAR_EXPRESSION "suspicious: .+notes.md")
 
     add_test(NAME ice.scan_explains_a_mistake_in_a_rule
         COMMAND ${scan} "${rules}" --rules "${rules}/broken.yar" --engine ice)

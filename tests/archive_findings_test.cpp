@@ -66,6 +66,17 @@ FileReport suspicious_report()
     return report;
 }
 
+TEST_F(Findings, KnowShortcutsThatLookLikeADocument)
+{
+    FileReport report;
+    report.type = ice::FileType::shortcut;
+    report.shortcut = {.targets = {"cmd.exe"}};
+    add("folder/invoice.pdf.lnk", report);
+    EXPECT_EQ(result().verdict(), Verdict::suspicious);
+    ASSERT_EQ(result().reasons().size(), 1U);
+    EXPECT_EQ(result().reasons()[0].file_inside, "folder/invoice.pdf.lnk");
+}
+
 TEST_F(Findings, AreEmptyForAHarmlessArchive)
 {
     add("a.txt");

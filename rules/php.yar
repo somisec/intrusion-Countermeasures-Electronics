@@ -9,6 +9,7 @@
 rule php_web_shell {
     meta:
         description = "PHP code that runs whatever somebody sends to a web page"
+        ice_about = "scripts"
     strings:
         $system1 = "syst\x65m($_GET" nocase
         $system2 = "syst\x65m($_POST" nocase
@@ -51,6 +52,7 @@ rule php_web_shell {
 rule php_hidden_code {
     meta:
         description = "PHP code that hides what it does"
+        ice_about = "scripts"
     strings:
         $base64 = "\x65val(base64_decode(" nocase
         $inflate = "\x65val(gzinflate(" nocase
@@ -64,6 +66,7 @@ rule php_hidden_code {
 rule php_reverse_shell {
     meta:
         description = "PHP code that gives somebody else control of the server"
+        ice_about = "scripts"
     strings:
         // From the best-known one. Most of the others are copies of it.
         $known = "uname -a; w; id; /bin/sh \x2Di"

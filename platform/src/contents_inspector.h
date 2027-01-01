@@ -38,14 +38,17 @@ public:
     // Whether this is the disk of a virtual machine, and only its hash counts.
     [[nodiscard]] bool rules_left_out() const noexcept { return rules_left_out_; }
 
-    // Call this at the end of the file, if it's a Windows program. With `look_inside`, the report
-    // has everything that is in there. Without it, there is only what the score needs.
-    void read_program(Contents& contents, bool look_inside);
+    // Call this at the end of the file. Programs and shortcuts need another look, because what is
+    // at their start says where to find the rest. With `look_inside`, the report has everything
+    // that is in a program. Without it, there is only what the score needs.
+    void look_again(Contents& contents, bool look_inside);
 
-    // What it knows at the end of the file. The rules can need some time here.
+    // What it knows after that. The rules can need some time here.
     [[nodiscard]] FileReport report();
 
 private:
+    void read_program(Contents& contents, bool look_inside);
+
     std::unique_ptr<RuleScan> rules_;
     std::string extension_;
     std::uint64_t size_ = 0;
@@ -57,6 +60,7 @@ private:
     bool has_signature_ = false;
     std::optional<ProgramInfo> program_;
     std::string program_problem_;
+    std::optional<ShortcutInfo> shortcut_;
     std::optional<Sha256Stream> sha256_; // only from the start of a file to its end
 };
 

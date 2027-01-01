@@ -54,9 +54,11 @@
     report.type = ice::FileType::windows_program;
     report.is_archive = true;
     report.rules_left_out = true;
-    report.matches = {
-        {.name = "one", .description = "ett", .verdict = ice::Verdict::suspicious},
-        {.name = "two", .description = "två ord", .verdict = ice::Verdict::malicious}};
+    report.matches = {{.name = "one", .description = "ett", .verdict = ice::Verdict::suspicious},
+                      {.name = "two",
+                       .description = "två ord",
+                       .verdict = ice::Verdict::malicious,
+                       .is_about_scripts = true}};
     report.problem = "a problem";
     report.signs = {{ice::Sign::random_code, ".text"}, {ice::Sign::no_resources, ""}};
     report.learned = {.points = 70,
@@ -67,5 +69,16 @@
     report.program = example_program();
     report.program_problem = "another problem";
     report.archive_problems = {ice::ArchiveProblem::list_damaged, ice::ArchiveProblem::too_much};
+    return report;
+}
+
+[[nodiscard]] inline ice::FileReport example_report_about_a_shortcut()
+{
+    ice::FileReport report;
+    report.type = ice::FileType::shortcut;
+    report.shortcut = {.targets = {"C:\\one.exe", "%windir%\\två.exe"},
+                       .relative_target = "..\\one.exe",
+                       .arguments = "-x \"y z\"",
+                       .extra_bytes = 0x1'0000'0000};
     return report;
 }

@@ -4,6 +4,7 @@
 #include "archive_text.h"
 #include "knowledge_options.h"
 #include "program_text.h"
+#include "startup_text.h"
 #include "wording.h"
 
 #include "ice/file_type.h"
@@ -73,10 +74,13 @@ std::string what_is_inside(const ice::platform::FileDetails& details, bool show_
         }
         return text;
     }
+    if (details.shortcut) {
+        return describe_shortcut(*details.shortcut);
+    }
     if (!details.program_problem.empty()) {
         return std::format("ICE can't look inside, because {}.", details.program_problem);
     }
-    return "ICE can only look inside Windows programs and ZIP files for now.";
+    return "ICE can only look inside Windows programs, ZIP files and shortcuts for now.";
 }
 
 } // namespace

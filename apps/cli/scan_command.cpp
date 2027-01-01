@@ -3,6 +3,7 @@
 
 #include "finding.h"
 #include "knowledge_options.h"
+#include "progress_line.h"
 #include "quarantine_command.h"
 #include "remembered_files.h"
 #include "wording.h"
@@ -16,8 +17,6 @@
 #include "ice/verdict.h"
 
 #include <windows.h>
-
-#include <io.h>
 
 #include <chrono>
 #include <cstdint>
@@ -43,6 +42,7 @@ struct Options {
     bool show_all = false;
     bool show_errors = false;
     bool show_ignored = false;
+    bool show_texts = false;
 };
 
 unsigned to_thread_count(std::wstring_view word)
@@ -76,6 +76,8 @@ Options read_options(Arguments arguments)
             options.show_errors = true;
         } else if (word == L"--show-ignored") {
             options.show_ignored = true;
+        } else if (word == L"--show-texts") {
+            options.show_texts = true;
         } else if (word.starts_with(L"--")) {
             throw WrongUsage(std::format("there is no option {}", ice::platform::to_utf8(word)));
         } else if (options.target.empty()) {
@@ -91,38 +93,6 @@ Options read_options(Arguments arguments)
     return options;
 }
 
-// Shows how far the scan is, on one line that keeps changing. It stays quiet
-// when the output goes to a file instead of a window.
-class ProgressLine {
-public:
-    void show(std::uint64_t files)
-    {
-        const Clock::time_point now = Clock::now();
-        if (!in_window_ || now < next_update_) {
-            return;
-        }
-        next_update_ = now + std::chrono::milliseconds(200);
-        const std::string text = std::format("\rChecked {} files so far", with_commas(files));
-        std::fwrite(text.data(), 1, text.size(), stderr);
-        visible_ = true;
-    }
-
-    // Wipes the line, so other text can take its place.
-    void clear()
-    {
-        if (visible_) {
-            const std::string blanks = '\r' + std::string(50, ' ') + '\r';
-            std::fwrite(blanks.data(), 1, blanks.size(), stderr);
-            visible_ = false;
-        }
-    }
-
-private:
-    bool in_window_ = _isatty(_fileno(stderr)) != 0;
-    bool visible_ = false;
-    Clock::time_point next_update_{};
-};
-
 void print_error(std::string_view message)
 {
     print_line(stdout, std::format("error: {}", message));
@@ -135,6 +105,7 @@ struct Totals {
     std::uint64_t unchanged = 0; // clean the last time
     std::uint64_t malicious = 0;
     std::uint64_t suspicious = 0;
+    std::uint64_t texts = 0;   // with commands from an attack, but they can't run
     std::uint64_t blocked = 0; // by another antivirus
     std::uint64_t ignored = 0;
     std::uint64_t unreadable = 0;
@@ -202,6 +173,17 @@ void print_summary(const Totals& totals, const Options& options)
         print_line(stdout, "Lists and rules can be wrong. The README explains how to check a file "
                            "before you trust it.");
     }
+    if (totals.texts > 0) {
+        const bool one = totals.texts == 1;
+        print_line(
+            stdout,
+            std::format("Found commands from attacks in {}, such as {}. {} can't run by {}.{}",
+                        count(totals.texts, "text", "texts"),
+                        one ? "a write-up about hacking"
+                            : "write-ups about hacking or saved web pages",
+                        one ? "It" : "They", one ? "itself" : "themselves",
+                        options.show_texts ? "" : " Add --show-texts to see more."));
+    }
     if (totals.ignored > 0) {
         print_line(stdout,
                    std::format("Ignored {}. {}{}",
@@ -256,8 +238,10 @@ ExitCode scan_command(Arguments arguments)
 
     const Clock::time_point start = Clock::now();
     ice::platform::FileWalker files(options.target);
-    // If somebody asks about a single file, ICE always reads it.
-    const bool check_all = options.check_all || !std::filesystem::is_directory(options.target);
+    // If somebody asks about a single file, ICE always reads it, and never leaves anything out.
+    const bool is_one_file = !std::filesystem::is_directory(options.target);
+    const bool check_all = options.check_all || is_one_file;
+    const bool show_texts = options.show_texts || is_one_file;
     RememberedFiles remembered(workers.settings(), knowledge, options.target, check_all);
     ProgressLine progress;
     Totals totals;
@@ -298,13 +282,16 @@ ExitCode scan_command(Arguments arguments)
             totals.checked_bytes += file.size;
             const bool clean = result.verdict() == ice::Verdict::clean;
             const bool ignored = !result.dismissed_because().empty();
-            if (!clean || options.show_all || (ignored && options.show_ignored) ||
-                (incomplete && options.show_errors)) {
+            const bool text = !clean && is_only_a_text(file.path, result);
+            if ((!clean && (!text || show_texts)) || options.show_all ||
+                (ignored && options.show_ignored) || (incomplete && options.show_errors)) {
                 progress.clear();
                 print_line(stdout, describe(file.path, result));
             }
             if (ignored) {
                 ++totals.ignored;
+            } else if (text) {
+                ++totals.texts;
             } else if (!clean) {
                 const bool malicious = result.verdict() == ice::Verdict::malicious;
                 ++(malicious ? totals.malicious : totals.suspicious);
@@ -341,7 +328,7 @@ ExitCode scan_command(Arguments arguments)
     }
     offer_quarantine(findings);
 
-    if (totals.malicious > 0 || totals.suspicious > 0 || totals.blocked > 0) {
+    if (totals.malicious > 0 || totals.suspicious > 0 || totals.texts > 0 || totals.blocked > 0) {
         return ExitCode::malware_found;
     }
     return totals.unreadable > 0 || totals.incomplete_archives > 0 ? ExitCode::incomplete

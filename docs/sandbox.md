@@ -85,8 +85,10 @@ While nothing happens in the background, ICE needs less memory than before: 17 M
 - **A file that takes over the worker can lie,** about itself and about the files that come after it in the same scan. It could call malware clean. The next scan starts with a new worker, but it leaves out the files that seemed to be clean, unless you add `--all`.
 - **A mistake in Windows itself.** The worker still needs Windows to read files, and a mistake in there could open the sandbox. It has far fewer ways to get to one than a normal program.
 - **Some files are open to everybody,** such as `C:\Windows\win.ini`. The worker can read those. There is nothing secret in them, and it can't send them anywhere.
-- **What still happens outside.** `ice hash`, `ice trust` and the quarantine read files from the first byte to the last, but only to calculate a hash or to make a copy. `ice type` looks at the first bytes. And Windows checks the signature of a file if ICE has found something in it, if the [score](score.md) of a program is close to a warning, or if you use `ice inspect`. It has to look into the file for that.
+- **What still happens outside.** `ice hash`, `ice trust` and the quarantine read files from the first byte to the last, but only to calculate a hash or to make a copy. `ice type` looks at the first bytes. And Windows checks the signature of a file if ICE has found something in it, if the [score](score.md) of a program is close to a warning, or if you use `ice inspect` or `ice startup`. It has to look into the file for that.
+- **Commands from the registry.** ICE has to find out which files a command starts, so it takes the text apart outside of the sandbox. The worker only runs the rules on it. That code is small, and it has a [fuzzer](../fuzz/command_fuzzer.cpp) of its own.
 - **ICE can't run from another PC.** Windows doesn't start the sandbox from a network folder.
+- **PCs with an ARM processor.** Windows runs ICE there by translating its code all the time, and that doesn't work in this sandbox. ICE says so, and only looks into files with `--no-sandbox`.
 
 If Windows can't start the sandbox on your PC, ICE says so and stops. It never goes on without it. You can still scan with `--no-sandbox`, but then a file that attacks ICE can do everything that you can do.
 

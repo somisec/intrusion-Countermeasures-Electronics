@@ -2,7 +2,7 @@
 
 A free, open-source antivirus for Windows 11, written in C++. The name comes from cyberpunk fiction such as Neuromancer and Cyberpunk 2077, where ICE guards computers against intruders.
 
-**Status: version 0.2, after stage 2 of 5.** ICE can scan a folder and look inside ZIP files, find code from more than 1,800 malware families, warn about suspicious programs that nobody knows yet, move malware to quarantine and check new files in the background. It can't stop a file from being opened yet, and it doesn't see through packed malware. Keep Microsoft Defender turned on.
+**Status: version 0.2, after stage 3 of 5.** ICE can scan a folder and look inside ZIP files, find code from more than 1,800 malware families, warn about suspicious programs that nobody knows yet, move malware to quarantine and check new files in the background. It can also [check everything that starts with Windows](#what-starts-with-windows), and that comes with version 0.3. It can't stop a file from being opened yet, and it doesn't see through packed malware. Keep Microsoft Defender turned on.
 
 ## Get it
 
@@ -47,6 +47,22 @@ Windows always counts the changes on drive C:, but not on every other drive. If 
 fsutil usn createjournal m=33554432 a=4194304 D:
 ```
 
+### What starts with Windows
+
+Most malware wants to survive a restart, so it lets Windows start it. There are dozens of places for that. This shows everything in there that doesn't belong to Windows, and checks the files:
+
+```powershell
+.\ice.exe startup
+```
+
+```text
+When you sign in:
+  Discord                           Discord Inc.                      C:\Users\me\AppData\Local\Discord\Update.exe
+  my backup                         (not signed)                      C:\Users\me\backup.ps1
+```
+
+If a command is scrambled, or runs something straight from the internet, ICE says so as well. It never changes anything there. [docs/startup.md](docs/startup.md) explains where it looks, what the warnings mean, and how to turn something off.
+
 ### Files that attack ICE
 
 An antivirus reads every file, also those that somebody has made to attack it. So ICE looks into files in a sandbox. If a file ever takes over `ice-worker.exe`, it can't read or change your other files, use the internet or start a program. And if a file breaks it, ICE reports the file and goes on with the others.
@@ -62,7 +78,7 @@ An antivirus reads every file, also those that somebody has made to attack it. S
 
 The first command lets ICE check every new or changed file in your own folder, such as `C:\Users\me`, from now on. It also starts when you sign in to Windows. The second command ends all of that.
 
-While it runs, there is an ice cube next to the clock, maybe behind the little arrow. When ICE finds something, you get a message, and the ice cube gets a dot: red for malware, yellow for something suspicious. Click on it to see the files. ICE asks before it moves malware to quarantine.
+While it runs, there is an ice cube next to the clock, maybe behind the little arrow. When ICE finds something, you get a message, and the ice cube gets a dot: red for malware, yellow for something suspicious. Click on it to see the files. ICE asks before it moves malware to quarantine. Texts with commands from attacks [can't run by themselves](#rules), so there is no message about those.
 
 `start` takes the same options as a scan, and other folders if you want. This uses a [list of known malware](#lists-of-known-malware) and also watches a second drive:
 
@@ -128,7 +144,9 @@ A hash only recognises an exact copy of a file. Rules look for patterns inside i
 - **Malware families.** Each of these rules knows pieces of code from one family, such as the password stealer Lumma, the spy tool Remcos or the ransomware LockBit. They come from [Malpedia](https://malpedia.caad.fkie.fraunhofer.de/) and [ReversingLabs](https://github.com/reversinglabs/reversinglabs-yara-rules), who share them with everybody. [third_party/families](third_party/families/README.md) has the details.
 - **Attacks in scripts,** such as PHP code that runs whatever somebody sends to a web page, or a hidden PowerShell command.
 
-A rule calls a file malicious or suspicious. Suspicious means that ICE isn't sure, and it never moves those files. A write-up about hacking, for example, can contain code from an attack without doing any harm.
+A rule calls a file malicious or suspicious. Suspicious means that ICE isn't sure, and it never moves those files.
+
+A write-up about hacking has the same commands in it as an attack, but it can't run. So a scan only says how many of these texts there are. Add `--show-texts` to see them. Scripts, and documents that can have macros in them, always get a line of their own.
 
 Much of today's malware is packed: its real code is squeezed or encrypted, and only comes out when it runs. The rules can't see that code. [docs/stage-2.md](docs/stage-2.md) shows how easy that is. That's why ICE also looks at [how a program is built](#suspicious-programs).
 
@@ -157,6 +175,7 @@ A scan reports a program as suspicious if its name hides that it is one:
 - `holiday.jpg` is a program and not a picture. A double-click doesn't start it, but other malware can.
 - `invoice.pdf.exe` looks like `invoice.pdf`, because Windows normally doesn't show the last part.
 - An invisible character turns a part of the name around. Then `photo_[...]gpj.exe` looks like `photo_exe.jpg`.
+- `invoice.pdf.lnk` is a shortcut, and Windows never shows that. If it opens a document, all is well. But a shortcut can also [run any command](docs/startup.md#shortcuts).
 
 ### Inside ZIP files
 
@@ -242,10 +261,10 @@ Attackers also use harmless programs, so those end up on lists too. And a rule c
 
 ICE trusts exactly these contents. If the file changes, ICE checks it again. Add `--show-ignored` to a scan to see every file that ICE left out, and why.
 
-Notes and write-ups about hacking contain code from real attacks, so rules find a lot in them. This trusts every file in a folder as it is now:
+This trusts every file in a folder as it is now:
 
 ```powershell
-Get-ChildItem C:\Users\me\write-ups -Recurse -File | ForEach-Object { .\ice.exe trust $_.FullName }
+Get-ChildItem C:\Users\me\my-tools -Recurse -File | ForEach-Object { .\ice.exe trust $_.FullName }
 ```
 
 A folder itself can't be trusted, because malware could hide in it later.
@@ -258,7 +277,7 @@ A folder itself can't be trusted, because malware could hide in it later.
 | 1 | Something went wrong, for example the folder doesn't exist |
 | 2 | The command was typed wrong |
 | 3 | Something malicious or suspicious was found |
-| 4 | Nothing was found, but ICE couldn't read some files, or couldn't look into all of an archive |
+| 4 | Nothing was found, but ICE couldn't read some files, or couldn't look into all of an archive. For `startup`, it can also mean that Windows only shows the rest to administrators |
 
 ## Build it
 
@@ -300,7 +319,7 @@ If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a
 | `tests` | Automated tests |
 | `fuzz` | Throws random data at the parsers, to find crashes |
 | `third_party` | From other projects: [YARA-X](https://virustotal.github.io/yara-x/), which runs the rules, and the [rules for malware families](third_party/families/README.md) |
-| `docs` | [Stage 1](docs/stage-1.md), [stage 2](docs/stage-2.md), [in the background](docs/background.md), [sandbox](docs/sandbox.md), [inside programs](docs/inside-programs.md), [ZIP files](docs/zip-files.md), [score](docs/score.md), [learned model](docs/learned-model.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
+| `docs` | [Stage 1](docs/stage-1.md), [stage 2](docs/stage-2.md), [stage 3](docs/stage-3.md), [what starts with Windows](docs/startup.md), [in the background](docs/background.md), [sandbox](docs/sandbox.md), [inside programs](docs/inside-programs.md), [ZIP files](docs/zip-files.md), [score](docs/score.md), [learned model](docs/learned-model.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
 
 GitHub Actions builds and tests every push. Each run keeps the finished programs under **Artifacts**.
 

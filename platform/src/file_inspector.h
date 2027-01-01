@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ice::platform {
@@ -41,6 +42,9 @@ public:
     // Throws WindowsError if Windows doesn't give it the contents, and std::logic_error without a
     // call to start().
     [[nodiscard]] bool read(HANDLE file, std::uint64_t most_bytes, const Listener& listener);
+
+    // Does the same with a text that isn't in a file.
+    void read_text(std::string_view text);
 
     // How much it has read of this file, and of what is in there.
     [[nodiscard]] std::uint64_t bytes() const noexcept

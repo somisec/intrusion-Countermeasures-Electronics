@@ -15,9 +15,11 @@ ScanResult judge(const Sha256Digest& hash, std::span<const RuleInfo> matches, co
     }
     for (const RuleInfo& rule : matches) {
         // The description says what it means, and the name helps to find the rule.
-        result.add(
-            {rule.verdict, "rule",
-             rule.description.empty() ? rule.name : rule.description + " (" + rule.name + ")"});
+        result.add({.verdict = rule.verdict,
+                    .source = "rule",
+                    .detail = rule.description.empty() ? rule.name
+                                                       : rule.description + " (" + rule.name + ")",
+                    .is_about_scripts = rule.is_about_scripts});
     }
     if (score.points >= warning_from) {
         result.add(to_reason(score));

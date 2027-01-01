@@ -30,7 +30,7 @@ template <typename Read> void read_twice(std::span<const std::uint8_t> message, 
 
 std::vector<std::uint8_t> intact_message(unsigned int seed)
 {
-    switch (seed % 6) {
+    switch (seed % 7) {
     case 0:
         return to_bytes(ice::WorkerAnswer(example_report()));
     case 1:
@@ -42,8 +42,10 @@ std::vector<std::uint8_t> intact_message(unsigned int seed)
         return to_bytes(ice::WorkerReady{"a problem", {1, 2, 3}});
     case 4:
         return to_bytes(ice::WorkerSetup{"1.0", ice::Engine::ice, true, {{"a.yar", "rule a"}}});
+    case 5:
+        return to_bytes(ice::WorkerAnswer(example_report_about_a_shortcut()));
     default:
-        return to_bytes(ice::ScanOrder{1, 2, true, 3, ".exe", false});
+        return to_bytes(ice::ScanOrder{1, 2, true, 3, ".exe", false, "text"});
     }
 }
 
