@@ -19,6 +19,10 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 | | Give a program the name of a document or a picture | Look at the first bytes of every file, and report a program that hides what it is |
 | | Write headers that show the scanner something else than Windows | [Read a program](inside-programs.md) the way Windows does, and let Windows prove it in a test |
 | | Put it into an archive, or into an archive in an archive. Or make one that shows the scanner other files than the user | [Look into ZIP files](zip-files.md), and at everything in there that any program could unpack |
+| | Let Windows start it at every sign-in, in a place where nobody looks | [Look into dozens of places](startup.md#where-ice-looks) that malware uses, and check the files behind them |
+| | Do without a file, and write everything into a command in the registry | Look at the [commands](startup.md#commands) as well, with the same rules as for files |
+| | Write a command that makes ICE connect to another computer | ICE only looks for files on the drives of the PC, and says if there is something from elsewhere |
+| | Send a shortcut that looks like a document, and runs a command | [Read it](startup.md#shortcuts), and report commands that hide what they do |
 | | Put the signature of another company into a program, or make one with its name | Let Windows check every signature that could matter. A wrong one makes a program more suspicious |
 | | Read the [learned model](learned-model.md), and change a program until it looks harmless | One half of the model only asks for what is hard to change, and nothing that somebody adds can speak for a program there. The other half can only speak against it |
 | | Add hundreds of megabytes to a file, so that the scanner gives up on it | No size limit. If the rules need far too long for a file, it's suspicious |
@@ -41,7 +45,7 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 2. **Lock up the PC.** If a scan crashes or takes too long, the file opens and the problem is logged.
 3. **Call a file clean after a failed scan.** That is why `Verdict::error` exists.
 4. **Send anything away without permission.** That includes files, file names and hashes.
-5. **Look into a file outside of the sandbox.** ICE's other programs only open files, calculate hashes and make copies, with [two small exceptions](sandbox.md#what-it-doesnt-solve). If Windows can't start the sandbox, ICE stops.
+5. **Look into a file outside of the sandbox.** ICE's other programs only open files, calculate hashes and make copies, with [two small exceptions](sandbox.md#what-it-doesnt-solve). If Windows can't start the sandbox, ICE stops. Commands from the registry aren't files, and ICE takes those apart itself, after the fuzzers had a go at that code.
 
 ## What it can't stop
 
@@ -49,11 +53,12 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 - **The first moment of a new file.** Until stage 5, the scanner sees a file just after it was written, so it can't stop someone from opening it right away. [In the background](background.md) lists what else it misses there.
 - **Code that hides from the rules.** Rules only see what a file contains in plain text. They know a few tricks, such as the name of a function that is glued together from pieces. But code that is packed, encrypted or disguised in a new way gets past them. That goes for the rules for malware families too. [Stage 2](stage-2.md#the-attack-that-works) shows how little it takes. [The learned model](learned-model.md) warns about most programs that hide their code in a strange way. But it has no idea what the hidden code does, so malware that looks like a normal program gets past it.
 - **Files with a password, and archives that aren't ZIP files.** Nobody can look into a file without its password, so ICE only says that it's there. That's why criminals send the password in the same e-mail. RAR, 7z and disk images hide everything from ICE for now. As soon as somebody unpacks the file, ICE can find it in the background.
-- **Other names that lie.** ICE knows three tricks, such as `invoice.pdf.exe`. A program called `Invoice (PDF).exe` with the icon of a document fools people as well, and ICE says nothing about it.
+- **Other names that lie.** ICE knows four tricks, such as `invoice.pdf.exe`. A program called `Invoice (PDF).exe` with the icon of a document fools people as well, and ICE says nothing about it.
 - **What is on the disk of a virtual machine.** If a disk from VirtualBox, VMware or QEMU is over 64 MB, ICE only compares its hash, and says so. Somebody can make another file look like such a disk. But its name has to end in `.vdi`, `.sav`, `.vmdk` or `.qcow2` as well, so neither Windows nor a web server would run it.
 - **A change that isn't on the disk yet.** A program can open a clean file and change it only in memory. Windows counts that change when the program closes the file. Until then, a scan can leave the file out as unchanged. `ice scan --all` reads it.
 - **A file that has taken over the worker.** The sandbox protects the PC from it, but the worker can still say that a file is clean when it isn't. [The sandbox](sandbox.md#what-it-doesnt-solve) lists what else it can't solve.
-- **Data hidden behind a file.** A Windows file can carry extra, invisible contents, called alternate data streams. ICE doesn't scan those yet.
+- **Data hidden behind a file.** A Windows file can carry extra, invisible contents, called alternate data streams. A scan doesn't look at those yet. But if Windows starts something from there, or a shortcut does, ICE [reports it](startup.md#commands).
+- **Some of the places where Windows starts something.** [What starts with Windows](startup.md#what-it-misses) lists them.
 - **Files that exist only in the cloud.** Reading one would download it, so a scan skips it and says how many it skipped.
 - **Programs that run as the same user.** They can stop ICE in the background, change or delete the files in quarantine and put themselves on the list of trusted or clean files, just like the user can. ICE forgets the list of clean files after 30 days, and `--all` doesn't use it. When the service comes, only the service may change all of that.
 - **Special permissions.** A restored file gets its contents, times and attributes back, and the note that it was downloaded. Special access rights are lost.

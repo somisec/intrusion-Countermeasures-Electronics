@@ -25,7 +25,10 @@ flowchart LR
 | The same for what is in an archive | If more than 64 MB come out of it, that's one of the large files |
 | Nothing over 4 GB | Windows can't start a program that is larger. A virtual disk changes all the time, and reading all of it takes minutes |
 
-ICE writes everything it finds to `%LOCALAPPDATA%\ICE\findings.txt`. If another antivirus, such as Defender, already blocks a file, that's the only place where ICE mentions it. The other program shows its own message, and a second one wouldn't help.
+ICE writes everything it finds to `%LOCALAPPDATA%\ICE\findings.txt`. For two kinds of files, that's the only place where it mentions them:
+
+- **Another antivirus already blocks the file,** such as Defender. It shows its own message, and a second one wouldn't help.
+- **It's only a text with commands from attacks,** such as a write-up about hacking. It [can't run by itself](../README.md#rules), and nobody wants a message every time when they save it.
 
 The options for the background and the entry that starts ICE with Windows are in the registry of the current user, and `ice stop` removes both.
 

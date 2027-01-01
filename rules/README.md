@@ -21,6 +21,7 @@ rule php_hidden_code {
 
 - **A description** that tells a normal user what was found.
 - **A verdict.** `suspicious` is the default. Only use `malicious` if a harmless file can't match, because ICE offers to move those files.
+- **`ice_about = "scripts"`** if it finds commands or code, and not a program. In a write-up about hacking, the same words do no harm, so a scan puts all files that can't run into one line.
 - **No size limit for a clear sign.** With `filesize < 10MB`, an attacker only has to add 10 MB of nothing to a file, and the rule doesn't look at it anymore.
 - **A size limit for signs that only count together**, such as `filesize < 10MB and $connect and $run`. An archive can have thousands of files in it, and pieces of unrelated ones would add up to a finding. If the signs come right after each other in real malware, also write one pattern for all of them, without a limit.
 - **No gaps in regular expressions**, such as `.{0,100}`. Somebody could fill a file with the start of such a pattern, and the rule would need minutes for it. Write down what is allowed in between, for example `\s{1,20}`.
