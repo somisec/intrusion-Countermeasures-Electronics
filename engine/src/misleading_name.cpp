@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/misleading_name.h"
 
+#include "ice/command_line.h"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -42,7 +44,8 @@ constexpr std::array endings_of_scripts{".bat", ".cmd", ".vbs", ".vbe",
                                         ".jse", ".wsf", ".hta", ".msi"};
 // In this group, a harmless ending before it means nothing. Windows itself writes shortcuts
 // such as "invoice.pdf.lnk", and parts of web pages can be called "table.xls.js".
-constexpr std::array other_endings{".js", ".lnk"};
+constexpr std::string_view ending_of_shortcuts = ".lnk";
+constexpr std::array<std::string_view, 2> other_endings{".js", ending_of_shortcuts};
 
 // U+202E, the "right-to-left override". Nobody needs it to write a name, not even in Arabic
 // or Hebrew.
@@ -94,7 +97,32 @@ std::string_view without_padding(std::string_view name)
     return name;
 }
 
+// Windows makes shortcuts such as invoice.pdf.lnk as well, but those open the document.
+std::string misleading_shortcut(const ShortcutInfo& shortcut, std::string_view name)
+{
+    std::string small = to_lower(name);
+    if (!small.ends_with(ending_of_shortcuts) ||
+        std::ranges::none_of(shortcut.targets, does_what_arguments_say)) {
+        return {};
+    }
+    small.resize(small.size() - ending_of_shortcuts.size());
+    const std::string_view kind = kind_of(ending_of(without_padding(small)), harmless_kinds);
+    return kind.empty() ? std::string()
+                        : std::format("Windows hides the end of its name, {}, so it looks like {}. "
+                                      "But opening it runs a command",
+                                      ending_of_shortcuts, kind);
+}
+
 } // namespace
+
+std::string misleading_name(const FileReport& report, std::string_view name)
+{
+    std::string trick = misleading_name(report.type, name, report.is_archive);
+    if (trick.empty() && report.shortcut) {
+        trick = misleading_shortcut(*report.shortcut, name);
+    }
+    return trick;
+}
 
 std::string misleading_name(FileType type, std::string_view name, bool is_archive)
 {

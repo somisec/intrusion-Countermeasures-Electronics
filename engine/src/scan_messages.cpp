@@ -60,6 +60,17 @@ void write(ByteWriter& writer, const LearnedScore& score)
     }
 }
 
+void write(ByteWriter& writer, const ShortcutInfo& shortcut)
+{
+    writer.number16(static_cast<std::uint16_t>(shortcut.targets.size()));
+    for (const std::string& target : shortcut.targets) {
+        write_text(writer, target);
+    }
+    write_text(writer, shortcut.relative_target);
+    write_text(writer, shortcut.arguments);
+    writer.number64(shortcut.extra_bytes);
+}
+
 void write_report(ByteWriter& writer, const FileReport& report)
 {
     writer.bytes(report.hash);
@@ -88,6 +99,10 @@ void write_report(ByteWriter& writer, const FileReport& report)
         write_program(writer, *report.program);
     }
     write_text(writer, report.program_problem);
+    writer.number16(report.shortcut ? 1 : 0);
+    if (report.shortcut) {
+        write(writer, *report.shortcut);
+    }
     writer.number16(static_cast<std::uint16_t>(report.archive_problems.size()));
     for (const ArchiveProblem problem : report.archive_problems) {
         write_enum(writer, problem);
@@ -143,6 +158,18 @@ LearnedScore read_learned_score(ByteReader& reader)
     return score;
 }
 
+ShortcutInfo read_shortcut_info(ByteReader& reader)
+{
+    ShortcutInfo shortcut;
+    for (std::uint16_t left = reader.number16(); left > 0; --left) {
+        shortcut.targets.push_back(read_text_for_user(reader, Lines::one));
+    }
+    shortcut.relative_target = read_text_for_user(reader, Lines::one);
+    shortcut.arguments = read_text_for_user(reader, Lines::one);
+    shortcut.extra_bytes = reader.number64();
+    return shortcut;
+}
+
 FileReport read_report(ByteReader& reader)
 {
     FileReport report;
@@ -181,6 +208,9 @@ FileReport read_report(ByteReader& reader)
         report.program = read_program_info(reader);
     }
     report.program_problem = read_text_for_user(reader, Lines::one);
+    if (read_bool(reader)) {
+        report.shortcut = read_shortcut_info(reader);
+    }
     for (std::uint16_t left = reader.number16(); left > 0; --left) {
         const ArchiveProblem problem = read_enum(reader, last_archive_problem);
         if (!report.archive_problems.empty() && report.archive_problems.back() >= problem) {
@@ -274,6 +304,7 @@ std::vector<std::uint8_t> to_bytes(const ScanOrder& order)
     writer.number64(order.size);
     write_text(writer, order.extension);
     writer.number16(order.look_inside ? 1 : 0);
+    write_text(writer, order.text);
     return writer.result();
 }
 
@@ -287,6 +318,7 @@ ScanOrder read_scan_order(std::span<const std::uint8_t> message)
     order.size = reader.number64();
     order.extension = read_text(reader);
     order.look_inside = read_bool(reader);
+    order.text = read_text(reader);
     check_end(reader);
     return order;
 }

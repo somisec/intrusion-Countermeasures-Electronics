@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <filesystem>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -90,6 +91,26 @@ TEST_F(ScanFiles, ReportsOneFileAtATime)
 }
 
 // An error in a thread must reach the caller, and the scan must still end.
+TEST_F(ScanFiles, InspectsAListOfFiles)
+{
+    std::vector<std::filesystem::path> files;
+    for (int i = 0; i < 100; ++i) {
+        files.push_back(in_folder(std::to_wstring(i % 7) + L"/" + std::to_wstring(i) + L".txt"));
+    }
+    files.push_back(in_folder(L"no such file"));
+    for (const unsigned threads : {1U, 8U}) {
+        int count = 0;
+        const auto answers = ice::platform::inspect_files(files, knowledge_, workers_, threads,
+                                                          [&count] { ++count; });
+        EXPECT_EQ(count, 101);
+        ASSERT_EQ(answers.size(), 101U);
+        EXPECT_EQ(answers[0].result.verdict(), Verdict::malicious);
+        EXPECT_EQ(answers[99].result.verdict(), Verdict::clean);
+        EXPECT_EQ(answers[100].result.verdict(), Verdict::error);
+    }
+    EXPECT_TRUE(ice::platform::inspect_files({}, knowledge_, workers_, 8, [] {}).empty());
+}
+
 TEST_F(ScanFiles, PassesOnAnException)
 {
     for (const unsigned threads : {1U, 8U}) {

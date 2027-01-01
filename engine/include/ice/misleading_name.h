@@ -2,6 +2,7 @@
 #pragma once
 
 #include "ice/file_type.h"
+#include "ice/scan_messages.h"
 
 #include <string>
 #include <string_view>
@@ -20,6 +21,12 @@ namespace ice {
 // a file without its folder, in UTF-8. If a program is an archive as well, it may be called .zip.
 [[nodiscard]] std::string misleading_name(FileType type, std::string_view name,
                                           bool is_archive = false);
+
+// The same for everything that the worker says about a file. It also knows a fourth trick:
+//
+//   invoice.pdf.lnk   Windows never shows the last part, so people see invoice.pdf. But a shortcut
+//                     can run any command.
+[[nodiscard]] std::string misleading_name(const FileReport& report, std::string_view name);
 
 // What the file should be, if its name is all that ICE has. That's only for files that nobody can
 // look into, such as one with a password.

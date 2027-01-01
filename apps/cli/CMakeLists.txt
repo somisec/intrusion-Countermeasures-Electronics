@@ -3,12 +3,15 @@ add_executable(ice
     inspect_command.cpp
     inspect_command.h
     main.cpp
+    progress_line.h
     quarantine_command.cpp
     quarantine_command.h
     remembered_files.cpp
     remembered_files.h
     scan_command.cpp
     scan_command.h
+    startup_command.cpp
+    startup_command.h
     trust_command.cpp
     trust_command.h
     watch_command.cpp

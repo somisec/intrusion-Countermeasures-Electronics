@@ -3,10 +3,13 @@
 
 #include "ice/checked_files.h"
 #include "ice/knowledge.h"
+#include "ice/platform/file_scan.h"
 #include "ice/platform/file_walk.h"
 #include "ice/platform/scan_worker.h"
 
+#include <filesystem>
 #include <functional>
+#include <vector>
 
 namespace ice::platform {
 
@@ -24,6 +27,13 @@ using OnResult = std::function<void(const FoundFile&, const ScanResult&)>;
 // one, it throws NoWorker if nothing can look into files anymore.
 void scan_files(FileWalker& files, const Knowledge& knowledge, ScanWorkers& workers,
                 unsigned thread_count, const OnResult& on_result, CheckedFiles* checked = nullptr);
+
+// Inspects a list of files with several threads. The answers have the same order as the files. They
+// have nothing about the inside of programs, because nobody reads that for hundreds of files.
+// `on_file` is called after every file, and never twice at the same time.
+[[nodiscard]] std::vector<FileDetails>
+inspect_files(const std::vector<std::filesystem::path>& files, const Knowledge& knowledge,
+              ScanWorkers& workers, unsigned thread_count, const std::function<void()>& on_file);
 
 // As many threads as the processor can run at the same time.
 [[nodiscard]] unsigned default_thread_count();

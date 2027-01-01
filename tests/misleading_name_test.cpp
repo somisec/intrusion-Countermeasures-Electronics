@@ -41,6 +41,30 @@ TEST(MisleadingName, FindsAProgramThatClaimsToBeSomethingElse)
     }
 }
 
+// A shortcut never shows its ending.
+TEST(MisleadingName, FindsACommandWithTheNameOfADocument)
+{
+    ice::FileReport report;
+    report.type = FileType::shortcut;
+    report.shortcut = {.targets = {"C:\\Windows\\System32\\cmd.exe"}};
+    EXPECT_EQ(misleading_name(report, "Invoice.PDF.lnk"),
+              "Windows hides the end of its name, .lnk, so it looks like a document. But opening "
+              "it runs a command");
+    EXPECT_TRUE(has(misleading_name(report, "photo.jpg      .lnk"), "a picture"));
+    EXPECT_EQ(misleading_name(report, "Command Prompt.lnk"), "");
+    EXPECT_EQ(misleading_name(report, "invoice.pdf"), ""); // a double-click doesn't open it
+
+    // Windows makes these for the list of recent files.
+    report.shortcut->targets = {"C:\\Users\\a\\invoice.pdf"};
+    EXPECT_EQ(misleading_name(report, "invoice.pdf.lnk"), "");
+    report.shortcut.reset();
+    EXPECT_EQ(misleading_name(report, "invoice.pdf.lnk"), "");
+
+    // For every other file, it's the same as without a report.
+    report.type = FileType::windows_program;
+    EXPECT_EQ(misleading_name(report, "photo.jpg"), program("photo.jpg"));
+}
+
 // Some programs keep their files in themselves, and then they are an archive as well.
 TEST(MisleadingName, AcceptsAProgramThatIsAnArchiveToo)
 {

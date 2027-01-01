@@ -13,6 +13,8 @@ add_executable(engine_tests
     builtin_rules_test.cpp
     changed_files_test.cpp
     checked_files_test.cpp
+    command_line_test.cpp
+    command_tricks_test.cpp
     entropy_test.cpp
     file_type_test.cpp
     hash_list_test.cpp
@@ -29,6 +31,7 @@ add_executable(engine_tests
     rule_test.cpp
     scan_messages_test.cpp
     score_test.cpp
+    shortcut_reader_test.cpp
     sha256_test.cpp
     signs_test.cpp
     test_program.h
@@ -47,9 +50,11 @@ if(ICE_YARA_X)
 endif()
 gtest_discover_tests(engine_tests ${time_to_list_tests})
 
-# For compare-with-pefile.py and compare-with-zipfile.py.
+# For compare-with-pefile.py, compare-with-zipfile.py and compare-shortcuts.ps1.
 add_executable(program_dump program_dump.cpp)
 target_link_libraries(program_dump PRIVATE ice_model ice_flags)
+add_executable(shortcut_dump shortcut_dump.cpp)
+target_link_libraries(shortcut_dump PRIVATE ice_parsers ice_flags)
 add_executable(zip_dump zip_dump.cpp)
 target_link_libraries(zip_dump PRIVATE ice_parsers ice_flags)
 
@@ -98,6 +103,7 @@ if(WIN32)
         archive_scan_test.cpp
         broken_worker_test.cpp
         checked_files_store_test.cpp
+        file_finder_test.cpp
         file_hash_test.cpp
         file_scan_test.cpp
         file_walk_test.cpp
@@ -108,8 +114,10 @@ if(WIN32)
         sandbox_test.cpp
         signature_test.cpp
         small_program.h
+        startup_test.cpp
         temp_folder.h
         test_program.h
+        test_shortcut.h
         test_zip.h
         text_test.cpp
         trusted_files_test.cpp
@@ -119,6 +127,8 @@ if(WIN32)
     )
     target_link_libraries(platform_tests PRIVATE
         ice_model ice_platform ice_flags GTest::gtest_main userenv ws2_32)
+    # Most of the library is for its own use, and some of that needs tests as well.
+    target_include_directories(platform_tests PRIVATE "${CMAKE_SOURCE_DIR}/platform/src")
     target_compile_definitions(platform_tests PRIVATE
         ICE_WORKER=L"$<TARGET_FILE:ice-worker>" ICE_TEST_WORKER=L"$<TARGET_FILE:test_worker>")
     add_dependencies(platform_tests ice-worker test_worker)
@@ -129,6 +139,7 @@ if(WIN32)
         finding_filter_test.cpp
         options_test.cpp
         program_text_test.cpp
+        startup_text_test.cpp
         temp_folder.h
     )
     target_link_libraries(app_tests PRIVATE ice_app ice_flags GTest::gtest_main)

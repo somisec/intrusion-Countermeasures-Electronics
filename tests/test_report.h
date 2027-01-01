@@ -69,3 +69,14 @@
     report.archive_problems = {ice::ArchiveProblem::list_damaged, ice::ArchiveProblem::too_much};
     return report;
 }
+
+[[nodiscard]] inline ice::FileReport example_report_about_a_shortcut()
+{
+    ice::FileReport report;
+    report.type = ice::FileType::shortcut;
+    report.shortcut = {.targets = {"C:\\one.exe", "%windir%\\två.exe"},
+                       .relative_target = "..\\one.exe",
+                       .arguments = "-x \"y z\"",
+                       .extra_bytes = 0x1'0000'0000};
+    return report;
+}

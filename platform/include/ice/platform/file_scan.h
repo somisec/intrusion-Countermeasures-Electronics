@@ -9,6 +9,7 @@
 #include "ice/program_info.h"
 #include "ice/scan_messages.h"
 #include "ice/score.h"
+#include "ice/shortcut_info.h"
 #include "ice/signature_info.h"
 #include "ice/verdict.h"
 
@@ -40,6 +41,7 @@ struct FileDetails {
     Score score;                        // it's only more than 0 for a Windows program
     std::optional<ProgramInfo> program; // the same
     std::string program_problem;        // why there is nothing about the program
+    std::optional<ShortcutInfo> shortcut;
 
     // Only for an archive. If there are more files in it, the rest is left out.
     static constexpr std::size_t most_files_inside = 1000;
@@ -82,9 +84,14 @@ public:
     [[nodiscard]] std::optional<ScanResult> scan(const std::filesystem::path& path,
                                                  std::uint64_t most_bytes);
 
-    // Does the same for a file that somebody asks about, and also says what is inside. If the
-    // result is an error, there is nothing else.
-    [[nodiscard]] FileDetails inspect(const std::filesystem::path& path);
+    // Does the same for a file that somebody asks about, and gives all the details. With
+    // `look_inside`, they also have everything that is in a program. If the result is an error,
+    // there is nothing else.
+    [[nodiscard]] FileDetails inspect(const std::filesystem::path& path, bool look_inside = true);
+
+    // Runs the rules over a text that isn't in a file, such as a command in the registry. Gives the
+    // ones that match.
+    [[nodiscard]] std::vector<RuleInfo> check_text(const std::string& text);
 
     // Scans a large file in small steps, so there is time for other work in between. The
     // file is closed then, so other programs hardly ever have to wait for ICE. Call start()
@@ -102,11 +109,12 @@ private:
     [[nodiscard]] const CheckedFiles::File* find_unchanged(const std::filesystem::path& path) const;
     [[nodiscard]] std::optional<ScanResult> read_and_decide(const std::filesystem::path& path,
                                                             std::uint64_t most_bytes,
-                                                            FileDetails* details);
+                                                            FileDetails* details,
+                                                            bool look_inside = false);
     [[nodiscard]] std::optional<ScanResult> scan_with(WorkerLine& line,
                                                       const std::filesystem::path& path,
                                                       std::uint64_t most_bytes,
-                                                      FileDetails* details);
+                                                      FileDetails* details, bool look_inside);
     [[nodiscard]] ScanResult decide(const std::filesystem::path& path, const FileReport& report,
                                     const std::optional<ArchiveFindings>& inside,
                                     FileDetails* details = nullptr) const;

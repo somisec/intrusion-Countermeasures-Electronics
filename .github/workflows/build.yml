@@ -107,6 +107,9 @@ jobs:
       - name: Compare ice.exe with Get-FileHash
         run: ./tests/compare-with-get-filehash.ps1 -IceExe build/windows/apps/cli/Release/ice.exe
 
+      - name: Compare what ICE and Windows find in shortcuts
+        run: ./tests/compare-shortcuts.ps1 -Dump build/windows/tests/Release/shortcut_dump.exe
+
       # EICAR is a harmless file that every antivirus reports on purpose. It is made
       # here, from two halves, because Defender would remove it from a normal PC.
       - name: Find the EICAR test file
@@ -444,6 +447,15 @@ jobs:
           if ($wrong) { throw 'A rule reported a harmless file' }
           exit 0
 
+      - name: Check everything that starts with Windows, without a false alarm
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          ./build/windows/apps/cli/Release/ice.exe startup --show-places
+          if ($LASTEXITCODE -ne 0) { throw "Expected exit code 0, but got $LASTEXITCODE" }
+
+      - name: Find a harmless program in every place where Windows starts something
+        run: ./tests/check-startup.ps1 -IceExe build/windows/apps/cli/Release/ice.exe
+
       # Somebody who works on ICE while it runs in the background would hear about it with
       # every build. This includes everything that the build has made.
       - name: Scan the source code of ICE without a false alarm
@@ -534,6 +546,8 @@ jobs:
           ./build/linux-fuzz/fuzz/inflate_fuzzer -max_total_time=30 -print_final_stats=1
           ./build/linux-fuzz/fuzz/old_methods_fuzzer -max_total_time=30 -print_final_stats=1
           ./build/linux-fuzz/fuzz/zip_fuzzer -max_total_time=60 -print_final_stats=1
+          ./build/linux-fuzz/fuzz/shortcut_fuzzer -max_total_time=30 -print_final_stats=1
+          ./build/linux-fuzz/fuzz/command_fuzzer -max_total_time=30 -print_final_stats=1
 
       # ThreadSanitizer finds threads that use the same data at the same time.
       - name: Test again with checks for threading mistakes

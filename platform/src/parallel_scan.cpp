@@ -2,9 +2,9 @@
 #include "ice/platform/parallel_scan.h"
 
 #include "ice/bounded_queue.h"
-#include "ice/platform/file_scan.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <exception>
 #include <mutex>
@@ -81,6 +81,41 @@ void scan_files(FileWalker& files, const Knowledge& knowledge, ScanWorkers& work
     if (problem) {
         std::rethrow_exception(problem);
     }
+}
+
+std::vector<FileDetails> inspect_files(const std::vector<std::filesystem::path>& files,
+                                       const Knowledge& knowledge, ScanWorkers& workers,
+                                       unsigned thread_count, const std::function<void()>& on_file)
+{
+    std::vector<FileDetails> answers(files.size());
+    std::atomic<std::size_t> next = 0;
+    std::mutex one_at_a_time; // for on_file() and `problem`
+    std::exception_ptr problem;
+    const auto work = [&] {
+        try {
+            FileScanner scanner(knowledge, workers);
+            for (std::size_t i = next++; i < files.size(); i = next++) {
+                answers[i] = scanner.inspect(files[i], false);
+                const std::scoped_lock lock(one_at_a_time);
+                on_file();
+            }
+        } catch (...) {
+            next = files.size(); // the others can stop as well
+            const std::scoped_lock lock(one_at_a_time);
+            problem = std::current_exception();
+        }
+    };
+    {
+        std::vector<std::jthread> threads;
+        const std::size_t count = std::min<std::size_t>(std::max(thread_count, 1U), files.size());
+        for (std::size_t i = 0; i < count; ++i) {
+            threads.emplace_back(work);
+        }
+    }
+    if (problem) {
+        std::rethrow_exception(problem);
+    }
+    return answers;
 }
 
 unsigned default_thread_count()

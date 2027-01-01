@@ -147,6 +147,9 @@ public:
     // Tells the worker to read this file. `order` needs no number for the file.
     void send(const OpenFile& file, ScanOrder order);
 
+    // Tells it to look at a text that isn't in a file.
+    void send(std::string text);
+
     // Waits for the next answer to the order. It fits to the order, but nobody can know
     // whether it's true.
     [[nodiscard]] WorkerAnswer next_answer();
@@ -155,6 +158,7 @@ public:
     [[nodiscard]] bool is_dead() const noexcept { return worker_->has_ended(); }
 
 private:
+    void send(const ScanOrder& order);
     void check(const ReadSoFar& progress);
     void check(const FileInside& file, std::size_t size);
 

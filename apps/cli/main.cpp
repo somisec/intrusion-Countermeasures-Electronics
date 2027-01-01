@@ -6,6 +6,7 @@
 #include "inspect_command.h"
 #include "quarantine_command.h"
 #include "scan_command.h"
+#include "startup_command.h"
 #include "trust_command.h"
 #include "watch_command.h"
 
@@ -33,6 +34,7 @@ namespace {
 constexpr std::string_view usage =
     "Usage:\n"
     "  ice scan <folder>                 Look for known malware in a folder\n"
+    "  ice startup                       Check everything that starts together with Windows\n"
     "  ice start                         Check new and changed files in the background\n"
     "  ice stop                          Stop that\n"
     "  ice watch                         Do the same in this window, until you press Ctrl+C\n"
@@ -46,7 +48,7 @@ constexpr std::string_view usage =
     "  ice --version                     Print the version\n"
     "  ice --help                        Show this text\n"
     "\n"
-    "Options for scan, start, watch and inspect:\n"
+    "Options for scan, startup, start, watch and inspect:\n"
     "  --hashes <file>      A list of known malware, with one SHA-256 per line\n"
     "  --rules <file>       More rules, written in the YARA language\n"
     "  --no-builtin-rules   Don't use the rules that come with ICE\n"
@@ -65,6 +67,10 @@ constexpr std::string_view usage =
     "                       processor can handle. 1 can be faster on an old hard disk\n"
     "  --show-errors        Show which files couldn't be checked, and why\n"
     "  --show-ignored       Show the findings that don't count, and why\n"
+    "\n"
+    "Options for startup:\n"
+    "  --show-all           Show everything, also what belongs to Windows or is turned off\n"
+    "  --show-places        Show where it is, such as in which key of the registry\n"
     "\n"
     "Options for start and watch:\n"
     "  <folder>             What to check instead of your own folder. There can be several\n"
@@ -142,6 +148,9 @@ ExitCode run(Arguments arguments)
     const std::wstring command = arguments.next();
     if (command == L"scan") {
         return scan_command(std::move(arguments));
+    }
+    if (command == L"startup") {
+        return startup_command(std::move(arguments));
     }
     if (command == L"start") {
         return start_command(std::move(arguments));

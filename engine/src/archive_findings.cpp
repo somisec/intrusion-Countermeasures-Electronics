@@ -49,13 +49,13 @@ void ArchiveFindings::add(const FileInside& file)
     ++counts_[static_cast<std::size_t>(file.state)];
 
     const std::string_view name = last_name_of(file.name);
-    const FileType type = file.report ? file.report->type : type_from_name(name);
-    const bool is_archive = file.report && file.report->is_archive;
     std::vector<RuleInfo> matches;
     if (file.report) {
         matches = file.report->matches;
     }
-    if (std::string trick = misleading_name(type, name, is_archive); !trick.empty()) {
+    if (std::string trick = file.report ? misleading_name(*file.report, name)
+                                        : misleading_name(type_from_name(name), name);
+        !trick.empty()) {
         matches.push_back({.name = "misleading_name",
                            .description = std::move(trick),
                            .verdict = Verdict::suspicious});

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/zip_reader.h"
 
+#include "utf8.h"
+
 #include <algorithm>
 #include <array>
 #include <string_view>
@@ -59,17 +61,7 @@ std::string to_utf8(std::span<const std::uint8_t> name, bool is_utf8)
     static_assert(more.size() == 128);
     std::string text;
     for (const std::uint8_t byte : name) {
-        const char16_t code = byte < 0x80 ? byte : more[byte - 0x80U];
-        if (code < 0x80) {
-            text += static_cast<char>(code);
-        } else if (code < 0x800) {
-            text += static_cast<char>(0xC0 | code >> 6);
-            text += static_cast<char>(0x80 | (code & 0x3F));
-        } else {
-            text += static_cast<char>(0xE0 | code >> 12);
-            text += static_cast<char>(0x80 | (code >> 6 & 0x3F));
-            text += static_cast<char>(0x80 | (code & 0x3F));
-        }
+        append_utf8(text, byte < 0x80 ? byte : more[byte - 0x80U]);
     }
     return text;
 }

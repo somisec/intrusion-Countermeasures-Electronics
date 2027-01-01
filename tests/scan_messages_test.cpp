@@ -40,14 +40,15 @@ TEST(ScanMessages, SurviveTheTrip)
     EXPECT_EQ(ready.rule_count, (std::vector<std::uint32_t>{3, 0, 7}));
 
     constexpr std::uint64_t large = std::numeric_limits<std::uint64_t>::max();
-    const ice::ScanOrder order =
-        ice::read_scan_order(to_bytes(ice::ScanOrder{1234, large, true, 5678, ".exe", true}));
+    const ice::ScanOrder order = ice::read_scan_order(
+        to_bytes(ice::ScanOrder{1234, large, true, 5678, ".exe", true, "a\nb"}));
     EXPECT_EQ(order.file, 1234U);
     EXPECT_EQ(order.most_bytes, large);
     EXPECT_TRUE(order.is_new);
     EXPECT_EQ(order.size, 5678U);
     EXPECT_EQ(order.extension, ".exe");
     EXPECT_TRUE(order.look_inside);
+    EXPECT_EQ(order.text, "a\nb");
 
     const auto progress = std::get<ReadSoFar>(ice::read_worker_answer(
         to_bytes(ice::WorkerAnswer(ReadSoFar{ReadSoFar::State::end_of_file, large}))));
@@ -85,6 +86,18 @@ TEST(ScanMessages, SurviveTheTrip)
     EXPECT_EQ(inside.size, large);
     ASSERT_TRUE(inside.report.has_value());
     EXPECT_EQ(inside.report->hash, example_report().hash);
+}
+
+TEST(ScanMessages, SayWhatAShortcutStarts)
+{
+    const Bytes message = to_bytes(ice::WorkerAnswer(example_report_about_a_shortcut()));
+    EXPECT_EQ(std::get<ice::FileReport>(ice::read_worker_answer(message)).shortcut,
+              example_report_about_a_shortcut().shortcut);
+
+    for (std::size_t i = 0; i < message.size(); ++i) {
+        EXPECT_THROW(static_cast<void>(ice::read_worker_answer(std::span(message).first(i))),
+                     DamagedData);
+    }
 }
 
 // If nobody can unpack a file, there can't be a report about it. And if somebody can, there has to
@@ -130,7 +143,7 @@ TEST(ScanMessages, MustBeComplete)
 {
     const Bytes setup = to_bytes(ice::WorkerSetup{"1", ice::Engine::ice, true, {{"a", "b"}}});
     const Bytes ready = to_bytes(ice::WorkerReady{"problem", {1, 2}});
-    const Bytes order = to_bytes(ice::ScanOrder{1, 2, false, 3, ".x"});
+    const Bytes order = to_bytes(ice::ScanOrder{1, 2, false, 3, ".x", false, "c"});
     const Bytes answer = to_bytes(ice::WorkerAnswer(example_report()));
     const auto cut = [](Bytes message, std::size_t size) {
         message.resize(size); // or longer, with zeros at the end
