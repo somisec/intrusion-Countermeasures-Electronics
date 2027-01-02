@@ -1,0 +1,40 @@
+# Temporary. It's gone before this branch gets merged.
+name: temporary, look at programs
+on:
+  push:
+    branches: [watch-programs]
+    paths: [.github/workflows/temporary-check.yml]
+permissions:
+  contents: read
+jobs:
+  programs:
+    runs-on: windows-2025
+    timeout-minutes: 50
+    env: { VCPKG_ROOT: 'C:\vcpkg' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Find the version of Rust
+        id: rust
+        run: '"version=$((rustc --version).Split(" ")[1])" >> $env:GITHUB_OUTPUT'
+      - name: Get YARA-X from an earlier run
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/windows/rust
+          key: yara-x-windows-${{ steps.rust.outputs.version }}-${{ hashFiles('third_party/yara-x/Cargo.*', 'third_party/yara-x/.cargo/*', 'third_party/yara-x/src/*') }}
+      - run: Get-ChildItem third_party/yara-x -Recurse -File -Force | ForEach-Object { $_.LastWriteTime = '2026-01-01' }
+      - run: cmake --preset windows
+      - run: cmake --build --preset windows-release --target ice ice-watch ice-service platform_tests app_tests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "programs", path: build/windows/apps/cli/Release }
+      - name: Tests with the real reports
+        timeout-minutes: 12
+        if: always()
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          & build/windows/tests/Release/platform_tests.exe --gtest_filter=Program*
+          exit $LASTEXITCODE
+      - name: Programs
+        if: always()
+        timeout-minutes: 12
+        run: ./tests/check-programs.ps1 -IceExe build/windows/apps/cli/Release/ice.exe
