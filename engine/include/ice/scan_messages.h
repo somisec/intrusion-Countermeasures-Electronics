@@ -39,6 +39,19 @@ struct WorkerReady {
     std::vector<std::uint32_t> rule_count; // for each of the files from the user
 };
 
+// Something that isn't in a file.
+enum class TextKind : std::uint8_t {
+    // From the registry, for example. Malware can be a command, and nothing else.
+    command,
+
+    // Some program is about to run this script. It's the same as in the memory of that program.
+    script,
+
+    // A program that another one has made in its memory, and is about to run.
+    program,
+};
+inline constexpr TextKind last_text_kind = TextKind::program;
+
 // Tells the worker to read a file. It gives the answers below, and then it waits for the next
 // order.
 struct ScanOrder {
@@ -49,9 +62,9 @@ struct ScanOrder {
     std::string extension;        // of a new file, such as ".exe"
     bool look_inside = false;     // of a new file: whether to say what is inside a program
 
-    // Or there is no file, and the worker should look at this. Malware can be a command in the
-    // registry, and nothing else.
+    // Or there is no file, and the worker should look at this.
     std::string text{};
+    TextKind text_kind = TextKind::command;
 };
 
 // How far the worker has come. It also says this now and then while it reads a large file, so

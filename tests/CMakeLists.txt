@@ -31,6 +31,7 @@ add_executable(engine_tests
     rule_test.cpp
     scan_messages_test.cpp
     score_test.cpp
+    script_text_test.cpp
     shortcut_reader_test.cpp
     sha256_test.cpp
     signs_test.cpp

@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parser: [checked_files, command, file_type, inflate, old_methods, program, rule, scan_messages, shortcut, zip]
+        parser: [checked_files, command, file_type, inflate, old_methods, program, rule, scan_messages, script, shortcut, zip]
     env:
       VCPKG_ROOT: /usr/local/share/vcpkg
       FUZZER: build/linux-fuzz/fuzz/${{ matrix.parser }}_fuzzer
@@ -54,10 +54,13 @@ jobs:
           restore-keys: corpus-${{ matrix.parser }}-
 
       # A crash isn't the only mistake. Nothing may take longer than 20 seconds or need 3 GB either.
+      # Some parsers have a list of words that they know.
       - name: Throw damaged data at it
         run: |
           mkdir -p corpus crash
-          "$FUZZER" -fork=4 -max_total_time=$((HOURS * 3600)) -max_len=20000 \
+          words="fuzz/${{ matrix.parser }}.dict"
+          "$FUZZER" $(test -f "$words" && echo "-dict=$words") \
+            -fork=4 -max_total_time=$((HOURS * 3600)) -max_len=20000 \
             -timeout=20 -ignore_timeouts=0 -rss_limit_mb=3000 -ignore_ooms=0 \
             -artifact_prefix=crash/ corpus rules tests/packed 2>&1 | tail -n 100
 
@@ -89,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parser: [checked_files, command, file_type, inflate, old_methods, program, rule, scan_messages, shortcut, zip]
+        parser: [checked_files, command, file_type, inflate, old_methods, program, rule, scan_messages, script, shortcut, zip]
     env:
       VCPKG_ROOT: /usr/local/share/vcpkg
       FUZZER: build/linux-fuzz/fuzz/${{ matrix.parser }}_fuzzer
@@ -122,9 +125,11 @@ jobs:
       - name: Throw damaged data at it
         run: |
           echo core | sudo tee /proc/sys/kernel/core_pattern
+          words="fuzz/${{ matrix.parser }}.dict"
           for name in first second third fourth; do
             role=$([ $name = first ] && echo -M || echo -S)
-            afl-fuzz $role $name -i corpus -o found -V $((HOURS * 3600)) -t 20000 \
+            afl-fuzz $role $name $(test -f "$words" && echo "-x $words") \
+              -i corpus -o found -V $((HOURS * 3600)) -t 20000 \
               -- "$FUZZER" > $name.log 2>&1 &
           done
           wait

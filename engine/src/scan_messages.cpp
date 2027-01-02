@@ -307,6 +307,7 @@ std::vector<std::uint8_t> to_bytes(const ScanOrder& order)
     write_text(writer, order.extension);
     writer.number16(order.look_inside ? 1 : 0);
     write_text(writer, order.text);
+    write_enum(writer, order.text_kind);
     return writer.result();
 }
 
@@ -321,6 +322,7 @@ ScanOrder read_scan_order(std::span<const std::uint8_t> message)
     order.extension = read_text(reader);
     order.look_inside = read_bool(reader);
     order.text = read_text(reader);
+    order.text_kind = read_enum(reader, last_text_kind);
     check_end(reader);
     return order;
 }
