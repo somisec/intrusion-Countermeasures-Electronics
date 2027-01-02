@@ -152,6 +152,9 @@ constexpr Place with_other_programs[] = {
     {everybody, windows_nt, L"SilentProcessExit", keys_below, command, {L"MonitorProcess"}},
     {both, microsoft, L"Command Processor", this_key, command, {L"AutoRun"}},
     {everybody, microsoft, L"NetSh", this_key, library, {}},
+    // Everything that wants to see scripts before they run, such as an antivirus. PowerShell loads
+    // it, and so do many others.
+    {everybody, microsoft, LR"(AMSI\Providers)", keys_below, class_of_library, {}},
     {everybody,
      top,
      LR"(System\CurrentControlSet\Services\WinSock2\Parameters)",
@@ -287,13 +290,16 @@ bool is_on_lock_screen(const std::wstring& program)
     return is_one_of(short_name_of(to_utf8(program)), programs);
 }
 
+constexpr const wchar_t* all_classes = LR"(Software\Classes\CLSID\)";
+constexpr const wchar_t* classes_for_32_bits = LR"(Software\WOW6432Node\Classes\CLSID\)";
+
 // The library or program in a class. Empty if this isn't a class. A class can also be a script, and
 // then this is a library of Windows that runs scripts, with the script behind it.
-std::wstring server_of_class(HKEY root, const std::wstring& id)
+std::wstring server_of_class(HKEY root, const std::wstring& id,
+                             const wchar_t* classes = all_classes)
 {
     const auto text_in = [&](const wchar_t* name) {
-        const std::optional<RegistryKey> key =
-            RegistryKey::open(root, LR"(Software\Classes\CLSID\)" + id + L'\\' + name);
+        const std::optional<RegistryKey> key = RegistryKey::open(root, classes + id + L'\\' + name);
         return key ? key->text(L"") : std::wstring();
     };
     for (const wchar_t* const kind : {L"InprocServer32", L"LocalServer32"}) {
@@ -513,8 +519,13 @@ private:
 
     void add_class(const std::wstring& path, const std::wstring& id)
     {
-        const std::string library =
-            command_of_class(id, root_.is_user ? &root_ : nullptr, machine_);
+        // A class can have another library for old programs.
+        const bool is_old = path.find(L"WOW6432Node") != std::wstring::npos;
+        std::string library =
+            is_old ? to_utf8(server_of_class(machine_.key, id, classes_for_32_bits)) : "";
+        if (library.empty()) {
+            library = command_of_class(id, root_.is_user ? &root_ : nullptr, machine_);
+        }
         const std::wstring name = name_of_class(id, machine_);
         add_entry(path, name.empty() ? id : name, library.empty() ? id : to_utf16(library),
                   files_of_server(to_utf16(library), root_.files))

@@ -61,12 +61,8 @@ struct StartupList {
 };
 
 // Windows itself starts several hundred things. This needs a few seconds, and it never changes
-// anything.
+// anything. Windows only shows all of the scheduled tasks to administrators, and doesn't say so.
 [[nodiscard]] StartupList find_startup_entries();
-
-// Whether this program runs as administrator. Without that, Windows doesn't show all of the
-// scheduled tasks, and doesn't say so.
-[[nodiscard]] bool sees_all_tasks();
 
 // If one of the files is a shortcut, this adds what it starts to the entry.
 void follow(const ShortcutInfo& shortcut, StartupEntry& entry);

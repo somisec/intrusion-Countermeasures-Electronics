@@ -23,6 +23,7 @@ flowchart LR
 | ICE checks every answer | After an attack, there can be anything in it. The code that reads the answers is small, and a fuzzer throws random data at it. A text can't have a second line, so it can't pretend to be a message from ICE |
 | All threads share one worker | Every thread has its own pipe to it. The rules for malware families are only in memory once |
 | The worker only runs when there is something to do | In the background, it ends after 30 seconds without a new file, and all of its memory is free again. The next file starts a new one |
+| [Scripts](scripts.md) have a worker of their own | Somebody waits for those, so they don't have to queue behind a huge file |
 | The worker ends together with ICE | So nothing is left running, also if somebody ends ICE in Task Manager |
 
 ## What a file can't do anymore
@@ -50,7 +51,7 @@ If you want to see the sandbox yourself, start [Process Explorer](https://learn.
 
 ## If a file breaks the worker
 
-ICE notices right away when the worker ends, and after five minutes when it hangs. But the threads share the worker, so another file could be to blame. That's why ICE looks into the file once more, with a worker of its own.
+ICE notices right away when the worker ends, and after five minutes when it hangs. For a script, it's three seconds. But the threads share the worker, so another file could be to blame. That's why ICE looks into the file once more, with a worker of its own.
 
 If that one breaks too, ICE calls the file suspicious, says why, and goes on with the others. So nobody can hide a file, or stop a scan, by breaking the scanner. If a harmless file breaks the worker as well, something is wrong on the PC, and ICE says that instead.
 

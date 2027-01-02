@@ -1,67 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "ice/builtin_rules.h"
+#include "rules_to_test.h"
 
 #include <gtest/gtest.h>
 
-#include <cstddef>
-#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <memory>
 #include <string>
 #include <vector>
 
 namespace {
-
-using Names = std::vector<std::string>;
-
-// A piece of attack code. The sign ~ cuts it into harmless parts, and this puts them
-// together. In one piece, this file or the test program would look like malware to ICE
-// and to others. Defender already wanted to remove this file because of half a sample.
-std::string sample(std::string text)
-{
-    std::erase(text, '~');
-    return text;
-}
-
-// Every letter with a zero behind it, as Windows stores text in many places.
-std::string wide(const std::string& text)
-{
-    std::string result;
-    for (const char c : text) {
-        result += c;
-        result += '\0';
-    }
-    return result;
-}
-
-// Built-in rules that are ready to use.
-class Rules {
-public:
-    Rules(const std::vector<ice::RuleFile>& files, ice::Engine engine)
-        : rules_(ice::load_rules(files, engine)), scan_(rules_->new_scan())
-    {
-    }
-
-    [[nodiscard]] std::size_t size() const { return rules_->rules().size(); }
-
-    // The names of the rules that match a text.
-    [[nodiscard]] Names matches(const std::string& text) const
-    {
-        scan_->start(text.size());
-        scan_->add(std::vector<std::uint8_t>(text.begin(), text.end()));
-        Names names;
-        for (const ice::RuleInfo& rule : scan_->finish()) {
-            names.push_back(rule.name);
-        }
-        return names;
-    }
-
-private:
-    std::unique_ptr<const ice::RuleEngine> rules_;
-    std::unique_ptr<ice::RuleScan> scan_;
-};
 
 // The rules that both engines understand.
 class BuiltinRules : public testing::Test {
@@ -89,6 +37,13 @@ TEST_F(BuiltinRules, FindTheEicarTestFile)
     // The standard says that these two don't count.
     EXPECT_EQ(matches("text: " + eicar), Names{});
     EXPECT_EQ(matches(eicar + std::string(61, ' ')), Names{});
+}
+
+TEST_F(BuiltinRules, FindTheTestForScripts)
+{
+    const std::string text = sample("AMSI Test Sam~ple: 7e72c3ce-861b-4339-87~40-0ac1484c1386");
+    EXPECT_EQ(matches("'" + text + "'"), Names{"amsi_test_script"});
+    EXPECT_EQ(matches(text.substr(1)), Names{});
 }
 
 TEST_F(BuiltinRules, FindPhpWebShells)
@@ -195,12 +150,16 @@ TEST_F(BuiltinRules, FindEverythingInAHugeFile)
              "nc -~e /bin/~sh;",
              "mimi~katz",
              "sekur~lsa gentil~kiwi",
+             "AMSI Test Sam~ple: 7e72c3ce-861b-4339-87~40-0ac1484c1386",
+             "function Invoke-Mimi~katz",
          }) {
         file += blanks + sample(code);
     }
     file += blanks;
 
-    EXPECT_EQ(matches(file).size(), own_.size() - 1) << "all except the EICAR rule";
+    EXPECT_EQ(matches(file),
+              (Names{"php_web_shell", "php_hidden_code", "php_reverse_shell", "reverse_shell",
+                     "amsi_test_script", "mimikatz", "attack_tool_for_powershell"}));
 }
 
 // The weakness of simple strings: they only find code in plain text. All of these
@@ -267,7 +226,10 @@ TEST_F(AllBuiltinRules, FindEverythingInAHugeFile)
     }
     file += blanks;
 
-    EXPECT_EQ(matches(file).size(), rules_.size() - 1) << "all except the EICAR rule";
+    EXPECT_EQ(matches(file), (Names{"php_web_shell", "php_hidden_code", "php_reverse_shell",
+                                    "reverse_shell", "mimikatz", "php_command_from_web_page",
+                                    "php_glued_function_name", "php_web_shell_with_gaps",
+                                    "php_function_from_web_page", "powershell_hidden_command"}));
 }
 
 // A large file can have parts of completely unrelated things in it. If a sign says little

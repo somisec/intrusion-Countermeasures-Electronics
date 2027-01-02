@@ -260,11 +260,16 @@ TEST_P(EveryEngine, KnowsWhatTheRulesSayAboutThemselves)
                           "condition: true }"},
               {"two.yar", "rule b { meta: ice_verdict = \"malicious\" author = \"x\" "
                           "score = 5 condition: true }"
-                          "rule a { condition: true }"}});
+                          "rule a { condition: true }"
+                          "rule c { meta: ice_when_running = \"clean\" condition: true }"
+                          "rule d { meta: ice_in_large_files = \"clean\" condition: true }"}});
 
-    const std::vector<ice::RuleInfo> expected{{"a", "Looks odd", Verdict::suspicious, 0, true},
-                                              {"b", "", Verdict::malicious, 1},
-                                              {"a", "", Verdict::suspicious, 1}};
+    const std::vector<ice::RuleInfo> expected{
+        {"a", "Looks odd", Verdict::suspicious, 0, true},
+        {"b", "", Verdict::malicious, 1},
+        {"a", "", Verdict::suspicious, 1},
+        {"c", "", Verdict::suspicious, 1, false, Verdict::clean},
+        {"d", "", Verdict::suspicious, 1, false, std::nullopt, true}};
     EXPECT_EQ(rules->rules(), expected);
 
     const std::unique_ptr<ice::RuleScan> scan = rules->new_scan();
@@ -287,6 +292,9 @@ TEST_P(EveryEngine, SaysWhichFileHasAMistake)
              "rule a { condition: true } rule a { condition: true }",
              "rule a { strings: $x = \"abc\" condition: $y }",
              "rule a { meta: ice_verdict = \"terrible\" condition: true }",
+             "rule a { meta: ice_verdict = \"clean\" condition: true }",
+             "rule a { meta: ice_when_running = \"harmless\" condition: true }",
+             "rule a { meta: ice_in_large_files = \"malicious\" condition: true }",
              "rule a { meta: ice_about = \"pictures\" ice_verdict = \"malicious\" condition: true "
              "}",
              "include \"other.yar\"",

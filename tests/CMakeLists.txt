@@ -29,8 +29,11 @@ add_executable(engine_tests
     program_reader_test.cpp
     quarantine_record_test.cpp
     rule_test.cpp
+    rules_to_test.h
     scan_messages_test.cpp
     score_test.cpp
+    script_rules_test.cpp
+    script_text_test.cpp
     shortcut_reader_test.cpp
     sha256_test.cpp
     signs_test.cpp
@@ -112,6 +115,7 @@ if(WIN32)
         paths_test.cpp
         quarantine_test.cpp
         sandbox_test.cpp
+        script_service_test.cpp
         signature_test.cpp
         small_program.h
         startup_test.cpp
@@ -130,15 +134,18 @@ if(WIN32)
     # Most of the library is for its own use, and some of that needs tests as well.
     target_include_directories(platform_tests PRIVATE "${CMAKE_SOURCE_DIR}/platform/src")
     target_compile_definitions(platform_tests PRIVATE
+        ICE_AMSI=L"$<TARGET_FILE:ice-amsi>"
         ICE_WORKER=L"$<TARGET_FILE:ice-worker>" ICE_TEST_WORKER=L"$<TARGET_FILE:test_worker>")
-    add_dependencies(platform_tests ice-worker test_worker)
+    add_dependencies(platform_tests ice-amsi ice-worker test_worker)
     gtest_discover_tests(platform_tests ${time_to_list_tests})
 
     add_executable(app_tests
         archive_text_test.cpp
         finding_filter_test.cpp
+        findings_file_test.cpp
         options_test.cpp
         program_text_test.cpp
+        script_finding_test.cpp
         startup_text_test.cpp
         temp_folder.h
     )
@@ -156,6 +163,15 @@ if(WIN32)
     add_test(NAME ice.prints_the_hash COMMAND ice hash "${data}/abc.txt")
     set_tests_properties(ice.prints_the_hash PROPERTIES PASS_REGULAR_EXPRESSION
         "^ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\r?\n$")
+
+    # On the PC of somebody who works on ICE, it can be on.
+    add_test(NAME ice.says_whether_it_checks_scripts COMMAND ice scripts)
+    set_tests_properties(ice.says_whether_it_checks_scripts PROPERTIES
+        PASS_REGULAR_EXPRESSION "^(ICE doesn't check scripts|Windows asks ICE)")
+
+    add_test(NAME ice.scripts_explains_what_it_knows COMMAND ice scripts maybe)
+    set_tests_properties(ice.scripts_explains_what_it_knows PROPERTIES
+        PASS_REGULAR_EXPRESSION "scripts only knows on and off")
 
     add_test(NAME ice.says_what_a_file_is COMMAND ice type "$<TARGET_FILE:ice>")
     set_tests_properties(ice.says_what_a_file_is PROPERTIES

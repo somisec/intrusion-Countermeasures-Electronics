@@ -6,11 +6,15 @@
 #include "findings_file.h"
 #include "inbox.h"
 
+#include "ice/platform/script_service.h"
+#include "ice/platform/trusted_files.h"
+
 #include <windows.h>
 // This one only works after windows.h.
 #include <shellapi.h>
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -19,6 +23,7 @@
 struct Program {
     Inbox& inbox;
     FindingFilter& filter;
+    ice::platform::TrustedFiles& trusted;
     FindingsFile& findings_file;
     const std::atomic<std::uint64_t>& checked_files;
 };
@@ -48,8 +53,14 @@ private:
     void show_message(const std::string& title, const std::string& text, DWORD kind);
 
     void show_news();
-    void remember(std::vector<Finding> findings);
+    void show_news_about_files(const std::vector<Finding>& findings);
+    void show_news_about_scripts(const std::vector<ice::platform::FoundScript>& scripts);
+    void remember(std::vector<Finding> findings, std::vector<ice::platform::FoundScript> scripts);
+    [[nodiscard]] bool has_news() const;
     void show_findings();
+    void show_scripts(std::vector<ice::platform::FoundScript> scripts);
+    void show_script(const ice::platform::FoundScript& script, std::size_t more);
+    void show_suspicious_files(const std::vector<Finding>& findings);
     void show_menu(POINT position);
     void offer_quarantine(const std::vector<Finding>& findings);
     void move_to_quarantine(const std::vector<Finding>& findings);
@@ -67,4 +78,5 @@ private:
     bool news_waiting_ = false;
     bool dialog_open_ = false;
     std::vector<Finding> new_findings_; // the user hasn't looked at these yet
+    std::vector<ice::platform::FoundScript> new_scripts_;
 };

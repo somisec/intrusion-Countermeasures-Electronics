@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/command_tricks.h"
 
+#include "base64.h"
 #include "ice/command_line.h"
 #include "ice/hidden_word.h"
 #include "names.h"
@@ -174,29 +175,6 @@ private:
     std::vector<std::string_view> words_;
     std::vector<std::string> names_; // of the same words, if they are programs
 };
-
-// Nothing if this isn't Base64.
-std::optional<std::vector<std::uint8_t>> from_base64(std::string_view text)
-{
-    constexpr std::string_view digits =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::vector<std::uint8_t> bytes;
-    std::uint32_t bits = 0;
-    int count = 0;
-    for (const char c : text.substr(0, text.find('='))) {
-        const std::size_t digit = digits.find(c);
-        if (digit == std::string_view::npos) {
-            return std::nullopt;
-        }
-        bits = bits << 6 | static_cast<std::uint32_t>(digit);
-        count += 6;
-        if (count >= 8) {
-            count -= 8;
-            bytes.push_back(static_cast<std::uint8_t>(bits >> count));
-        }
-    }
-    return bytes;
-}
 
 // A short text in one line, without anything that could do harm in a terminal.
 std::string to_show(std::string_view text)

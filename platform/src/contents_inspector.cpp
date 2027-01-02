@@ -19,6 +19,9 @@ namespace {
 // Smaller ones are checked like every other file.
 constexpr std::uint64_t large_virtual_disk = 64 * 1024 * 1024;
 
+// See RuleInfo::only_in_small_files. Hardly any script is larger than this.
+constexpr std::uint64_t largest_small_file = 10 * 1024 * 1024;
+
 } // namespace
 
 void ContentsInspector::start(std::uint64_t size, std::string extension)
@@ -26,6 +29,7 @@ void ContentsInspector::start(std::uint64_t size, std::string extension)
     extension_ = std::move(extension);
     size_ = size;
     bytes_ = 0;
+    is_file_ = true;
     type_ = FileType::unknown;
     rules_left_out_ = false;
     signs_.clear();
@@ -35,6 +39,13 @@ void ContentsInspector::start(std::uint64_t size, std::string extension)
     program_problem_.clear();
     shortcut_.reset();
     sha256_.emplace();
+}
+
+void ContentsInspector::read_text(std::string_view text)
+{
+    start(text.size(), {});
+    is_file_ = false;
+    add({reinterpret_cast<const std::uint8_t*>(text.data()), text.size()});
 }
 
 void ContentsInspector::add(std::span<const std::uint8_t> block)
@@ -106,6 +117,10 @@ FileReport ContentsInspector::report()
             rules_->start(0);
         }
         report.matches = rules_->finish();
+        if (is_file_ && bytes_ > largest_small_file) {
+            std::erase_if(report.matches,
+                          [](const RuleInfo& rule) { return rule.only_in_small_files; });
+        }
         // In a write-up, commands are only words. But in a program, or in a document with macros,
         // they can be a part of something that runs.
         if (type_ != FileType::unknown && type_ != FileType::sqlite) {

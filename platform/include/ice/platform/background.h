@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,8 +31,21 @@ bool stop_in_background();
 // What start_in_background got as options, or nothing.
 [[nodiscard]] std::vector<std::wstring> background_options();
 
+// Whether the program is running right now.
+[[nodiscard]] bool is_running_in_background();
+
 // Whether somebody started this program with "Run as administrator".
 [[nodiscard]] bool runs_as_administrator();
+
+// Whether this program may change something for the whole PC. That's also true without "Run as
+// administrator" if there is no difference on this PC.
+[[nodiscard]] bool has_all_rights();
+
+// Runs this program once more as administrator, and waits until it's done. Windows asks the user
+// for permission. Gives the exit code, or nothing if the user says no. Throws WindowsError if it
+// doesn't start.
+[[nodiscard]] std::optional<std::uint32_t>
+run_again_as_administrator(const std::wstring& arguments);
 
 // Whether Windows marked a file as downloaded from the internet. It can ask the user
 // every time before it runs such a program.

@@ -3,6 +3,8 @@
 
 #include "finding.h"
 
+#include "ice/platform/script_service.h"
+
 #include <windows.h>
 
 #include <cstddef>
@@ -24,6 +26,15 @@ public:
         tell_window();
     }
 
+    void add(ice::platform::FoundScript script)
+    {
+        const std::scoped_lock lock(mutex_);
+        if (scripts_.size() < most_findings) {
+            scripts_.push_back(std::move(script));
+        }
+        tell_window();
+    }
+
     void add_problem(std::string message)
     {
         const std::scoped_lock lock(mutex_);
@@ -35,6 +46,12 @@ public:
     {
         const std::scoped_lock lock(mutex_);
         return std::exchange(findings_, {});
+    }
+
+    [[nodiscard]] std::vector<ice::platform::FoundScript> take_scripts()
+    {
+        const std::scoped_lock lock(mutex_);
+        return std::exchange(scripts_, {});
     }
 
     [[nodiscard]] std::vector<std::string> take_problems()
@@ -50,7 +67,7 @@ public:
         const std::scoped_lock lock(mutex_);
         window_ = window;
         message_ = message;
-        if (!findings_.empty() || !problems_.empty()) {
+        if (!findings_.empty() || !scripts_.empty() || !problems_.empty()) {
             tell_window();
         }
     }
@@ -67,6 +84,7 @@ private:
 
     std::mutex mutex_;
     std::vector<Finding> findings_;
+    std::vector<ice::platform::FoundScript> scripts_;
     std::vector<std::string> problems_;
     HWND window_ = nullptr;
     UINT message_ = 0;

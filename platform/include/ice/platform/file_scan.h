@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -31,6 +32,11 @@ class WindowsError;
 //
 // The result has no hash, so nobody can move this file to quarantine or trust it.
 [[nodiscard]] ScanResult result_without_contents(const WindowsError& error);
+
+// Whether ICE has only found commands from attacks, in files that can't run. Write-ups about
+// hacking are full of them, and so are the saved pages of a browser. Only call this if there is a
+// finding.
+[[nodiscard]] bool is_only_a_text(const std::filesystem::path& path, const ScanResult& result);
 
 // Everything that ICE can find out about a file.
 struct FileDetails {
@@ -89,9 +95,14 @@ public:
     // there is nothing else.
     [[nodiscard]] FileDetails inspect(const std::filesystem::path& path, bool look_inside = true);
 
-    // Runs the rules over a text that isn't in a file, such as a command in the registry. Gives the
-    // ones that match.
-    [[nodiscard]] std::vector<RuleInfo> check_text(const std::string& text);
+    // Runs the rules over something that isn't in a file, such as a command in the registry. Gives
+    // the ones that match.
+    //
+    // If the text breaks the worker, it gets a second chance, like a file. Somebody can be waiting
+    // for the answer, so `before_second_chance` is called then.
+    [[nodiscard]] std::vector<RuleInfo>
+    check_text(const std::string& text, TextKind kind = TextKind::command,
+               const std::function<void()>& before_second_chance = {});
 
     // Scans a large file in small steps, so there is time for other work in between. The
     // file is closed then, so other programs hardly ever have to wait for ICE. Call start()

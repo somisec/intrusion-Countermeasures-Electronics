@@ -8,6 +8,7 @@ rule reverse_shell {
     meta:
         description = "A command that gives somebody else control of a computer"
         ice_about = "scripts"
+        ice_when_running = "malicious"
     strings:
         $bash1 = "sh -i >& /d\x65v/tcp/"
         $bash2 = "exec 5<>/d\x65v/tcp/"
@@ -21,4 +22,23 @@ rule reverse_shell {
         $redirect = "<&3 >&3 2\x3E&3"
     condition:
         any of them
+}
+
+// The same in PowerShell, as most people write it: a connection, and something that runs each line
+// that comes through it.
+rule powershell_reverse_shell {
+    meta:
+        description = "A PowerShell script that does what somebody else types"
+        ice_about = "scripts"
+        ice_when_running = "malicious"
+    strings:
+        $connect = "Net.Sockets.TCPCl\x69ent" nocase
+        $stream = "GetStr\x65am" nocase
+        $run1 = "Invoke-Expr\x65ssion" nocase
+        $run2 = "i\x65x " nocase
+        $run3 = "Create().AddScr\x69pt(" nocase
+        $answer1 = "2\x3E&1" nocase
+        $answer2 = "Out-Str\x69ng" nocase
+    condition:
+        filesize < 100KB and $connect and $stream and any of ($run*) and all of ($answer*)
 }

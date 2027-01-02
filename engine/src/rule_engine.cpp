@@ -7,10 +7,25 @@
 #include "ice/yara_x_rules.h"
 #endif
 
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
 namespace ice {
+namespace {
+
+// Nothing if a rule can't have this verdict.
+std::optional<Verdict> to_verdict(std::string_view text)
+{
+    for (const Verdict verdict : {Verdict::clean, Verdict::suspicious, Verdict::malicious}) {
+        if (text == to_string(verdict)) {
+            return verdict;
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace
 
 std::unique_ptr<const RuleEngine> load_rules(std::vector<RuleFile> files, Engine engine,
                                              [[maybe_unused]] CompiledRules for_programs)
@@ -59,11 +74,21 @@ std::string take_over(RuleInfo& rule, std::string_view name, std::string text)
     if (name == "description") {
         rule.description = std::move(text);
     } else if (name == "ice_verdict") {
-        if (text != to_string(Verdict::suspicious) && text != to_string(Verdict::malicious)) {
+        const std::optional<Verdict> verdict = to_verdict(text);
+        if (!verdict || verdict == Verdict::clean) {
             return "ice_verdict has to be \"suspicious\" or \"malicious\"";
         }
-        rule.verdict =
-            text == to_string(Verdict::malicious) ? Verdict::malicious : Verdict::suspicious;
+        rule.verdict = *verdict;
+    } else if (name == "ice_when_running") {
+        rule.when_running = to_verdict(text);
+        if (!rule.when_running) {
+            return "ice_when_running has to be \"clean\", \"suspicious\" or \"malicious\"";
+        }
+    } else if (name == "ice_in_large_files") {
+        if (text != "clean") {
+            return "ice_in_large_files can only be \"clean\"";
+        }
+        rule.only_in_small_files = true;
     } else if (name == "ice_about") {
         if (text != "scripts") {
             return "ice_about can only be \"scripts\"";

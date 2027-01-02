@@ -30,6 +30,14 @@ else()
     )
 endif()
 
+# Old programs with 32 bits need a DLL of their own. So apps/amsi/CMakeLists.txt builds this project
+# once more, for another kind of processor and with nothing else in it.
+option(ICE_ONLY_AMSI "Only build ice-amsi.dll" OFF)
+if(ICE_ONLY_AMSI)
+    add_subdirectory(apps)
+    return()
+endif()
+
 # A fuzzer throws random data at a parser. It watches which parts of the code the
 # data reaches, and that needs an extra setting for all of them.
 option(ICE_FUZZ "Build the fuzzers. The preset linux-fuzz turns this on" OFF)

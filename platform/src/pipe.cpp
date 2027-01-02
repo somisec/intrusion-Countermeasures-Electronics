@@ -6,6 +6,7 @@
 
 #include <format>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -63,8 +64,8 @@ std::size_t Pipe::finish(BOOL done, OVERLAPPED& operation)
 
 void Pipe::send(std::span<const std::uint8_t> message)
 {
-    if (message.size() > largest_message_) {
-        throw PipeClosed("it sends far too much");
+    if (!std::in_range<std::uint32_t>(message.size())) {
+        throw std::length_error("a message between two programs of ICE is too long");
     }
     ByteWriter writer;
     writer.number32(static_cast<std::uint32_t>(message.size()));

@@ -1,7 +1,15 @@
 # What every program of ICE has in common. `description` is the name that Windows shows
 # to the user, for example in Task Manager. More icons can follow. The program gets them
-# with the numbers 2, 3 and so on, and number 1 is the ice cube.
+# with the numbers 2, 3 and so on, and number 1 is the ice cube. This works for a DLL as well.
 function(ice_program program description)
+    get_target_property(type ${program} TYPE)
+    if(type STREQUAL "EXECUTABLE")
+        set(ending "exe")
+        set(kind "VFT_APP")
+    else()
+        set(ending "dll")
+        set(kind "VFT_DLL")
+    endif()
     set(icons "")
     set(number 1)
     foreach(icon "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/common/ice.ico" ${ARGN})
@@ -20,6 +28,10 @@ function(ice_program program description)
     endif()
 endfunction()
 
+add_subdirectory(amsi)
+if(ICE_ONLY_AMSI)
+    return()
+endif()
 add_subdirectory(common)
 add_subdirectory(cli)
 add_subdirectory(watch)
@@ -28,3 +40,8 @@ add_subdirectory(worker)
 # The programs look for each other in their own folder.
 set_target_properties(ice-watch ice-worker PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:ice>")
+set_target_properties(ice-amsi PROPERTIES LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:ice>")
+add_dependencies(ice ice-amsi)
+if(TARGET ice-amsi-32)
+    add_dependencies(ice ice-amsi-32)
+endif()

@@ -2,11 +2,11 @@
 
 A free, open-source antivirus for Windows 11, written in C++. The name comes from cyberpunk fiction such as Neuromancer and Cyberpunk 2077, where ICE guards computers against intruders.
 
-**Status: version 0.2, after stage 3 of 5.** ICE can scan a folder and look inside ZIP files, find code from more than 1,800 malware families, warn about suspicious programs that nobody knows yet, move malware to quarantine and check new files in the background. It can also [check everything that starts with Windows](#what-starts-with-windows), and that comes with version 0.3. It can't stop a file from being opened yet, and it doesn't see through packed malware. Keep Microsoft Defender turned on.
+**Status: version 0.2, after stage 3 of 5.** ICE can scan a folder and look inside ZIP files, find code from more than 1,800 malware families, warn about suspicious programs that nobody knows yet, move malware to quarantine and check new files in the background. It can also [check everything that starts with Windows](#what-starts-with-windows), and [scripts before they run](#scripts-before-they-run). Both come with version 0.3. It can't stop a file from being opened yet, and it doesn't see through packed malware. Keep Microsoft Defender turned on.
 
 ## Get it
 
-Download the zip file from the newest [release](https://github.com/somisec/intrusion-Countermeasures-Electronics/releases) and unpack it. ICE doesn't need an installer. You use `ice.exe`, and it starts the other two programs when it needs them, so keep all three in one folder. `ice-worker.exe` looks into files, and `ice-watch.exe` works in the background.
+Download the zip file from the newest [release](https://github.com/somisec/intrusion-Countermeasures-Electronics/releases) and unpack it. ICE doesn't need an installer. You use `ice.exe`, and it starts the other two programs when it needs them, so keep everything in one folder. `ice-worker.exe` looks into files, and `ice-watch.exe` works in the background. From version 0.3 on, there are also two libraries for [scripts](#scripts-before-they-run).
 
 It isn't signed yet, and only few people have downloaded it before. So your browser, Windows or another antivirus may warn you about it. Under every release, GitHub shows the SHA-256 of the zip file. If yours has the same one, nobody has changed it on the way:
 
@@ -88,6 +88,18 @@ While it runs, there is an ice cube next to the clock, maybe behind the little a
 
 ICE checks a file about a second after its last change. So it can't stop somebody who opens the file right away, and it doesn't look at files that were there before. A scan does that. [docs/background.md](docs/background.md) explains how it works, how little memory it needs and what it misses.
 
+### Scripts before they run
+
+Many attacks don't bring a program. They give PowerShell a script that never touches the disk, so a scan can't find it. But Windows asks the antivirus before it runs a script. While ICE runs in the background, this lets Windows ask ICE as well:
+
+```powershell
+.\ice.exe scripts on
+```
+
+Windows asks for your permission first, because this is for the whole PC. If a script is malicious, it doesn't run, and you get a message. Click on it to see why, or to allow the script. If it's only suspicious, it runs, and ICE tells you.
+
+This works for PowerShell, for JavaScript and Visual Basic, and for programs that are only in memory. It makes PowerShell a few milliseconds slower. `.\ice.exe scripts off` ends it again. [docs/scripts.md](docs/scripts.md) has a harmless script to try it, and explains what ICE blocks and what it misses.
+
 ### Next to Defender
 
 Keep Microsoft Defender turned on. If it already blocks a file, ICE tells you so and leaves that file alone.
@@ -142,7 +154,7 @@ Compress-Archive C:\ice-test\fake-virus.txt C:\ice-test\fake-virus.zip
 A hash only recognises an exact copy of a file. Rules look for patterns inside it, so they can also find a new version of the same malware. ICE comes with more than 1,800 of them, and they are always on:
 
 - **Malware families.** Each of these rules knows pieces of code from one family, such as the password stealer Lumma, the spy tool Remcos or the ransomware LockBit. They come from [Malpedia](https://malpedia.caad.fkie.fraunhofer.de/) and [ReversingLabs](https://github.com/reversinglabs/reversinglabs-yara-rules), who share them with everybody. [third_party/families](third_party/families/README.md) has the details.
-- **Attacks in scripts,** such as PHP code that runs whatever somebody sends to a web page, or a hidden PowerShell command.
+- **Attacks in scripts,** such as PHP code that runs whatever somebody sends to a web page, or a PowerShell script that reads passwords. Most of these rules also look at [scripts before they run](#scripts-before-they-run).
 
 A rule calls a file malicious or suspicious. Suspicious means that ICE isn't sure, and it never moves those files.
 
@@ -313,13 +325,14 @@ If CMake says it can't find `/scripts/buildsystems/vcpkg.cmake`, the window is a
 | `apps/cli` | `ice`, the command-line tool |
 | `apps/watch` | `ice-watch`, the program in the background |
 | `apps/worker` | `ice-worker`, which looks into files in a [sandbox](docs/sandbox.md) |
+| `apps/amsi` | `ice-amsi.dll`, which Windows asks before it runs a [script](docs/scripts.md) |
 | `apps/common` | What `ice` and `ice-watch` share |
 | `rules` | The [rules](rules/README.md) that come with ICE |
 | `model` | What ICE has [learned](model/README.md) about malware, and how to train it again |
 | `tests` | Automated tests |
 | `fuzz` | Throws random data at the parsers, to find crashes |
 | `third_party` | From other projects: [YARA-X](https://virustotal.github.io/yara-x/), which runs the rules, and the [rules for malware families](third_party/families/README.md) |
-| `docs` | [Stage 1](docs/stage-1.md), [stage 2](docs/stage-2.md), [stage 3](docs/stage-3.md), [what starts with Windows](docs/startup.md), [in the background](docs/background.md), [sandbox](docs/sandbox.md), [inside programs](docs/inside-programs.md), [ZIP files](docs/zip-files.md), [score](docs/score.md), [learned model](docs/learned-model.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
+| `docs` | [Stage 1](docs/stage-1.md), [stage 2](docs/stage-2.md), [stage 3](docs/stage-3.md), [what starts with Windows](docs/startup.md), [in the background](docs/background.md), [scripts](docs/scripts.md), [sandbox](docs/sandbox.md), [inside programs](docs/inside-programs.md), [ZIP files](docs/zip-files.md), [score](docs/score.md), [learned model](docs/learned-model.md), [threat model](docs/threat-model.md), [test VM guide](docs/test-vm.md) and [speed](docs/speed.md) |
 
 GitHub Actions builds and tests every push. Each run keeps the finished programs under **Artifacts**.
 

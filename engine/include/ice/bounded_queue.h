@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <deque>
@@ -45,13 +46,15 @@ public:
     {
         std::unique_lock lock(mutex_);
         has_items_.wait(lock, [this] { return closed_ || !items_.empty(); });
-        if (items_.empty()) {
-            return std::nullopt;
-        }
-        std::optional<T> item(std::move(items_.front()));
-        items_.pop_front();
-        has_room_.notify_one();
-        return item;
+        return take_first();
+    }
+
+    // The same, but it also gives nothing if the queue is still empty after this time.
+    [[nodiscard]] std::optional<T> pop_within(std::chrono::milliseconds time)
+    {
+        std::unique_lock lock(mutex_);
+        has_items_.wait_for(lock, time, [this] { return closed_ || !items_.empty(); });
+        return take_first();
     }
 
     // Says that nothing more is coming, and wakes up every waiting thread.
@@ -64,6 +67,18 @@ public:
     }
 
 private:
+    // Only call this while the lock is held.
+    [[nodiscard]] std::optional<T> take_first()
+    {
+        if (items_.empty()) {
+            return std::nullopt;
+        }
+        std::optional<T> item(std::move(items_.front()));
+        items_.pop_front();
+        has_room_.notify_one();
+        return item;
+    }
+
     const std::size_t limit_;
 
     std::mutex mutex_; // guards everything below

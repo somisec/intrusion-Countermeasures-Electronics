@@ -58,20 +58,25 @@ add_library(ice_parsers STATIC
     include/ice/inflate.h
     include/ice/program_properties.h
     include/ice/program_reader.h
+    include/ice/script_text.h
     include/ice/shortcut_reader.h
     include/ice/unpacked_contents.h
     include/ice/zip_reader.h
     src/archive_reader.cpp
     src/entropy.cpp
     src/inflate.cpp
+    src/letters.h
     src/old_methods.cpp
     src/names.h
     src/program_properties.cpp
     src/program_reader.cpp
+    src/script_text.cpp
     src/shortcut_reader.cpp
     src/signs.cpp
     src/unpacked_contents.cpp
     src/utf8.h
+    src/word_puzzle.cpp
+    src/word_puzzle.h
     src/zip_reader.cpp
 )
 target_link_libraries(ice_parsers PUBLIC ice_engine PRIVATE ice_flags)

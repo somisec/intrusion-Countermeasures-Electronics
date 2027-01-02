@@ -369,7 +369,12 @@ public:
     }
 
 private:
-    [[nodiscard]] bool is(std::string_view word) const { return contents_.starts_with(word); }
+    [[nodiscard]] bool is(std::string_view word) const
+    {
+        std::string_view contents = contents_;
+        contents.remove_prefix(contents.starts_with('\n') ? 1 : 0); // every script starts like this
+        return contents.starts_with(word);
+    }
 
     static void crash()
     {

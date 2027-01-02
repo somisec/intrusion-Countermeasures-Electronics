@@ -8,15 +8,18 @@
 #include "findings_file.h"
 #include "inbox.h"
 #include "knowledge_options.h"
+#include "script_finding.h"
 #include "tray_window.h"
 #include "watch_options.h"
 #include "wording.h"
 
 #include "ice/knowledge.h"
 #include "ice/platform/background.h"
+#include "ice/platform/file_scan.h"
 #include "ice/platform/live_scan.h"
 #include "ice/platform/paths.h"
 #include "ice/platform/scan_worker.h"
+#include "ice/platform/script_service.h"
 #include "ice/platform/text.h"
 #include "ice/verdict.h"
 
@@ -27,6 +30,7 @@
 #include <exception>
 #include <filesystem>
 #include <format>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -70,11 +74,15 @@ void run()
     const ice::Knowledge knowledge = load_knowledge(options.knowledge, nobody_listens);
     ice::platform::WorkerSettings settings = to_worker_settings(options.knowledge, nobody_listens);
     settings.in_background = true;
+    // Scripts have a worker of their own. Somebody waits for those, so a huge file shouldn't be in
+    // their way, and a file that breaks the worker shouldn't help a script.
+    ice::platform::ScanWorkers workers_for_scripts(ice::platform::settings_for_scripts(settings));
     ice::platform::ScanWorkers workers(std::move(settings));
     static_cast<void>(start_worker(workers, nobody_listens)); // if it can't, that's the end
 
     Inbox inbox;
-    FindingFilter filter(trusted_files());
+    ice::platform::TrustedFiles trusted = trusted_files();
+    FindingFilter filter(trusted);
     FindingsFile findings_file(ice::platform::user_data_folder() / L"findings.txt");
     std::atomic<std::uint64_t> checked_files = 0;
 
@@ -83,12 +91,15 @@ void run()
         if (result.verdict() != ice::Verdict::error && !is_blocked(result)) {
             ++checked_files;
         }
+        if (path == findings_file.path() && ice::platform::is_only_a_text(path, result)) {
+            return; // ICE itself has written the start of a script into it
+        }
         if (filter.is_news(path, result)) {
             findings_file.add(describe(path, result));
             // The program that blocks a file also tells the user about it, so a second
             // message from ICE wouldn't help anybody. And a text can't do any harm, so nobody
             // has to hear about it every time when they save their write-up about hacking.
-            if (!is_blocked(result) && !is_only_a_text(path, result)) {
+            if (!is_blocked(result) && !ice::platform::is_only_a_text(path, result)) {
                 inbox.add(to_finding(path, result));
             }
         }
@@ -97,12 +108,26 @@ void run()
         findings_file.add(std::format("problem: {}", message));
         inbox.add_problem(message);
     };
+    ScriptFilter script_filter;
+    const auto on_script = [&](const ice::platform::FoundScript& script) {
+        if (script_filter.is_news(script, ScriptFilter::Clock::now())) {
+            findings_file.add(describe(script));
+            inbox.add(script);
+        }
+    };
 
     const ice::platform::LiveScan live_scan(folders_to_watch(options), knowledge, workers,
                                             on_result, on_problem, {});
+    std::optional<ice::platform::ScriptService> script_service;
+    try {
+        script_service.emplace(knowledge, trusted, workers_for_scripts, on_script, on_problem,
+                               ice::platform::ScriptService::Settings());
+    } catch (const std::exception& error) {
+        on_problem(std::format("ICE can't check scripts: {}", error.what()));
+    }
     give_back_memory();
     // `ice start` waits for this window, because now everything works.
-    TrayWindow window({inbox, filter, findings_file, checked_files});
+    TrayWindow window({inbox, filter, trusted, findings_file, checked_files});
     window.run();
 }
 

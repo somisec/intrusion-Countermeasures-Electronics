@@ -66,7 +66,7 @@
     { "name": "windows-release", "configurePreset": "windows", "configuration": "Release" },
     { "name": "linux", "configurePreset": "linux" },
     { "name": "linux-threads", "configurePreset": "linux-threads" },
-    { "name": "linux-fuzz", "configurePreset": "linux-fuzz", "targets": ["checked_files_fuzzer", "command_fuzzer", "file_type_fuzzer", "inflate_fuzzer", "old_methods_fuzzer", "program_fuzzer", "rule_fuzzer", "scan_messages_fuzzer", "shortcut_fuzzer", "zip_fuzzer"] }
+    { "name": "linux-fuzz", "configurePreset": "linux-fuzz", "targets": ["checked_files_fuzzer", "command_fuzzer", "file_type_fuzzer", "inflate_fuzzer", "old_methods_fuzzer", "program_fuzzer", "rule_fuzzer", "scan_messages_fuzzer", "script_fuzzer", "shortcut_fuzzer", "zip_fuzzer"] }
   ],
   "testPresets": [
     {

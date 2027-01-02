@@ -65,6 +65,23 @@ TEST(BoundedQueue, WaitsWhileItIsFull)
     EXPECT_EQ(pushed, 3);
 }
 
+TEST(BoundedQueue, DoesNotWaitForever)
+{
+    BoundedQueue<int> queue(1);
+    EXPECT_EQ(queue.pop_within(std::chrono::milliseconds(20)), std::nullopt);
+
+    std::jthread producer([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        queue.push(1);
+    });
+    EXPECT_EQ(queue.pop_within(std::chrono::minutes(1)), 1);
+    queue.push(2); // the last one has made room
+    EXPECT_EQ(queue.pop_within(std::chrono::milliseconds(0)), 2);
+
+    queue.close();
+    EXPECT_EQ(queue.pop_within(std::chrono::minutes(1)), std::nullopt);
+}
+
 // If closing didn't wake them up, this test would never end.
 TEST(BoundedQueue, ClosingWakesUpEveryWaitingThread)
 {

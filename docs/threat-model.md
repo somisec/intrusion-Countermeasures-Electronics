@@ -22,6 +22,9 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 | | Let Windows start it at every sign-in, in a place where nobody looks | [Look into dozens of places](startup.md#where-ice-looks) that malware uses, and check the files behind them |
 | | Do without a file, and write everything into a command in the registry | Look at the [commands](startup.md#commands) as well, with the same rules as for files |
 | | Write a command that makes ICE connect to another computer | ICE only looks for files on the drives of the PC, and says if there is something from elsewhere |
+| | Give PowerShell a script that never touches the disk | Let Windows ask ICE [before it runs a script](scripts.md) |
+| | Cut the words in a script into pieces, or scramble them | [Put them together](scripts.md#words-in-pieces) before the rules look at it |
+| | Start with a little script that switches off the questions to the antivirus | Block exactly this script. What comes after it is invisible |
 | | Send a shortcut that looks like a document, and runs a command | [Read it](startup.md#shortcuts), and report commands that hide what they do |
 | | Put the signature of another company into a program, or make one with its name | Let Windows check every signature that could matter. A wrong one makes a program more suspicious |
 | | Read the [learned model](learned-model.md), and change a program until it looks harmless | One half of the model only asks for what is hard to change, and nothing that somebody adds can speak for a program there. The other half can only speak against it |
@@ -35,6 +38,9 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 | Someone who can put a file next to ICE | Plant a fake DLL, for example in the Downloads folder | Load DLLs only from Windows' own folder |
 | Someone who uses files from Windows for an attack | Get Windows' own files on a list, so that ICE removes them | Check Microsoft's signature on every file that a list reports |
 | A normal program on the same PC | Trick the service into moving or overwriting a file it shouldn't touch | Open a file once and keep the handle, and check who sends each request |
+| | Put a library in the place of ICE's own one, to get into every PowerShell | That library is in a folder where only administrators can write |
+| | Answer the questions about scripts in the place of ICE, for another user or from a sandbox | The library in PowerShell looks who is at the other end, before it says anything |
+| Someone writing a script | Attack PowerShell through the library that ICE puts in there | The library never looks at the script. It only passes it on, and a fuzzer and memory checks had a go at what comes after it |
 | Someone on the network | Send fake or outdated rules | Signed updates with a version number |
 | Someone contributing code | Slip in a back door | Review of every change, automated tests, fixed versions of all tools |
 | | Change a number in the model, so that it overlooks something. Nobody can see that | GitHub trains the model, and its checksum is in the log of that run. See [model/README.md](../model/README.md#train-it-again) |
@@ -42,7 +48,7 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 ## What it must never do
 
 1. **Delete a file.** It moves files to quarantine, and every file can be restored. The original only goes away after the copy has been read back and checked.
-2. **Lock up the PC.** If a scan crashes or takes too long, the file opens and the problem is logged.
+2. **Lock up the PC.** If a scan crashes or takes too long, the file opens and the problem is logged. The same goes for a script.
 3. **Call a file clean after a failed scan.** That is why `Verdict::error` exists.
 4. **Send anything away without permission.** That includes files, file names and hashes.
 5. **Look into a file outside of the sandbox.** ICE's other programs only open files, calculate hashes and make copies, with [two small exceptions](sandbox.md#what-it-doesnt-solve). If Windows can't start the sandbox, ICE stops. Commands from the registry aren't files, and ICE takes those apart itself, after the fuzzers had a go at that code.
@@ -59,8 +65,10 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 - **A file that has taken over the worker.** The sandbox protects the PC from it, but the worker can still say that a file is clean when it isn't. [The sandbox](sandbox.md#what-it-doesnt-solve) lists what else it can't solve.
 - **Data hidden behind a file.** A Windows file can carry extra, invisible contents, called alternate data streams. A scan doesn't look at those yet. But if Windows starts something from there, or a shortcut does, ICE [reports it](startup.md#commands).
 - **Some of the places where Windows starts something.** [What starts with Windows](startup.md#what-it-misses) lists them.
+- **Some scripts.** ICE doesn't see those of other users, those before somebody signs in, and those of programs that don't ask, such as Python. [Scripts](scripts.md#what-it-misses) has the whole list.
 - **Files that exist only in the cloud.** Reading one would download it, so a scan skips it and says how many it skipped.
-- **Programs that run as the same user.** They can stop ICE in the background, change or delete the files in quarantine and put themselves on the list of trusted or clean files, just like the user can. ICE forgets the list of clean files after 30 days, and `--all` doesn't use it. When the service comes, only the service may change all of that.
+- **Programs that run as the same user.** They can stop ICE in the background, answer the questions about scripts in its place, change or delete the files in quarantine and put themselves on the list of trusted or clean files, just like the user can. ICE forgets the list of clean files after 30 days, and `--all` doesn't use it. When the service comes, only the service may change all of that.
+- **Changes to ICE itself, before it gets all rights.** ICE has no installer yet, so most people have it in a folder where every program may change it. If malware does that, and the user then lets `ice scripts on` change something for the whole PC, the malware has all rights as well. An installer will put ICE into a protected folder later.
 - **Special permissions.** A restored file gets its contents, times and attributes back, and the note that it was downloaded. Special access rights are lost.
 - **Attacks below Windows,** such as on firmware or hardware.
 
@@ -70,4 +78,4 @@ What the antivirus protects, who attacks it and what it must never do. Update th
 - Genuine signatures from others, unless a rule or a list finds something. They take away 200 [points](score.md), so the score of such a program is hardly ever high enough for a warning.
 - Files that Microsoft signed as a part of Windows. Drivers from other companies don't count, although Microsoft signs those too, because attackers have got a signature for their own drivers that way.
 - The administrator of the PC.
-- The files that the user marks with `ice trust`, as long as their contents don't change.
+- The files and scripts that the user trusts, as long as their contents don't change.

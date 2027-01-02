@@ -724,6 +724,22 @@ TEST_F(Startup, LooksUpClasses)
     EXPECT_EQ(list.entries[1].files, std::vector{program_});
 }
 
+// Every antivirus that wants to see scripts is here, and everything that only says so. PowerShell
+// and other programs load its library.
+TEST_F(Startup, FindsWhoGetsToSeeScripts)
+{
+    const std::filesystem::path other = write(L"other.dll", "MZ").native().substr(4);
+    set(machine_, LR"(Software\Microsoft\AMSI\Providers\{1})", L"", L"");
+    set(machine_, LR"(Software\WOW6432Node\Microsoft\AMSI\Providers\{1})", L"", L"");
+    set(machine_, LR"(Software\Classes\CLSID\{1}\InprocServer32)", L"", command_);
+    set(machine_, LR"(Software\WOW6432Node\Classes\CLSID\{1}\InprocServer32)", L"", other);
+    const StartupList list = read_places();
+    ASSERT_EQ(list.entries.size(), 2U);
+    EXPECT_EQ(list.entries[0].when, StartsWith::program);
+    EXPECT_EQ(list.entries[0].files, std::vector{program_});
+    EXPECT_EQ(list.entries[1].files, std::vector{ice::platform::to_long_path(other)});
+}
+
 // Windows gives these the password at every sign-in.
 TEST_F(Startup, FindsNetworkProviders)
 {

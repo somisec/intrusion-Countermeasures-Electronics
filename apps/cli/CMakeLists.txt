@@ -10,6 +10,8 @@ add_executable(ice
     remembered_files.h
     scan_command.cpp
     scan_command.h
+    scripts_command.cpp
+    scripts_command.h
     startup_command.cpp
     startup_command.h
     trust_command.cpp

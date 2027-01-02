@@ -12,6 +12,8 @@ add_library(ice_platform STATIC
     include/ice/platform/paths.h
     include/ice/platform/quarantine.h
     include/ice/platform/scan_worker.h
+    include/ice/platform/script_check.h
+    include/ice/platform/script_service.h
     include/ice/platform/signature.h
     include/ice/platform/startup.h
     include/ice/platform/text.h
@@ -43,10 +45,14 @@ add_library(ice_platform STATIC
     src/paths.cpp
     src/pipe.cpp
     src/pipe.h
+    src/processor.h
     src/quarantine.cpp
     src/registry_key.cpp
     src/registry_key.h
     src/scan_worker.cpp
+    src/script_check.cpp
+    src/script_pipe.h
+    src/script_service.cpp
     src/sha256_stream.cpp
     src/sha256_stream.h
     src/signature.cpp

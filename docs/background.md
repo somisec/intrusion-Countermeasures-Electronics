@@ -1,6 +1,6 @@
 # In the background
 
-`ice start` lets ICE check every new or changed file from now on. This page explains how that works, what it needs, how it was attacked and what it misses.
+`ice start` lets ICE check every new or changed file from now on. This page explains how that works, what it needs, how it was attacked and what it misses. The same program can also look at [scripts before they run](scripts.md).
 
 ## How it works
 
@@ -20,12 +20,13 @@ flowchart LR
 | Longer and longer pauses | The database of a browser changes all day. ICE checks the same file again after 5 seconds, then after 10, and so on up to 10 minutes |
 | A normal priority for the thread that scans | The first version had a low one. While other programs kept the processor busy, it sometimes took more than three minutes to find a new file. Malware could do that on purpose |
 | Its own program, `ice-watch.exe` | It has no console window. It runs with the rights of the user, and `ice start` refuses to run as administrator |
-| `ice-worker.exe` looks into the files | It does that in a [sandbox](sandbox.md), because nobody can trust what is in them. If a file breaks it, ICE reports the file and starts a new worker |
+| `ice-worker.exe` looks into the files | It does that in a [sandbox](sandbox.md), because nobody can trust what is in them. If a file breaks it, ICE reports the file and starts a new worker. Scripts have a worker of their own, because somebody waits for those |
 | Large files have to wait | ICE checks a file over 64 MB in small steps, so the others don't have to wait for it. And it only starts when nobody writes to the file anymore. Reading a huge download again and again while it grows would be a waste |
 | The same for what is in an archive | If more than 64 MB come out of it, that's one of the large files |
+| It leaves a text alone while somebody writes it | For a few milliseconds, nobody may change a file while ICE checks its signature. If an editor wants to save a write-up about hacking right then, it gets an error. So ICE does without the signature there, because a text can't do any harm |
 | Nothing over 4 GB | Windows can't start a program that is larger. A virtual disk changes all the time, and reading all of it takes minutes |
 
-ICE writes everything it finds to `%LOCALAPPDATA%\ICE\findings.txt`. For two kinds of files, that's the only place where it mentions them:
+ICE writes everything it finds to `%LOCALAPPDATA%\ICE\findings.txt`. That includes the first words of a script, so ICE doesn't warn about this file itself. For two kinds of files, that's the only place where it mentions them:
 
 - **Another antivirus already blocks the file,** such as Defender. It shows its own message, and a second one wouldn't help.
 - **It's only a text with commands from attacks,** such as a write-up about hacking. It [can't run by itself](../README.md#rules), and nobody wants a message every time when they save it.

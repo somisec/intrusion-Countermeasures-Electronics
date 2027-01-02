@@ -459,6 +459,9 @@ jobs:
       - name: Find a harmless program in every place where Windows starts something
         run: ./tests/check-startup.ps1 -IceExe build/windows/apps/cli/Release/ice.exe
 
+      - name: Check scripts before Windows runs them
+        run: ./tests/check-scripts.ps1 -IceExe build/windows/apps/cli/Release/ice.exe
+
       # Somebody who works on ICE while it runs in the background would hear about it with
       # every build. This includes everything that the build has made.
       - name: Scan the source code of ICE without a false alarm
@@ -477,7 +480,7 @@ jobs:
       - name: Put the programs and the licences together
         run: |
           New-Item -ItemType Directory ice | Out-Null
-          Copy-Item build/windows/apps/cli/Release/*.exe ice
+          Copy-Item build/windows/apps/cli/Release/*.exe, build/windows/apps/cli/Release/*.dll ice
           python third_party/yara-x/licences.py ice/third-party-licences.txt
           Get-ChildItem ice
 
@@ -487,6 +490,36 @@ jobs:
           name: ice
           path: ice/
           if-no-files-found: error
+
+  # Runs the tests once more, and stops at every wrong access to the memory. This matters most for
+  # ice-amsi.dll, because that one works inside of other programs. The checks need more than the
+  # sandbox allows, so they have to do without it, and without YARA-X, which is written in Rust.
+  memory-checks-on-windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      VCPKG_ROOT: C:\vcpkg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # ICE only loads libraries from the folder of Windows, so the one for the checks has to be
+      # there. The last four settings leave out the checks inside of std::string and others. Those
+      # only work if all libraries have them, and the one for the tests doesn't.
+      - name: Build
+        run: |
+          $library = Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\clang_rt.asan_dynamic-x86_64.dll" | Select-Object -Last 1
+          Copy-Item $library C:\Windows\System32
+          $flags = '/DWIN32', '/D_WINDOWS', '/EHsc', '/Zi', '/fsanitize=address', '/D_DISABLE_STL_ANNOTATION', '/D_DISABLE_VECTOR_ANNOTATION', '/D_DISABLE_STRING_ANNOTATION', '/D_DISABLE_OPTIONAL_ANNOTATION'
+          $linker = '/DEBUG /INCREMENTAL:NO'
+          cmake --preset windows -D ICE_YARA_X=OFF -D ICE_TESTS_WITHOUT_SANDBOX=ON "-DCMAKE_CXX_FLAGS=$flags" "-DCMAKE_EXE_LINKER_FLAGS=$linker" "-DCMAKE_MODULE_LINKER_FLAGS=$linker"
+          cmake --build --preset windows-release
+
+      # The sandbox doesn't work together with these checks. And they slow ICE down so much that it
+      # doesn't answer in time if a script is huge.
+      - name: Test
+        run: ctest --preset windows-release -j 4 -E "Sandbox|CanBeHuge"
 
   # Builds only the engine. It fails when Windows code slips into /engine, and
   # it runs the tests with extra checks for memory errors.
@@ -551,6 +584,7 @@ jobs:
           ./build/linux-fuzz/fuzz/zip_fuzzer -max_total_time=60 -print_final_stats=1
           ./build/linux-fuzz/fuzz/shortcut_fuzzer -max_total_time=30 -print_final_stats=1
           ./build/linux-fuzz/fuzz/command_fuzzer -max_total_time=30 -print_final_stats=1
+          ./build/linux-fuzz/fuzz/script_fuzzer -max_total_time=60 -print_final_stats=1 -dict=fuzz/script.dict
 
       # ThreadSanitizer finds threads that use the same data at the same time.
       - name: Test again with checks for threading mistakes

@@ -74,7 +74,24 @@ Remove-Item $findings -ErrorAction Ignore
 Move-Item C:\box-2 "$HOME\box-2" # Defender only looks at a file when somebody opens it
 Wait-Until { (Test-Path $findings) -and (Get-Content $findings) -match 'another antivirus: ' } 'ICE wrote that down'
 Get-Content $findings
+
+'== Windows asks both of them before it runs a script'
+& $ice scripts on
+if ($LASTEXITCODE -ne 0) { throw 'ICE could not turn it on' }
+$output = powershell.exe -NoProfile -Command "'a harmless script'"
+$output
+if ($output -ne 'a harmless script') { throw 'This should run' }
+# The harmless text that every antivirus reports. It's in pieces, and ICE puts them together.
+$output = powershell.exe -NoProfile -Command "'AMSI Test Sam' + 'ple: 7e72c3ce-861b-4339-8740-0ac1484c1386'" 2>&1 | Out-String
+$output
+if ($output -notmatch 'blocked by your antivirus') { throw 'This should not run' }
+Wait-Until { (Get-Content $findings) -contains 'blocked: a script in powershell.exe' } 'ICE wrote that down'
+& $ice scripts off
 & $ice stop
+# An antivirus that puts a library into every PowerShell could look like malware. And the list of
+# findings has the first words of the script in it.
+$found = Get-MpThreatDetection | Where-Object { $_.Resources -match 'ICE antivirus|\\ice(-\w+)*\.(exe|dll)|\\ICE\\findings' }
+if ($found) { throw "Defender has something against ICE: $($found.Resources)" }
 
 '== How much work ICE makes for Defender'
 $folder = "$env:ProgramFiles\PowerShell"
@@ -88,4 +105,5 @@ foreach ($options in @('--all'), @()) {
 }
 if (-not ($output -match "^Another .+ haven't changed")) { throw 'ICE has read everything again' }
 if ($seconds -gt 5) { throw 'Defender still had to work' }
-Set-MpPreference -DisableRealtimeMonitoring $true
+$off = @{ DisableRealtimeMonitoring = $true } # like this, ICE has nothing against this script
+Set-MpPreference @off

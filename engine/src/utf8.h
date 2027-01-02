@@ -33,9 +33,12 @@ inline void append_utf8(std::string& text, char32_t code)
     }
 }
 
-// Windows stores most texts as UTF-16, with the lowest byte of every number first. This reads up to
-// the first zero, or to the end.
-inline std::string utf8_from_utf16(std::span<const std::uint8_t> bytes)
+enum class AtAZero { stop, go_on };
+
+// Windows stores most texts as UTF-16, with the lowest byte of every number first. Most of them end
+// at the first zero.
+inline std::string utf8_from_utf16(std::span<const std::uint8_t> bytes,
+                                   AtAZero at_a_zero = AtAZero::stop)
 {
     const auto number_at = [bytes](std::size_t place) -> char32_t {
         return place + 1 < bytes.size()
@@ -43,9 +46,9 @@ inline std::string utf8_from_utf16(std::span<const std::uint8_t> bytes)
                    : 0;
     };
     std::string text;
-    for (std::size_t i = 0; i < bytes.size(); i += 2) {
+    for (std::size_t i = 0; i + 1 < bytes.size(); i += 2) {
         char32_t code = number_at(i);
-        if (code == 0) {
+        if (code == 0 && at_a_zero == AtAZero::stop) {
             break;
         }
         // Two numbers belong together for a character that doesn't fit in one.

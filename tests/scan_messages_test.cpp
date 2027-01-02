@@ -40,8 +40,8 @@ TEST(ScanMessages, SurviveTheTrip)
     EXPECT_EQ(ready.rule_count, (std::vector<std::uint32_t>{3, 0, 7}));
 
     constexpr std::uint64_t large = std::numeric_limits<std::uint64_t>::max();
-    const ice::ScanOrder order = ice::read_scan_order(
-        to_bytes(ice::ScanOrder{1234, large, true, 5678, ".exe", true, "a\nb"}));
+    const ice::ScanOrder order = ice::read_scan_order(to_bytes(
+        ice::ScanOrder{1234, large, true, 5678, ".exe", true, "a\nb", ice::TextKind::script}));
     EXPECT_EQ(order.file, 1234U);
     EXPECT_EQ(order.most_bytes, large);
     EXPECT_TRUE(order.is_new);
@@ -49,6 +49,7 @@ TEST(ScanMessages, SurviveTheTrip)
     EXPECT_EQ(order.extension, ".exe");
     EXPECT_TRUE(order.look_inside);
     EXPECT_EQ(order.text, "a\nb");
+    EXPECT_EQ(order.text_kind, ice::TextKind::script);
 
     const auto progress = std::get<ReadSoFar>(ice::read_worker_answer(
         to_bytes(ice::WorkerAnswer(ReadSoFar{ReadSoFar::State::end_of_file, large}))));

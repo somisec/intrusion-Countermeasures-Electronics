@@ -11,3 +11,15 @@ rule eicar_test_file {
     condition:
         $eicar at 0 and filesize <= 128
 }
+
+// The same for scripts. Microsoft has made this one, and it does nothing at all.
+rule amsi_test_script {
+    meta:
+        description = "The harmless test for scripts from Microsoft"
+        ice_about = "scripts"
+        ice_when_running = "malicious"
+    strings:
+        $text = "AMSI Test S\x61mple: 7e72c3ce-861b-4339-8740-0ac1484c1386"
+    condition:
+        $text
+}
