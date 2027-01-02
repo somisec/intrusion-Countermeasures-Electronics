@@ -45,7 +45,7 @@ jobs:
           }
           $folder = "ice-$version-windows-x64"
           New-Item -ItemType Directory $folder | Out-Null
-          Copy-Item build/windows/apps/cli/Release/*.exe, README.md, LICENSE $folder
+          Copy-Item build/windows/apps/cli/Release/*.exe, build/windows/apps/cli/Release/*.dll, README.md, LICENSE $folder
           python third_party/yara-x/licences.py "$folder/third-party-licences.txt"
           if ($LASTEXITCODE -ne 0) { throw 'The licences of the libraries are not complete' }
           Compress-Archive $folder "$folder.zip"
@@ -57,6 +57,9 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $false
           Expand-Archive ice-*.zip try
           $ice = (Get-ChildItem try -Recurse -Filter ice.exe).FullName
+          foreach ($file in 'ice-watch.exe', 'ice-worker.exe', 'ice-amsi.dll', 'ice-amsi-32.dll') {
+            if (-not (Test-Path "$(Split-Path $ice)\$file")) { throw "$file is missing" }
+          }
           & $ice --version
           & $ice scan try
           if ($LASTEXITCODE -ne 0) { throw "Expected exit code 0, but got $LASTEXITCODE" }

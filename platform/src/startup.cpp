@@ -249,15 +249,6 @@ StartupList find_startup_entries()
     return list;
 }
 
-bool sees_all_tasks()
-{
-    std::array<BYTE, SECURITY_MAX_SID_SIZE> administrators{};
-    auto size = static_cast<DWORD>(administrators.size());
-    BOOL is_one = FALSE;
-    return CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, administrators.data(), &size) &&
-           CheckTokenMembership(nullptr, administrators.data(), &is_one) && is_one;
-}
-
 void follow(const ShortcutInfo& shortcut, StartupEntry& entry)
 {
     if (shortcut.targets.empty()) {

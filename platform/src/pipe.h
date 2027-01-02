@@ -54,8 +54,8 @@ private:
 // may use it at a time.
 class Pipe {
 public:
-    // `handle` comes from make_pipe(). Without `patience`, it waits forever. If a message is
-    // larger than `largest_message`, that's as good as no pipe at all.
+    // `handle` comes from make_pipe(). Without `patience`, it waits forever. If the other program
+    // sends a message that is larger than `largest_message`, that's as good as no pipe at all.
     Pipe(UniqueHandle handle, std::size_t largest_message,
          std::shared_ptr<Patience> patience = nullptr);
 

@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -89,9 +90,14 @@ public:
     // there is nothing else.
     [[nodiscard]] FileDetails inspect(const std::filesystem::path& path, bool look_inside = true);
 
-    // Runs the rules over a text that isn't in a file, such as a command in the registry. Gives the
-    // ones that match.
-    [[nodiscard]] std::vector<RuleInfo> check_text(const std::string& text);
+    // Runs the rules over something that isn't in a file, such as a command in the registry. Gives
+    // the ones that match.
+    //
+    // If the text breaks the worker, it gets a second chance, like a file. Somebody can be waiting
+    // for the answer, so `before_second_chance` is called then.
+    [[nodiscard]] std::vector<RuleInfo>
+    check_text(const std::string& text, TextKind kind = TextKind::command,
+               const std::function<void()>& before_second_chance = {});
 
     // Scans a large file in small steps, so there is time for other work in between. The
     // file is closed then, so other programs hardly ever have to wait for ICE. Call start()

@@ -12,6 +12,8 @@ add_library(ice_app STATIC
     knowledge_options.h
     program_text.cpp
     program_text.h
+    script_finding.cpp
+    script_finding.h
     startup_text.cpp
     startup_text.h
     watch_options.cpp

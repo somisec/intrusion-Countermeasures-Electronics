@@ -1,0 +1,4 @@
+; What COM looks for in a DLL.
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow   PRIVATE

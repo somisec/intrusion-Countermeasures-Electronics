@@ -30,6 +30,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -208,6 +209,27 @@ TEST_F(ScanFile, FindsSomethingInABlownUpFile)
     EXPECT_EQ(scan(at_the_end).verdict(), Verdict::clean);
     std::ofstream(at_the_end, std::ios::binary | std::ios::app) << "find me";
     EXPECT_EQ(scan(at_the_end).verdict(), Verdict::suspicious);
+}
+
+// Some signs only mean something together. But the disk of a virtual machine has thousands of files
+// in it, and there is always one with the first sign and another one with the second.
+TEST_F(ScanFile, DoesNotPutPiecesOfALargeFileTogether)
+{
+    use_rules(R"(rule both { meta: ice_in_large_files = "clean"
+                             strings: $a = "first" $b = "second" condition: all of them }
+                 rule marker { strings: $m = "find me" condition: $m })");
+    const std::filesystem::path file = write(L"disk.img", "first");
+    const auto fill_up = [&file](std::size_t size, std::string_view end) {
+        resize(file, size - end.size());
+        std::ofstream(file, std::ios::binary | std::ios::app) << end;
+    };
+    constexpr std::size_t largest = 10 * 1024 * 1024;
+    fill_up(largest, "second");
+    EXPECT_EQ(scan(file).verdict(), Verdict::suspicious);
+    fill_up(largest + 1, "second");
+    EXPECT_EQ(scan(file).verdict(), Verdict::clean);
+    fill_up(largest + 100, "find me"); // this one is clear
+    EXPECT_EQ(scan(file).verdict(), Verdict::suspicious);
 }
 
 // No rule is needed for this, because ICE looks at what a file is and compares it with the name.

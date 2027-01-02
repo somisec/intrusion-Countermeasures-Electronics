@@ -4,6 +4,7 @@
 #include "file_inspector.h"
 #include "ice/byte_io.h"
 #include "ice/platform/windows_error.h"
+#include "ice/script_text.h"
 #include "pipe.h"
 #include "unique_handle.h"
 
@@ -56,8 +57,7 @@ public:
     void carry_out(const ScanOrder& order)
     {
         if (order.file == 0) {
-            inspector_.read_text(order.text);
-            send(pipe_, inspector_.report());
+            send(pipe_, read_text(order));
             return;
         }
         const bool is_done = read_file(order);
@@ -73,6 +73,23 @@ public:
     }
 
 private:
+    [[nodiscard]] FileReport read_text(const ScanOrder& order)
+    {
+        if (order.text_kind != TextKind::script) {
+            inspector_.read_text(order.text);
+            return inspector_.report();
+        }
+        inspector_.read_text(readable_script(
+            {reinterpret_cast<const std::uint8_t*>(order.text.data()), order.text.size()}));
+        FileReport report = inspector_.report();
+        for (RuleInfo& rule : report.matches) {
+            rule.verdict = rule.when_running.value_or(rule.verdict);
+        }
+        std::erase_if(report.matches,
+                      [](const RuleInfo& rule) { return rule.verdict == Verdict::clean; });
+        return report;
+    }
+
     // Gives true if it doesn't need the file anymore.
     bool read_file(const ScanOrder& order)
     {

@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ice::platform {
@@ -25,6 +26,10 @@ public:
 
     // Forgets the last file. `size` is how large the new one is, as far as anybody knows.
     void start(std::uint64_t size, std::string extension);
+
+    // The same for a text that isn't in a file, such as a script that is about to run. This takes
+    // all of it at once.
+    void read_text(std::string_view text);
 
     // Takes the next part of the file. It's only read once, for its hash and the rules. That's
     // faster, and nobody can change it in between.
@@ -53,6 +58,7 @@ private:
     std::string extension_;
     std::uint64_t size_ = 0;
     std::uint64_t bytes_ = 0;
+    bool is_file_ = true;
     FileType type_ = FileType::unknown;
     bool rules_left_out_ = false;
     std::vector<FoundSign> signs_;

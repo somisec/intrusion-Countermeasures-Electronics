@@ -442,19 +442,29 @@ FileDetails FileScanner::inspect(const std::filesystem::path& path, bool look_in
     return details;
 }
 
-std::vector<RuleInfo> FileScanner::check_text(const std::string& text)
+std::vector<RuleInfo> FileScanner::check_text(const std::string& text, TextKind kind,
+                                              const std::function<void()>& before_second_chance)
 {
-    const auto ask = [&text](WorkerLine& line) {
-        line.send(text);
+    const auto ask = [&text, kind](WorkerLine& line) {
+        line.send(text, kind);
         std::uint64_t bytes = 0;
         std::optional<FileReport> report =
             wait_for_report(line, L"a text", bytes, [](const FileInside&) {}, [] {});
+        if (report && !report->problem.empty()) {
+            report->matches.push_back(
+                {.name = "rules_did_not_finish",
+                 .description = "the rules couldn't finish with this: " + report->problem,
+                 .verdict = Verdict::suspicious});
+        }
         return report ? std::move(report->matches) : std::vector<RuleInfo>();
     };
     try {
         return ask(shared_line());
     } catch (const WorkerLost&) {
         line_.reset(); // the same as for a file
+    }
+    if (before_second_chance) {
+        before_second_chance();
     }
     try {
         const std::unique_lock turn = workers_.wait_for_turn();

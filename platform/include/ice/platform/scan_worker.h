@@ -147,8 +147,8 @@ public:
     // Tells the worker to read this file. `order` needs no number for the file.
     void send(const OpenFile& file, ScanOrder order);
 
-    // Tells it to look at a text that isn't in a file.
-    void send(std::string text);
+    // Tells it to look at something that isn't in a file.
+    void send(std::string text, TextKind kind);
 
     // Waits for the next answer to the order. It fits to the order, but nobody can know
     // whether it's true.

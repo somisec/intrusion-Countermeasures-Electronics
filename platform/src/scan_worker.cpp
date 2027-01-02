@@ -9,6 +9,7 @@
 #include "locked_process.h"
 #include "open_file.h"
 #include "pipe.h"
+#include "processor.h"
 
 #include <windows.h>
 
@@ -34,6 +35,8 @@ constexpr std::size_t largest_answer = 8 * 1024 * 1024;
 // The rules of the user can be larger. ICE has written these messages itself.
 constexpr std::size_t largest_setup = 1024 * 1024 * 1024;
 
+constexpr std::chrono::milliseconds longest_start = std::chrono::minutes(1);
+
 // Gives another program the right to use something that ICE has open.
 HANDLE duplicate(HANDLE handle, HANDLE process, DWORD access, DWORD options)
 {
@@ -49,16 +52,6 @@ bool is_on_another_pc(const std::filesystem::path& path)
     std::wstring drive(path.native().size() + 2, L'\0'); // for example C:\ .
     return GetVolumePathNameW(path.c_str(), drive.data(), static_cast<DWORD>(drive.size())) &&
            GetDriveTypeW(drive.c_str()) == DRIVE_REMOTE;
-}
-
-// Windows can run ICE on an ARM processor, by translating its code all the time. But in the
-// sandbox, no memory can become code.
-bool has_arm_processor()
-{
-    USHORT of_this_program = 0;
-    USHORT of_the_pc = 0;
-    return IsWow64Process2(GetCurrentProcess(), &of_this_program, &of_the_pc) &&
-           of_the_pc == IMAGE_FILE_MACHINE_ARM64;
 }
 
 std::uint64_t to_number(HANDLE handle)
@@ -103,6 +96,7 @@ ScanWorker::ScanWorker(const WorkerSettings& settings)
         }
         throw NoWorker(error.what());
     } catch (const std::exception& error) { // from the pipe, or a message that makes no sense
+        // In the sandbox, no memory can become code. But Windows translates all the time there.
         if (settings.sandbox && has_arm_processor()) {
             throw NoWorker("the sandbox doesn't work on a PC with an ARM processor yet. With "
                            "--no-sandbox, ICE can look into files without it, but that's less "
@@ -130,7 +124,10 @@ WorkerReady ScanWorker::set_up(const WorkerSettings& settings)
         // worker ends.
         const UniqueHandle not_needed_anymore = std::move(ends.theirs);
     }
-    main_pipe_ = std::make_unique<Pipe>(std::move(ends.ours), largest_setup, patience_);
+    // On a slow PC, Windows can need a while to start a program.
+    main_pipe_ = std::make_unique<Pipe>(
+        std::move(ends.ours), largest_setup,
+        std::make_shared<Patience>(std::max(settings.longest_silence, longest_start)));
     main_pipe_->send(to_bytes(settings.to_setup()));
     WorkerReady ready = read_worker_ready(main_pipe_->receive());
     if (ready.problem.empty() && ready.rule_count.size() != settings.rule_files.size()) {
@@ -227,7 +224,7 @@ void WorkerLine::send(const OpenFile& file, ScanOrder order)
     send(order);
 }
 
-void WorkerLine::send(std::string text)
+void WorkerLine::send(std::string text, TextKind kind)
 {
     bytes_ = 0;
     stop_at_ = text.size();
@@ -235,6 +232,7 @@ void WorkerLine::send(std::string text)
     files_left_ = 0;
     ScanOrder order;
     order.text = std::move(text);
+    order.text_kind = kind;
     send(order);
 }
 

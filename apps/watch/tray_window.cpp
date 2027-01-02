@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "tray_window.h"
 
+#include "script_finding.h"
 #include "wording.h"
 
 #include "ice/platform/background.h"
@@ -25,6 +26,7 @@
 #include <utility>
 
 using ice::Verdict;
+using ice::platform::FoundScript;
 using ice::platform::to_display;
 using ice::platform::to_utf16;
 using ice::platform::WindowsError;
@@ -48,13 +50,15 @@ constexpr UINT_PTR news_timer = 2;
 constexpr UINT time_to_collect = 1'500;
 constexpr UINT time_between_messages = 15'000;
 
-enum Button : int { button_quarantine = 100, button_leave };
+enum Button : int { button_quarantine = 100, button_leave, button_trust };
 enum MenuItem : UINT { menu_show_findings = 1, menu_open_file, menu_stop };
 
 constexpr std::size_t most_new_findings = 1'000;
 constexpr std::size_t most_files_in_a_dialog = 6;
+constexpr std::size_t most_dialogs_about_scripts = 3;
 constexpr std::size_t longest_path_in_a_dialog = 150;
 constexpr std::size_t longest_reason_in_a_dialog = 400;
+constexpr std::size_t longest_script_in_a_dialog = 350;
 
 bool is_malicious(const Finding& finding)
 {
@@ -254,10 +258,10 @@ void TrayWindow::on_icon(UINT event, POINT position)
     switch (event) {
     case NIN_SELECT: // a click
     case NIN_KEYSELECT:
-        if (new_findings_.empty()) {
-            show_menu(position);
-        } else {
+        if (has_news()) {
             show_findings();
+        } else {
+            show_menu(position);
         }
         break;
     case NIN_BALLOONUSERCLICK: // a click on a message
@@ -303,9 +307,12 @@ void TrayWindow::update_icon()
 {
     NOTIFYICONDATAW data = icon_data();
     data.uFlags = NIF_ICON | NIF_TIP | NIF_SHOWTIP;
-    if (new_findings_.empty()) {
+    if (!has_news()) {
         data.hIcon = normal_icon_;
         copy_to(data.szTip, L"ICE checks new and changed files");
+    } else if (std::ranges::any_of(new_scripts_, &FoundScript::was_blocked)) {
+        data.hIcon = malicious_icon_;
+        copy_to(data.szTip, L"ICE has blocked a script. Click here to see it");
     } else if (std::ranges::any_of(new_findings_, is_malicious)) {
         data.hIcon = malicious_icon_;
         copy_to(data.szTip, L"ICE found malware. Click here to see it");
@@ -334,10 +341,28 @@ void TrayWindow::show_news()
         show_message("ICE has a problem", problems.front(), NIIF_WARNING);
     }
     std::vector<Finding> findings = program_.inbox.take_findings();
-    if (findings.empty()) {
-        return;
+    std::vector<FoundScript> scripts = program_.inbox.take_scripts();
+    // Windows only shows the last message. Somebody waits for a script right now, so that comes
+    // after the files.
+    if (!findings.empty()) {
+        show_news_about_files(findings);
     }
+    if (!scripts.empty()) {
+        show_news_about_scripts(scripts);
+    }
+    if (!findings.empty() || !scripts.empty()) {
+        remember(std::move(findings), std::move(scripts));
+        update_icon();
+    }
+}
 
+bool TrayWindow::has_news() const
+{
+    return !new_findings_.empty() || !new_scripts_.empty();
+}
+
+void TrayWindow::show_news_about_files(const std::vector<Finding>& findings)
+{
     const auto malicious = static_cast<std::size_t>(std::ranges::count_if(findings, is_malicious));
     const Finding& first = *std::ranges::max_element(findings, {}, &Finding::verdict);
     const std::string title =
@@ -355,29 +380,49 @@ void TrayWindow::show_news()
         show_message(title, text + "\nClick here to see more.",
                      malicious > 0 ? NIIF_ERROR : NIIF_WARNING);
     }
+}
 
-    remember(std::move(findings));
-    update_icon();
+void TrayWindow::show_news_about_scripts(const std::vector<FoundScript>& scripts)
+{
+    const auto blocked =
+        static_cast<std::size_t>(std::ranges::count_if(scripts, &FoundScript::was_blocked));
+    const FoundScript& first = *std::ranges::max_element(scripts, {}, &FoundScript::was_blocked);
+    const std::string one = first.is_program ? "program" : "script";
+    const std::string many = one + 's';
+    const std::string title =
+        blocked > 0 ? std::format("ICE has blocked {}", count(blocked, one, many))
+                    : std::format("ICE found {}",
+                                  count(scripts.size(), "suspicious " + one, "suspicious " + many));
+    show_message(title,
+                 std::format("{}: {}\nClick here to see more.", first.program, reason_for(first)),
+                 blocked > 0 ? NIIF_ERROR : NIIF_WARNING);
 }
 
 // All of them are in findings.txt too, so it's enough to keep the first ones here.
-void TrayWindow::remember(std::vector<Finding> findings)
+void TrayWindow::remember(std::vector<Finding> findings, std::vector<FoundScript> scripts)
 {
-    for (Finding& finding : findings) {
-        if (new_findings_.size() == most_new_findings) {
-            return;
+    const auto add = [](auto& all, auto& more) {
+        const std::size_t space = most_new_findings - all.size();
+        for (auto& one : std::span(more).first(std::min(more.size(), space))) {
+            all.push_back(std::move(one));
         }
-        new_findings_.push_back(std::move(finding));
-    }
+    };
+    add(new_findings_, findings);
+    add(new_scripts_, scripts);
 }
 
 void TrayWindow::show_findings()
 {
     // New findings can turn up while a dialog is open. They get a message of their own.
-    if (dialog_open_ || new_findings_.empty()) {
+    if (dialog_open_) {
         return;
     }
-    remember(program_.inbox.take_findings()); // these would have got a message soon
+    // Maybe there are some that nobody knows about yet. They would have got a message soon.
+    remember(program_.inbox.take_findings(), program_.inbox.take_scripts());
+    if (!has_news()) {
+        return;
+    }
+    std::vector<FoundScript> scripts = std::exchange(new_scripts_, {});
     std::vector<Finding> suspicious = std::exchange(new_findings_, {});
     std::vector<Finding> malicious;
     const auto rest = std::ranges::stable_partition(
@@ -387,17 +432,56 @@ void TrayWindow::show_findings()
     update_icon();
 
     const TrueForNow dialog_open(dialog_open_);
-    if (!malicious.empty()) {
+    show_scripts(std::move(scripts));
+    if (!malicious.empty() && window_ != nullptr) {
         offer_quarantine(malicious);
     }
     if (!suspicious.empty() && window_ != nullptr) {
-        show_dialog(window_, TD_WARNING_ICON,
-                    suspicious.size() == 1 ? L"ICE isn't sure about this file"
-                                           : L"ICE isn't sure about these files",
-                    list_of(suspicious) +
-                        L"This can be a false alarm, so ICE leaves the decision to you. The README "
-                        L"explains how to check a file, and how to tell ICE that you trust it.",
-                    ok_button);
+        show_suspicious_files(suspicious);
+    }
+}
+
+void TrayWindow::show_suspicious_files(const std::vector<Finding>& findings)
+{
+    show_dialog(window_, TD_WARNING_ICON,
+                findings.size() == 1 ? L"ICE isn't sure about this file"
+                                     : L"ICE isn't sure about these files",
+                list_of(findings) +
+                    L"This can be a false alarm, so ICE leaves the decision to you. The README "
+                    L"explains how to check a file, and how to tell ICE that you trust it.",
+                ok_button);
+}
+
+// Every script gets a dialog of its own, because the user can allow one and not the other.
+void TrayWindow::show_scripts(std::vector<FoundScript> scripts)
+{
+    std::ranges::stable_partition(scripts, &FoundScript::was_blocked);
+    const std::size_t shown = std::min(scripts.size(), most_dialogs_about_scripts);
+    for (std::size_t i = 0; i < shown && window_ != nullptr; ++i) {
+        show_script(scripts[i], i + 1 == shown ? scripts.size() - shown : 0);
+    }
+}
+
+void TrayWindow::show_script(const FoundScript& script, std::size_t more)
+{
+    std::string text = std::format(
+        "\n\n{}\n\n{}", reason_for(script),
+        script.was_blocked ? "If you know it and trust it, you can allow it, and start it again."
+                           : "This can be a false alarm, so ICE has let it run.");
+    if (more > 0) {
+        text += std::format("\n\nThe list of findings has {} more.", more);
+    }
+    const std::wstring what = script.is_program ? L"this program" : L"this script";
+    const std::array buttons{
+        TASKDIALOG_BUTTON{button_trust, script.was_blocked ? L"Allow it" : L"I trust it"},
+        TASKDIALOG_BUTTON{button_leave, script.was_blocked ? L"Keep blocking it" : L"OK"}};
+    const int pressed = show_dialog(
+        window_, script.was_blocked ? TD_ERROR_ICON : TD_WARNING_ICON,
+        (script.was_blocked ? L"ICE has blocked " : L"ICE isn't sure about ") + what,
+        shorten(to_utf16(name_of(script)), longest_script_in_a_dialog) + to_utf16(text), buttons);
+    if (pressed == button_trust) {
+        program_.trusted.add(script.to_trust, name_of(script));
+        program_.findings_file.add(std::format("trusted: {}", name_of(script)));
     }
 }
 
@@ -446,7 +530,7 @@ void TrayWindow::move_to_quarantine(const std::vector<Finding>& findings)
 void TrayWindow::show_menu(POINT position)
 {
     const HMENU menu = CreatePopupMenu();
-    if (!new_findings_.empty()) {
+    if (has_news()) {
         AppendMenuW(menu, MF_STRING, menu_show_findings, L"Show what ICE found");
         SetMenuDefaultItem(menu, menu_show_findings, FALSE);
     }

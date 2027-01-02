@@ -3,6 +3,7 @@
 
 #include "ice/platform/file_hash.h"
 #include "ice/platform/paths.h"
+#include "ice/platform/text.h"
 #include "open_file.h"
 
 #include <windows.h>
@@ -35,7 +36,11 @@ HashList TrustedFiles::read() const
 bool TrustedFiles::add(const std::filesystem::path& file)
 {
     const std::filesystem::path path = to_long_path(file);
-    const Sha256Digest hash = hash_file(path);
+    return add(hash_file(path), to_display(path));
+}
+
+bool TrustedFiles::add(const Sha256Digest& hash, std::string_view name)
+{
     if (read().contains(hash)) {
         return false;
     }
@@ -48,7 +53,8 @@ bool TrustedFiles::add(const std::filesystem::path& file)
     }
     // The empty line keeps the files apart. It also ends a last line that somebody
     // edited by hand.
-    text += std::format("\r\n# {}\r\n{}\r\n", to_display(path), to_hex(hash));
+    // With a line break in its name, a script could put other hashes on the list.
+    text += std::format("\r\n# {}\r\n{}\r\n", to_safe_utf8(to_utf16(name)), to_hex(hash));
     output.write(std::vector<std::uint8_t>(text.begin(), text.end()));
     return true;
 }

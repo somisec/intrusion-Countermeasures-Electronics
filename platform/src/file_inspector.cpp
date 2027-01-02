@@ -90,7 +90,7 @@ bool FileInspector::read(HANDLE file, std::uint64_t most_bytes, const Listener& 
 void FileInspector::read_text(std::string_view text)
 {
     start(text.size(), {}, false);
-    inspector_.add({reinterpret_cast<const std::uint8_t*>(text.data()), text.size()});
+    inspector_.read_text(text);
     state_ = State::at_the_end;
 }
 

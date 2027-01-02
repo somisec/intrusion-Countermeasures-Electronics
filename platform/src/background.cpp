@@ -6,9 +6,11 @@
 #include "unique_handle.h"
 
 #include <windows.h>
-// This one only works after windows.h.
+// These only work after windows.h.
+#include <shellapi.h>
 #include <shlwapi.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -130,6 +132,11 @@ void start_in_background(const std::filesystem::path& program,
     }
 }
 
+bool is_running_in_background()
+{
+    return running_process() != 0;
+}
+
 bool stop_in_background()
 {
     remove_from_registry();
@@ -173,6 +180,39 @@ bool runs_as_administrator()
     DWORD size = 0;
     return GetTokenInformation(token, TokenElevationType, &type, sizeof(type), &size) &&
            type == TokenElevationTypeFull;
+}
+
+bool has_all_rights()
+{
+    std::array<BYTE, SECURITY_MAX_SID_SIZE> administrators{};
+    auto size = static_cast<DWORD>(administrators.size());
+    BOOL is_one = FALSE;
+    return CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, administrators.data(), &size) &&
+           CheckTokenMembership(nullptr, administrators.data(), &is_one) && is_one;
+}
+
+std::optional<std::uint32_t> run_again_as_administrator(const std::wstring& arguments)
+{
+    const std::wstring program = path_of_this_program();
+    SHELLEXECUTEINFOW info{};
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpVerb = L"runas";
+    info.lpFile = program.c_str();
+    info.lpParameters = arguments.c_str();
+    info.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&info)) {
+        const DWORD code = GetLastError();
+        if (code == ERROR_CANCELLED) {
+            return std::nullopt;
+        }
+        throw WindowsError("can't start ICE as administrator", code);
+    }
+    const UniqueHandle process(info.hProcess);
+    DWORD code = 1;
+    WaitForSingleObject(process.get(), INFINITE);
+    GetExitCodeProcess(process.get(), &code);
+    return code;
 }
 
 bool is_marked_as_downloaded(const std::filesystem::path& file)

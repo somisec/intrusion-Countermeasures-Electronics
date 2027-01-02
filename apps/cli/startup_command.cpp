@@ -7,6 +7,7 @@
 #include "wording.h"
 
 #include "ice/knowledge.h"
+#include "ice/platform/background.h"
 #include "ice/platform/file_scan.h"
 #include "ice/platform/parallel_scan.h"
 #include "ice/platform/scan_worker.h"
@@ -226,7 +227,7 @@ bool print_problems(const std::vector<std::string>& files, const std::vector<std
             print_line(stdout, "    " + problem);
         }
     }
-    const bool sees_everything = ice::platform::sees_all_tasks();
+    const bool sees_everything = ice::platform::has_all_rights();
     if (!sees_everything) {
         print_line(stdout, "Windows only shows all scheduled tasks to administrators. For the "
                            "whole list, open PowerShell as administrator and do this again.");

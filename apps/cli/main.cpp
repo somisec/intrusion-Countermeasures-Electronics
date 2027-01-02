@@ -6,6 +6,7 @@
 #include "inspect_command.h"
 #include "quarantine_command.h"
 #include "scan_command.h"
+#include "scripts_command.h"
 #include "startup_command.h"
 #include "trust_command.h"
 #include "watch_command.h"
@@ -37,6 +38,8 @@ constexpr std::string_view usage =
     "  ice startup                       Check everything that starts together with Windows\n"
     "  ice start                         Check new and changed files in the background\n"
     "  ice stop                          Stop that\n"
+    "  ice scripts on                    Let Windows ask ICE before it runs a script\n"
+    "  ice scripts off                   End that\n"
     "  ice watch                         Do the same in this window, until you press Ctrl+C\n"
     "  ice quarantine                    Show the files in quarantine\n"
     "  ice quarantine restore <number>   Put one of them back\n"
@@ -159,6 +162,9 @@ ExitCode run(Arguments arguments)
     }
     if (command == L"stop") {
         return stop_command(std::move(arguments));
+    }
+    if (command == L"scripts") {
+        return scripts_command(std::move(arguments));
     }
     if (command == L"watch") {
         return watch_command(std::move(arguments));

@@ -9,7 +9,7 @@ PRODUCTVERSION @PROJECT_VERSION_MAJOR@, @PROJECT_VERSION_MINOR@, @PROJECT_VERSIO
 FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
 FILEFLAGS 0
 FILEOS VOS_NT_WINDOWS32
-FILETYPE VFT_APP
+FILETYPE @kind@
 FILESUBTYPE VFT2_UNKNOWN
 BEGIN
     BLOCK "StringFileInfo"
@@ -21,7 +21,7 @@ BEGIN
             VALUE "FileVersion", "@PROJECT_VERSION@"
             VALUE "InternalName", "@program@"
             VALUE "LegalCopyright", "GNU General Public License, version 3 or later"
-            VALUE "OriginalFilename", "@program@.exe"
+            VALUE "OriginalFilename", "@program@.@ending@"
             VALUE "ProductName", "ICE"
             VALUE "ProductVersion", "@PROJECT_VERSION@"
         END
