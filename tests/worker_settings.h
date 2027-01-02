@@ -9,12 +9,20 @@
 #include <string>
 #include <utility>
 
+// Visual Studio can look for memory errors while the tests run. That needs more than the sandbox
+// allows.
+#ifdef __SANITIZE_ADDRESS__
+inline constexpr bool checks_memory = true;
+#else
+inline constexpr bool checks_memory = false;
+#endif
+
 // The real ice-worker.exe, but only with these rules.
 [[nodiscard]] inline ice::platform::WorkerSettings worker_with_rules(std::string rules = "")
 {
     ice::platform::WorkerSettings settings;
     settings.program = std::filesystem::path(ICE_WORKER).make_preferred();
-    settings.sandbox = !on_wine(); // Wine has no sandbox
+    settings.sandbox = !on_wine() && !checks_memory; // Wine has no sandbox
     settings.builtin_rules = false;
     settings.rule_files = {{"test.yar", std::move(rules)}};
     return settings;
