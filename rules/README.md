@@ -22,10 +22,12 @@ rule php_hidden_code {
 - **A description** that tells a normal user what was found.
 - **A verdict.** `suspicious` is the default. Only use `malicious` if a harmless file can't match, because ICE offers to move those files.
 - **`ice_about = "scripts"`** if it finds commands or code, and not a program. In a write-up about hacking, the same words do no harm, so a scan puts all files that can't run into one line.
+- **`ice_when_running`** if the rule means something else in a script that is [about to run](../docs/scripts.md). A command from an attack does no harm in a text, but it does when PowerShell runs it. With `malicious`, ICE blocks the script, so there must not be any harmless reason for it. `suspicious` lets it run and tells the user. `clean` means that the rule says nothing about such a script.
 - **No size limit for a clear sign.** With `filesize < 10MB`, an attacker only has to add 10 MB of nothing to a file, and the rule doesn't look at it anymore.
 - **A size limit for signs that only count together**, such as `filesize < 10MB and $connect and $run`. An archive can have thousands of files in it, and pieces of unrelated ones would add up to a finding. If the signs come right after each other in real malware, also write one pattern for all of them, without a limit.
+- **`ice_in_large_files = "clean"`** instead of that limit, if the rule also looks at scripts that are about to run. ICE ignores it in files over 10 MB, such as the disk of a virtual machine. But a running script has no limit, so nobody gets away with 10 MB of useless letters in it.
 - **No gaps in regular expressions**, such as `.{0,100}`. Somebody could fill a file with the start of such a pattern, and the rule would need minutes for it. Write down what is allowed in between, for example `\s{1,20}`.
-- **Two tests** in `tests/builtin_rules_test.cpp`: one text that it has to find, and one that looks similar but is harmless.
+- **Two tests**, in `tests/script_rules_test.cpp` for running scripts and in `tests/builtin_rules_test.cpp` for everything else: one text that it has to find, and one that looks similar but is harmless.
 - **One letter as a number** in every string that looks like malware, such as `\x65` for `e`. The string stays the same, but ICE and other antivirus programs don't react to the rule file.
 - **Your own work, or a licence that fits.** ICE uses the GPL-3.0, and not every public rule may be used with it.
 
