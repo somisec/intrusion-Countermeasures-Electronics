@@ -29,8 +29,10 @@ add_executable(engine_tests
     program_reader_test.cpp
     quarantine_record_test.cpp
     rule_test.cpp
+    rules_to_test.h
     scan_messages_test.cpp
     score_test.cpp
+    script_rules_test.cpp
     script_text_test.cpp
     shortcut_reader_test.cpp
     sha256_test.cpp
