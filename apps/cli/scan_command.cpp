@@ -9,6 +9,7 @@
 #include "wording.h"
 
 #include "ice/knowledge.h"
+#include "ice/platform/file_scan.h"
 #include "ice/platform/file_walk.h"
 #include "ice/platform/parallel_scan.h"
 #include "ice/platform/paths.h"
@@ -282,7 +283,7 @@ ExitCode scan_command(Arguments arguments)
             totals.checked_bytes += file.size;
             const bool clean = result.verdict() == ice::Verdict::clean;
             const bool ignored = !result.dismissed_because().empty();
-            const bool text = !clean && is_only_a_text(file.path, result);
+            const bool text = !clean && ice::platform::is_only_a_text(file.path, result);
             if ((!clean && (!text || show_texts)) || options.show_all ||
                 (ignored && options.show_ignored) || (incomplete && options.show_errors)) {
                 progress.clear();

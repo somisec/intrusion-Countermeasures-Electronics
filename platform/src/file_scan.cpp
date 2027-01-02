@@ -2,6 +2,7 @@
 #include "ice/platform/file_scan.h"
 
 #include "file_state.h"
+#include "ice/command_line.h"
 #include "ice/file_type.h"
 #include "ice/misleading_name.h"
 #include "ice/platform/clock.h"
@@ -32,16 +33,34 @@ constexpr std::uint64_t bytes_per_step = 8 * 1024 * 1024;
 // In the unit of Windows, steps of 100 nanoseconds.
 constexpr std::uint64_t one_minute = 60ULL * 10'000'000;
 
+// Most likely, a file that changed just now will change again soon. On a USB stick, the time isn't
+// exact, and it can even be a bit in the future.
+bool is_just_now(std::uint64_t time)
+{
+    const std::uint64_t now = windows_time();
+    return (time > now ? time - now : now - time) < one_minute;
+}
+
 // Whether ICE can remember a file the way it is now. It can't while some program is able to
-// write to it. And there's no point in it for a file that changed just now: most likely, it
-// will change again soon, and the question could get in the way of whoever writes to it.
+// write to it. And if it changed just now, there's no point in it, and the question could get in
+// the way of whoever writes to it.
 bool is_finished(const OpenFile& file)
 {
-    const auto changed =
-        static_cast<std::uint64_t>(file.times_and_attributes().LastWriteTime.QuadPart);
-    const std::uint64_t now = windows_time();
-    const bool just_now = changed <= now && now - changed < one_minute;
-    return !just_now && !can_somebody_write(file);
+    const auto changed = file.times_and_attributes().LastWriteTime.QuadPart;
+    return !is_just_now(static_cast<std::uint64_t>(changed)) && !can_somebody_write(file);
+}
+
+// Whether somebody works on a text with commands from attacks right now, such as a write-up.
+bool is_work_in_progress(const std::filesystem::path& path, const ScanResult& result)
+{
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (!is_only_a_text(path, result) ||
+        !GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) {
+        return false;
+    }
+    const FILETIME changed = data.ftLastWriteTime;
+    return is_just_now(static_cast<std::uint64_t>(changed.dwHighDateTime) << 32 |
+                       changed.dwLowDateTime);
 }
 
 std::string extension_of(const std::filesystem::path& path)
@@ -122,6 +141,14 @@ template <typename Work> auto result_of(Work work) -> decltype(work())
 }
 
 } // namespace
+
+bool is_only_a_text(const std::filesystem::path& path, const ScanResult& result)
+{
+    return std::ranges::all_of(result.reasons(), [&path](const Reason& reason) {
+        const std::string name = reason.file_inside.empty() ? name_of(path) : reason.file_inside;
+        return reason.is_about_scripts && !can_run(name);
+    });
+}
 
 ScanResult result_without_contents(const WindowsError& error)
 {
@@ -285,8 +312,10 @@ ScanResult FileScanner::decide(const std::filesystem::path& path, const FileRepo
     const auto could_be_a_mistake = [&] {
         return result.verdict() != Verdict::clean && trick.empty();
     };
-    // Windows needs a while for this, and keeps its certificates in ICE's memory from then on.
-    if (details != nullptr || could_be_a_mistake() ||
+    // Windows needs a while for this, and keeps its certificates in ICE's memory from then on. In
+    // the meantime, nobody else can write to the file, and an editor would get an error. So ICE
+    // leaves a text alone if somebody works on it. It can't do any harm anyway.
+    if (details != nullptr || (could_be_a_mistake() && !is_work_in_progress(path, result)) ||
         signature_matters(report.signs, report.learned)) {
         signature = signature_of(path, report.hash);
         score = score_of(report.signs, report.learned, signature);

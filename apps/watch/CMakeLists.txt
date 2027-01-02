@@ -1,7 +1,5 @@
 # WIN32 means that this is no console program, so no window opens when it starts.
 add_executable(ice-watch WIN32
-    findings_file.cpp
-    findings_file.h
     ice-watch.manifest
     inbox.h
     main.cpp

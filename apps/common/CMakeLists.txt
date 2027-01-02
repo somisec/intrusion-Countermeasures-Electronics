@@ -8,6 +8,8 @@ add_library(ice_app STATIC
     finding.h
     finding_filter.cpp
     finding_filter.h
+    findings_file.cpp
+    findings_file.h
     knowledge_options.cpp
     knowledge_options.h
     program_text.cpp

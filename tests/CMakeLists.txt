@@ -142,6 +142,7 @@ if(WIN32)
     add_executable(app_tests
         archive_text_test.cpp
         finding_filter_test.cpp
+        findings_file_test.cpp
         options_test.cpp
         program_text_test.cpp
         script_finding_test.cpp

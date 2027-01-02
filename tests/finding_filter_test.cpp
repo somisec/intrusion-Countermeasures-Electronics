@@ -4,6 +4,7 @@
 #include "finding.h"
 
 #include "ice/platform/file_hash.h"
+#include "ice/platform/file_scan.h"
 #include "temp_folder.h"
 
 #include <gtest/gtest.h>
@@ -14,6 +15,7 @@
 namespace {
 
 using ice::Verdict;
+using ice::platform::is_only_a_text;
 
 class FindingFilterTest : public TempFolder {
 protected:

@@ -33,6 +33,11 @@ class WindowsError;
 // The result has no hash, so nobody can move this file to quarantine or trust it.
 [[nodiscard]] ScanResult result_without_contents(const WindowsError& error);
 
+// Whether ICE has only found commands from attacks, in files that can't run. Write-ups about
+// hacking are full of them, and so are the saved pages of a browser. Only call this if there is a
+// finding.
+[[nodiscard]] bool is_only_a_text(const std::filesystem::path& path, const ScanResult& result);
+
 // Everything that ICE can find out about a file.
 struct FileDetails {
     ScanResult result; // the same as from a scan

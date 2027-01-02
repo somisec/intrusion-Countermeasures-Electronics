@@ -22,6 +22,8 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -31,6 +33,7 @@
 #include <random>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -271,6 +274,33 @@ TEST_F(ScanFile, KnowsWhereCommandsAreOnlyWords)
     const std::string old_word("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", 8);
     const ice::ScanResult result = scan(write(L"invoice.doc", old_word + "start evil"));
     EXPECT_FALSE(result.reasons().at(0).is_about_scripts);
+}
+
+// Nobody may write to a file while ICE checks its signature. If somebody works on a write-up about
+// hacking, their editor would get an error when it saves the file at that moment.
+TEST_F(ScanFile, DoesNotGetInTheWayOfAnEditor)
+{
+    use_rules(R"(rule a { meta: ice_about = "scripts"
+                          strings: $a = "start evil" condition: $a })");
+    const std::filesystem::path file = write(L"notes.md", "start evil" + std::string(50'000, 'x'));
+    std::atomic<bool> is_over = false;
+    std::atomic<int> errors = 0;
+    {
+        const std::jthread editor([&] {
+            while (!is_over) {
+                const HANDLE handle = CreateFileW(file.c_str(), GENERIC_WRITE, FILE_SHARE_READ,
+                                                  nullptr, OPEN_EXISTING, 0, nullptr);
+                errors += handle == INVALID_HANDLE_VALUE ? 1 : 0;
+                CloseHandle(handle);
+                std::this_thread::sleep_for(std::chrono::microseconds(50));
+            }
+        });
+        for (int i = 0; i < 50; ++i) {
+            EXPECT_EQ(scan(file).verdict(), Verdict::suspicious);
+        }
+        is_over = true;
+    }
+    EXPECT_EQ(errors, 0);
 }
 
 // Malware can be nothing but a command in the registry. The same rules apply there.

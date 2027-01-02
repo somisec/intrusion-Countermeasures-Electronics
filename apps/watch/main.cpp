@@ -15,6 +15,7 @@
 
 #include "ice/knowledge.h"
 #include "ice/platform/background.h"
+#include "ice/platform/file_scan.h"
 #include "ice/platform/live_scan.h"
 #include "ice/platform/paths.h"
 #include "ice/platform/scan_worker.h"
@@ -90,7 +91,7 @@ void run()
         if (result.verdict() != ice::Verdict::error && !is_blocked(result)) {
             ++checked_files;
         }
-        if (path == findings_file.path() && is_only_a_text(path, result)) {
+        if (path == findings_file.path() && ice::platform::is_only_a_text(path, result)) {
             return; // ICE itself has written the start of a script into it
         }
         if (filter.is_news(path, result)) {
@@ -98,7 +99,7 @@ void run()
             // The program that blocks a file also tells the user about it, so a second
             // message from ICE wouldn't help anybody. And a text can't do any harm, so nobody
             // has to hear about it every time when they save their write-up about hacking.
-            if (!is_blocked(result) && !is_only_a_text(path, result)) {
+            if (!is_blocked(result) && !ice::platform::is_only_a_text(path, result)) {
                 inbox.add(to_finding(path, result));
             }
         }
