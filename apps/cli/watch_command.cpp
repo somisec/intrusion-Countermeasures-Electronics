@@ -4,6 +4,7 @@
 #include "finding.h"
 #include "finding_filter.h"
 #include "knowledge_options.h"
+#include "programs_command.h"
 #include "scripts_command.h"
 #include "watch_options.h"
 #include "wording.h"
@@ -159,6 +160,7 @@ ExitCode start_command(Arguments arguments)
         "folder:\n  {}\n\nTo stop all of this, use: ice stop",
         list_of_folders(options), to_display(program.parent_path())));
     show('\n' + about_scripts());
+    show('\n' + about_programs());
     if (ice::platform::is_marked_as_downloaded(program)) {
         show(std::format("\nWindows has marked ICE as downloaded, so it may ask you every time "
                          "before it starts ICE. This PowerShell command ends that:\n"
@@ -178,6 +180,9 @@ ExitCode stop_command(Arguments arguments)
                      : "ICE wasn't running in the background. It doesn't start with Windows.");
     if (checks_scripts()) {
         show("Nobody checks scripts before they run now, except for your other antivirus.");
+    }
+    if (checks_programs()) {
+        show("Nobody checks programs when they start now, except for your other antivirus.");
     }
     return ExitCode::ok;
 }

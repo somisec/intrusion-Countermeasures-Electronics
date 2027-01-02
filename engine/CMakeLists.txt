@@ -15,20 +15,26 @@ add_library(ice_engine STATIC
     include/ice/learned_score.h
     include/ice/misleading_name.h
     include/ice/program_info.h
+    include/ice/program_news.h
     include/ice/quarantine_record.h
     include/ice/rule_info.h
+    include/ice/running_programs.h
     include/ice/scan_messages.h
     include/ice/score.h
     include/ice/sha256.h
     include/ice/shortcut_info.h
     include/ice/signature_info.h
     include/ice/signs.h
+    include/ice/started_program.h
     include/ice/verdict.h
+    include/ice/windows_reports.h
     src/archive_findings.cpp
     src/byte_io.cpp
     src/changed_files.cpp
     src/checked_files.cpp
     src/command_line.cpp
+    src/command_text.cpp
+    src/command_text.h
     src/command_tricks.cpp
     src/file_type.cpp
     src/hash_list.cpp
@@ -37,11 +43,15 @@ add_library(ice_engine STATIC
     src/misleading_name.cpp
     src/program_info.cpp
     src/program_message.cpp
+    src/program_news.cpp
     src/quarantine_record.cpp
+    src/running_programs.cpp
     src/scan_messages.cpp
     src/score.cpp
     src/sha256.cpp
+    src/started_program.cpp
     src/verdict.cpp
+    src/windows_reports.cpp
 )
 target_include_directories(ice_engine PUBLIC include)
 target_link_libraries(ice_engine PRIVATE ice_flags)

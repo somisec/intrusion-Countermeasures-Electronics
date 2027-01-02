@@ -12,7 +12,7 @@
 
 namespace ice {
 
-// What the messages between ICE and the worker are made of. Every read function throws
+// What the messages between the programs of ICE are made of. Every read function throws
 // DamagedData if the bytes make no sense.
 
 inline void write_text(ByteWriter& writer, std::string_view text)
@@ -29,6 +29,28 @@ inline std::string read_text(ByteReader& reader)
     }
     const std::span<const std::uint8_t> bytes = reader.bytes(static_cast<std::size_t>(size));
     return {bytes.begin(), bytes.end()};
+}
+
+// The same for a text that has to stay exactly as Windows has it, such as the name of a file.
+inline void write_letters(ByteWriter& writer, std::u16string_view text)
+{
+    writer.number64(text.size());
+    for (const char16_t letter : text) {
+        writer.number16(static_cast<std::uint16_t>(letter));
+    }
+}
+
+inline std::u16string read_letters(ByteReader& reader)
+{
+    const std::uint64_t count = reader.number64();
+    if (count > reader.bytes_left() / 2) {
+        throw DamagedData("a text in a message is too long");
+    }
+    std::u16string text(static_cast<std::size_t>(count), u'\0');
+    for (char16_t& letter : text) {
+        letter = static_cast<char16_t>(reader.number16());
+    }
+    return text;
 }
 
 enum class Lines { one, many };
@@ -78,6 +100,13 @@ template <typename Enum> Enum read_enum(ByteReader& reader, Enum last)
 template <typename Enum> void write_enum(ByteWriter& writer, Enum value)
 {
     writer.number16(static_cast<std::uint16_t>(value));
+}
+
+inline void check_end(const ByteReader& reader)
+{
+    if (reader.bytes_left() != 0) {
+        throw DamagedData("there is more in a message than there should be");
+    }
 }
 
 void write_program(ByteWriter& writer, const ProgramInfo& program);

@@ -4,6 +4,7 @@
 #include "ice/byte_io.h"
 #include "ice/platform/windows_error.h"
 
+#include <array>
 #include <format>
 #include <random>
 #include <stdexcept>
@@ -20,6 +21,11 @@ constexpr DWORD buffer_size = 64 * 1024;
 
 bool Patience::wait_for(HANDLE event) const noexcept
 {
+    if (stop_ != nullptr) {
+        const std::array events{stop_, event}; // if both are set, the first one counts
+        return WaitForMultipleObjects(static_cast<DWORD>(events.size()), events.data(), FALSE,
+                                      INFINITE) == WAIT_OBJECT_0 + 1;
+    }
     while (true) {
         const std::uint64_t before = answers_;
         if (WaitForSingleObject(event, longest_silence_) == WAIT_OBJECT_0) {
@@ -110,6 +116,31 @@ std::vector<std::uint8_t> Pipe::receive()
     unread_.erase(unread_.begin(), end);
     patience_->got_an_answer();
     return message;
+}
+
+bool wait_for_other_end(HANDLE pipe, HANDLE stop)
+{
+    const UniqueHandle connected(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+    if (!connected.valid()) {
+        throw WindowsError("can't wait for another program", GetLastError());
+    }
+    OVERLAPPED operation{};
+    operation.hEvent = connected.get();
+    if (ConnectNamedPipe(pipe, &operation) || GetLastError() != ERROR_IO_PENDING) {
+        // It was faster, or it has come and gone already.
+        return WaitForSingleObject(stop, 0) != WAIT_OBJECT_0;
+    }
+    const std::array events{stop, connected.get()};
+    const DWORD event =
+        WaitForMultipleObjects(static_cast<DWORD>(events.size()), events.data(), FALSE, INFINITE);
+    if (event == WAIT_OBJECT_0 + 1) {
+        return true;
+    }
+    // Until the operation is really over, Windows still uses the memory for it.
+    DWORD ignored = 0;
+    CancelIoEx(pipe, &operation);
+    GetOverlappedResult(pipe, &operation, &ignored, TRUE);
+    return false;
 }
 
 PipeEnds make_pipe(bool for_new_program)

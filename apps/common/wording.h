@@ -28,6 +28,9 @@
 // the name of a file.
 [[nodiscard]] std::string describe_reason(const ice::Reason& reason);
 
+// The worst thing that ICE has found, in plain words.
+[[nodiscard]] std::string worst_reason(const ice::ScanResult& result);
+
 // What ICE found in a file and why, in a few lines without a line break at the end.
 [[nodiscard]] std::string describe(const std::filesystem::path& path,
                                    const ice::ScanResult& result);

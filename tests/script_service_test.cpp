@@ -7,6 +7,7 @@
 #include "ice/platform/text.h"
 #include "ice/platform/trusted_files.h"
 
+#include "accounts.h"
 #include "script_pipe.h"
 #include "temp_folder.h"
 #include "worker_settings.h"
@@ -540,7 +541,7 @@ protected:
 
     // A pipe that looks like the one of ICE, if nobody says something else about its rights.
     [[nodiscard]] UniqueHandle
-    fake_pipe(const std::wstring& rights = L"O:" + ice::platform::id_of_user_as_text()) const
+    fake_pipe(const std::wstring& rights = L"O:" + ice::platform::id_of_this_user()) const
     {
         PSECURITY_DESCRIPTOR security = nullptr;
         EXPECT_TRUE(ConvertStringSecurityDescriptorToSecurityDescriptorW(
@@ -658,7 +659,7 @@ TEST_F(AmsiDll, WaitsForItsTurn)
 // of them may read a script.
 TEST_F(AmsiDll, DoesNotTrustEveryPipe)
 {
-    const std::wstring user = ice::platform::id_of_user_as_text();
+    const std::wstring user = ice::platform::id_of_this_user();
     for (const std::wstring& rights : {std::wstring(L"O:BA"), L"O:" + user + L"S:(ML;;NW;;;LW)"}) {
         UniqueHandle pipe = fake_pipe(rights);
         if (!pipe.valid()) {

@@ -6,9 +6,8 @@
 #include "ice/platform/text.h"
 #include "ice/platform/windows_error.h"
 #include "ice/sha256.h"
-#include "known_folder.h"
-#include "open_file.h"
 #include "processor.h"
+#include "protected_folder.h"
 #include "registry_key.h"
 
 #include <windows.h>
@@ -42,22 +41,12 @@ constexpr std::array kinds{Kind{L"ice-amsi", LR"(Software\)"},
 constexpr wchar_t classes[] = LR"(Classes\CLSID\)";
 constexpr wchar_t providers[] = LR"(Microsoft\AMSI\Providers\)";
 
-std::filesystem::path protected_folder()
-{
-    return known_folder(FOLDERID_ProgramFiles) / L"ICE antivirus";
-}
+// All files of this part have it in their names.
+constexpr wchar_t name_of_dlls[] = L"ice-amsi";
 
 std::filesystem::path dll_in(const std::filesystem::path& folder, const Kind& kind)
 {
     return folder / (std::wstring(kind.dll) + L".dll");
-}
-
-std::vector<std::uint8_t> read(const std::filesystem::path& path)
-{
-    OpenFile file = open_for_reading(path);
-    std::vector<std::uint8_t> contents(static_cast<std::size_t>(file.size()));
-    contents.resize(file.read(contents));
-    return contents;
 }
 
 // Programs can have the old DLL open for days, and then nobody can replace it. So every version has
@@ -102,41 +91,6 @@ std::filesystem::path registered_dll(const Kind& kind)
     return server ? server->text(L"") : std::wstring();
 }
 
-// Nobody can delete a DLL while a program uses it. Then Windows does that with the next restart. By
-// then, somebody could have turned the check on again, so it must not wait under its real name.
-void delete_dll(const std::filesystem::path& path)
-{
-    constexpr std::wstring_view waits = L"old-";
-    if (DeleteFileW(path.c_str()) || path.filename().native().starts_with(waits)) {
-        return;
-    }
-    const std::filesystem::path new_name =
-        path.parent_path() /
-        std::format(L"{}{}-{}", waits, GetTickCount64(), path.filename().native());
-    if (MoveFileExW(path.c_str(), new_name.c_str(), 0)) {
-        MoveFileExW(new_name.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
-    }
-}
-
-// Deletes all versions of the DLLs except for these.
-void delete_dlls(std::span<const std::filesystem::path> except)
-{
-    std::vector<std::filesystem::path> dlls;
-    std::error_code error;
-    for (std::filesystem::directory_iterator i(protected_folder(), error), end; !error && i != end;
-         i.increment(error)) {
-        dlls.push_back(i->path());
-    }
-    for (const std::filesystem::path& path : dlls) {
-        if (std::ranges::find(except, path) == except.end()) {
-            delete_dll(path);
-        }
-    }
-    if (except.empty() && !RemoveDirectoryW(protected_folder().c_str())) {
-        MoveFileExW(protected_folder().c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
-    }
-}
-
 } // namespace
 
 bool can_check_scripts()
@@ -156,9 +110,10 @@ ScriptCheck look_at_script_check(const std::filesystem::path& folder_of_ice)
         try {
             check.is_up_to_date =
                 check.is_up_to_date &&
-                CompareStringOrdinal(dll.c_str(), -1,
-                                     protected_dll(kind, read(dll_in(folder_of_ice, kind))).c_str(),
-                                     -1, TRUE) == CSTR_EQUAL;
+                CompareStringOrdinal(
+                    dll.c_str(), -1,
+                    protected_dll(kind, contents_of(dll_in(folder_of_ice, kind))).c_str(), -1,
+                    TRUE) == CSTR_EQUAL;
         } catch (const WindowsError&) {
             check.is_up_to_date = false; // it's missing in the folder of ICE
         }
@@ -179,16 +134,13 @@ void turn_on_script_check(const std::filesystem::path& folder_of_ice)
     // Everything that can go wrong with the files should do so before the registry changes.
     std::array<std::filesystem::path, kinds.size()> dlls;
     std::error_code error;
-    std::filesystem::create_directories(protected_folder(), error);
     for (std::size_t i = 0; i < kinds.size(); ++i) {
-        const std::vector<std::uint8_t> contents = read(dll_in(folder_of_ice, kinds[i]));
+        const std::vector<std::uint8_t> contents = contents_of(dll_in(folder_of_ice, kinds[i]));
         dlls[i] = protected_dll(kinds[i], contents);
-        if (std::filesystem::exists(dlls[i], error) && read(dlls[i]) == contents) {
+        if (std::filesystem::exists(dlls[i], error) && contents_of(dlls[i]) == contents) {
             continue; // programs may use it right now
         }
-        OpenFile file(dlls[i], GENERIC_WRITE, 0, CREATE_ALWAYS);
-        file.write(contents);
-        file.flush();
+        write_to_protected_folder(dlls[i].filename(), contents);
     }
     for (std::size_t i = 0; i < kinds.size(); ++i) {
         const std::wstring software = kinds[i].software;
@@ -198,7 +150,7 @@ void turn_on_script_check(const std::filesystem::path& folder_of_ice)
         write_to_registry(server, L"ThreadingModel", L"Both");
         write_to_registry(software + providers + id, nullptr, L"ICE antivirus");
     }
-    delete_dlls(dlls);
+    delete_from_protected_folder(name_of_dlls, dlls);
 }
 
 bool turn_off_script_check()
@@ -210,7 +162,7 @@ bool turn_off_script_check()
         was_on = remove_from_registry(software + providers + id) || was_on;
         remove_from_registry(software + classes + id);
     }
-    delete_dlls({});
+    delete_from_protected_folder(name_of_dlls);
     return was_on;
 }
 

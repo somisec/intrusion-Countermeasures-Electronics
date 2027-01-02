@@ -6,6 +6,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <format>
 
@@ -73,6 +74,12 @@ std::string describe_reason(const ice::Reason& reason)
         text += std::format("\n        {}", line);
     }
     return text;
+}
+
+std::string worst_reason(const ice::ScanResult& result)
+{
+    const auto worst = std::ranges::max_element(result.reasons(), {}, &ice::Reason::verdict);
+    return worst == result.reasons().end() ? "" : worst->detail;
 }
 
 std::string describe(const std::filesystem::path& path, const ice::ScanResult& result)

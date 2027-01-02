@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/platform/startup.h"
 
+#include "accounts.h"
 #include "com.h"
 #include "ice/command_line.h"
 #include "ice/hidden_word.h"
@@ -28,33 +29,6 @@
 
 namespace ice::platform {
 namespace {
-
-// Every account has a number, such as S-1-5-21-...-1001.
-std::wstring text_of(PSID id)
-{
-    LPWSTR text = nullptr;
-    if (!ConvertSidToStringSidW(id, &text)) {
-        return {};
-    }
-    const std::unique_ptr<wchar_t, decltype(&LocalFree)> owner(text, LocalFree);
-    return text;
-}
-
-std::wstring id_of_this_user()
-{
-    HANDLE token = nullptr;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
-        return {};
-    }
-    const UniqueHandle owner(token);
-    std::vector<std::max_align_t> buffer(256 / sizeof(std::max_align_t));
-    DWORD size = 0;
-    if (!GetTokenInformation(token, TokenUser, buffer.data(),
-                             static_cast<DWORD>(buffer.size() * sizeof(std::max_align_t)), &size)) {
-        return {};
-    }
-    return text_of(reinterpret_cast<TOKEN_USER*>(buffer.data())->User.Sid);
-}
 
 // Whether Windows itself or an administrator has made this file. A few folders of Windows are open
 // for everybody, such as C:\Windows\Temp. But a file always belongs to whoever has made it.

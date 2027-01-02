@@ -12,6 +12,10 @@ add_library(ice_app STATIC
     findings_file.h
     knowledge_options.cpp
     knowledge_options.h
+    notice.cpp
+    notice.h
+    program_finding.cpp
+    program_finding.h
     program_text.cpp
     program_text.h
     script_finding.cpp

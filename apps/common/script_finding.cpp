@@ -5,18 +5,21 @@
 
 #include "ice/verdict.h"
 
-#include <algorithm>
-#include <cstddef>
 #include <format>
 
 using ice::platform::FoundScript;
 
 namespace {
 
-constexpr auto time_until_it_is_news_again = std::chrono::minutes(1);
-
-// After that, ICE starts to repeat itself, but it doesn't fill the memory.
-constexpr std::size_t most_scripts = 10'000;
+// Where the script comes from.
+std::string name_of(const FoundScript& script)
+{
+    if (!script.name.empty()) {
+        return script.name;
+    }
+    return script.is_program ? "a program in the memory of " + script.program
+                             : script.program + ": " + script.start;
+}
 
 } // namespace
 
@@ -37,30 +40,24 @@ std::string describe(const FoundScript& script)
     return text;
 }
 
-std::string reason_for(const FoundScript& script)
+Notice to_notice(const FoundScript& script)
 {
-    return std::ranges::max_element(script.result.reasons(), {}, &ice::Reason::verdict)->detail;
-}
-
-std::string name_of(const FoundScript& script)
-{
-    if (!script.name.empty()) {
-        return script.name;
-    }
-    return script.is_program ? "a program in the memory of " + script.program
-                             : script.program + ": " + script.start;
-}
-
-bool ScriptFilter::is_news(const FoundScript& script, Clock::time_point now)
-{
-    if (told_.size() >= most_scripts) {
-        told_.clear();
-    }
-    const auto [told, is_new] = told_.try_emplace(script.to_trust, now);
-    const bool is_soon = now - told->second < time_until_it_is_news_again;
-    if (!is_new && (!script.was_blocked || is_soon)) {
-        return false;
-    }
-    told->second = now;
-    return true;
+    const std::string what = script.is_program ? "program" : "script";
+    const std::string reason = worst_reason(script.result);
+    const std::string name = name_of(script);
+    const bool blocked = script.was_blocked;
+    return {
+        .is_malicious = blocked,
+        .title = (blocked ? "ICE has blocked a " : "ICE found a suspicious ") + what,
+        .message = std::format("{}: {}", script.program, reason),
+        .headline = (blocked ? "ICE has blocked this " : "ICE isn't sure about this ") + what,
+        .explanation = std::format(
+            "{}\n\n{}\n\n{}", name, reason,
+            blocked ? "If you know it and trust it, you can allow it, and start it again."
+                    : "This can be a false alarm, so ICE has let it run."),
+        .trust_it = blocked ? "Allow it" : "I trust it",
+        .leave_it = blocked ? "Keep blocking it" : "OK",
+        .to_trust = script.to_trust,
+        .name = name,
+    };
 }

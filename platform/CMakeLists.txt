@@ -10,6 +10,9 @@ add_library(ice_platform STATIC
     include/ice/platform/live_scan.h
     include/ice/platform/parallel_scan.h
     include/ice/platform/paths.h
+    include/ice/platform/program_check.h
+    include/ice/platform/program_reporter.h
+    include/ice/platform/program_watch.h
     include/ice/platform/quarantine.h
     include/ice/platform/scan_worker.h
     include/ice/platform/script_check.h
@@ -19,10 +22,13 @@ add_library(ice_platform STATIC
     include/ice/platform/text.h
     include/ice/platform/trusted_files.h
     include/ice/platform/windows_error.h
+    src/accounts.h
     src/background.cpp
     src/checked_files_store.cpp
     src/clock.cpp
     src/com.h
+    src/drive_names.cpp
+    src/drive_names.h
     src/file_finder.cpp
     src/file_finder.h
     src/file_hash.cpp
@@ -39,6 +45,8 @@ add_library(ice_platform STATIC
     src/live_scan.cpp
     src/locked_process.cpp
     src/locked_process.h
+    src/news_listener.cpp
+    src/news_listener.h
     src/open_file.cpp
     src/open_file.h
     src/parallel_scan.cpp
@@ -46,9 +54,20 @@ add_library(ice_platform STATIC
     src/pipe.cpp
     src/pipe.h
     src/processor.h
+    src/program_check.cpp
+    src/program_pipe.cpp
+    src/program_pipe.h
+    src/program_reporter.cpp
+    src/program_watch.cpp
+    src/protected_folder.cpp
+    src/protected_folder.h
     src/quarantine.cpp
     src/registry_key.cpp
     src/registry_key.h
+    src/report_session.cpp
+    src/report_session.h
+    src/running_program.cpp
+    src/running_program.h
     src/scan_worker.cpp
     src/script_check.cpp
     src/script_pipe.h
@@ -72,7 +91,7 @@ target_compile_definitions(ice_platform PUBLIC
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN ICE_VERSION="${ice_version}")
 target_link_libraries(ice_platform
     PUBLIC ice_engine
-    PRIVATE ice_flags advapi32 bcrypt crypt32 ole32 oleaut32 shell32 shlwapi taskschd user32 userenv
+    PRIVATE ice_flags advapi32 bcrypt crypt32 ntdll ole32 oleaut32 shell32 shlwapi taskschd user32 userenv
             uuid wbemuuid wintrust
 )
 

@@ -1,8 +1,12 @@
 add_executable(ice
+    all_rights.cpp
+    all_rights.h
     cli.h
     inspect_command.cpp
     inspect_command.h
     main.cpp
+    programs_command.cpp
+    programs_command.h
     progress_line.h
     quarantine_command.cpp
     quarantine_command.h

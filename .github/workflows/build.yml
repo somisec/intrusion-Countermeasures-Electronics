@@ -584,6 +584,7 @@ jobs:
           ./build/linux-fuzz/fuzz/zip_fuzzer -max_total_time=60 -print_final_stats=1
           ./build/linux-fuzz/fuzz/shortcut_fuzzer -max_total_time=30 -print_final_stats=1
           ./build/linux-fuzz/fuzz/command_fuzzer -max_total_time=30 -print_final_stats=1
+          ./build/linux-fuzz/fuzz/program_news_fuzzer -max_total_time=30 -print_final_stats=1
           ./build/linux-fuzz/fuzz/script_fuzzer -max_total_time=60 -print_final_stats=1 -dict=fuzz/script.dict
 
       # ThreadSanitizer finds threads that use the same data at the same time.

@@ -25,11 +25,13 @@ add_executable(engine_tests
     old_methods_test.cpp
     packed_data.h
     pattern_search_test.cpp
+    program_news_test.cpp
     program_properties_test.cpp
     program_reader_test.cpp
     quarantine_record_test.cpp
     rule_test.cpp
     rules_to_test.h
+    running_programs_test.cpp
     scan_messages_test.cpp
     score_test.cpp
     script_rules_test.cpp
@@ -37,11 +39,14 @@ add_executable(engine_tests
     shortcut_reader_test.cpp
     sha256_test.cpp
     signs_test.cpp
+    started_program_test.cpp
     test_program.h
     test_report.h
+    test_windows_report.h
     test_zip.h
     unpacked_contents_test.cpp
     verdict_test.cpp
+    windows_reports_test.cpp
     zip_reader_test.cpp
 )
 target_link_libraries(engine_tests PRIVATE
@@ -102,6 +107,10 @@ if(WIN32)
     add_executable(test_worker test_worker.cpp)
     target_link_libraries(test_worker PRIVATE ice_scan_service ice_flags advapi32 user32 ws2_32)
 
+    # And a program that they can start and end.
+    add_executable(test_program test_program.cpp)
+    target_link_libraries(test_program PRIVATE ice_flags)
+
     add_executable(platform_tests
         archive_scan_test.cpp
         broken_worker_test.cpp
@@ -113,6 +122,8 @@ if(WIN32)
         live_scan_test.cpp
         parallel_scan_test.cpp
         paths_test.cpp
+        program_reporter_test.cpp
+        program_watch_test.cpp
         quarantine_test.cpp
         sandbox_test.cpp
         script_service_test.cpp
@@ -135,15 +146,18 @@ if(WIN32)
     target_include_directories(platform_tests PRIVATE "${CMAKE_SOURCE_DIR}/platform/src")
     target_compile_definitions(platform_tests PRIVATE
         ICE_AMSI=L"$<TARGET_FILE:ice-amsi>"
+        ICE_TEST_PROGRAM=L"$<TARGET_FILE:test_program>"
         ICE_WORKER=L"$<TARGET_FILE:ice-worker>" ICE_TEST_WORKER=L"$<TARGET_FILE:test_worker>")
-    add_dependencies(platform_tests ice-amsi ice-worker test_worker)
+    add_dependencies(platform_tests ice-amsi ice-worker test_program test_worker)
     gtest_discover_tests(platform_tests ${time_to_list_tests})
 
     add_executable(app_tests
         archive_text_test.cpp
         finding_filter_test.cpp
         findings_file_test.cpp
+        notice_test.cpp
         options_test.cpp
+        program_finding_test.cpp
         program_text_test.cpp
         script_finding_test.cpp
         startup_text_test.cpp
@@ -172,6 +186,14 @@ if(WIN32)
     add_test(NAME ice.scripts_explains_what_it_knows COMMAND ice scripts maybe)
     set_tests_properties(ice.scripts_explains_what_it_knows PROPERTIES
         PASS_REGULAR_EXPRESSION "scripts only knows on and off")
+
+    add_test(NAME ice.says_whether_it_checks_programs COMMAND ice programs)
+    set_tests_properties(ice.says_whether_it_checks_programs PROPERTIES
+        PASS_REGULAR_EXPRESSION "^ICE (doesn't check programs|checks every program)")
+
+    add_test(NAME ice.programs_explains_what_it_knows COMMAND ice programs maybe)
+    set_tests_properties(ice.programs_explains_what_it_knows PROPERTIES
+        PASS_REGULAR_EXPRESSION "programs only knows on and off")
 
     add_test(NAME ice.says_what_a_file_is COMMAND ice type "$<TARGET_FILE:ice>")
     set_tests_properties(ice.says_what_a_file_is PROPERTIES

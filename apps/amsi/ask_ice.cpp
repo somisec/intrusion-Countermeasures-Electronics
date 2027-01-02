@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ask_ice.h"
 
+#include "accounts.h"
 #include "script_pipe.h"
 
 #include <algorithm>
@@ -129,7 +130,7 @@ bool should_block(IAmsiStream& script)
     if (size <= shortest_script || GetTickCount64() < next_question) {
         return false;
     }
-    const std::wstring user = ice::platform::id_of_user_as_text();
+    const std::wstring user = ice::platform::id_of_this_user();
     UniqueHandle pipe = connect_to_ice(user);
     if (!pipe.valid() || !belongs_to(user, pipe.get())) {
         return false;

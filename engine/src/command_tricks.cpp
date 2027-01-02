@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/command_tricks.h"
 
-#include "base64.h"
+#include "command_text.h"
 #include "ice/command_line.h"
 #include "ice/hidden_word.h"
-#include "names.h"
-#include "utf8.h"
 
 #include <algorithm>
 #include <array>
@@ -23,18 +21,11 @@ namespace {
 // Nobody needs so many blanks in a row, except to push the rest out of sight.
 constexpr std::size_t many_blanks = 100;
 
-// So many letters with a sign between them that isn't needed, as in p^o^w^e^r.
-constexpr int many_signs = 3;
-
 // A normal shortcut has nothing behind its end. But if a program overwrites a longer file, a small
 // part of that one can be left.
 constexpr std::uint64_t many_extra_bytes = 4096;
 
-// Nobody reads a longer one.
-constexpr std::size_t longest_command_to_show = 300;
-
 // Programs of Windows, in small letters and without .exe
-constexpr auto powershell = hidden_words("powershell", "pwsh");
 constexpr auto web_page_program = hidden_words("mshta");
 constexpr auto library_program = hidden_words("rundll32");
 constexpr auto setup_of_libraries = hidden_words("regsvr32");
@@ -43,8 +34,8 @@ constexpr auto script_programs = hidden_words("wscript", "cscript");
 
 // What downloads something. The first ones are commands, and the others are parts of longer texts.
 constexpr auto downloads =
-    hidden_words("curl", "wget", "iwr", "irm", "certutil", "bitsadmin", "invoke-webrequest",
-                 "invoke-restmethod", "start-bitstransfer");
+    hidden_words("curl", "wget", "iwr", "irm", "certutil", "bitsadmin", "finger", "nslookup",
+                 "invoke-webrequest", "invoke-restmethod", "start-bitstransfer");
 constexpr auto parts_of_downloads = hidden_words("downloadstring", "downloadfile", "downloaddata",
                                                  "net.webclient", "winhttprequest", "xmlhttp");
 
@@ -56,209 +47,15 @@ constexpr auto starts = hidden_words("start", "saps", "start-process", "invoke-i
 constexpr auto parts_from_registry = hidden_words("hkcu:", "hklm:", "hkey_", "win32.registry");
 constexpr auto parts_of_scripts =
     hidden_words("javascript:", "vbscript:", "<script", "runhtmlapplication");
-constexpr auto scrambled_parts = hidden_words("frombase64string", "[char[]]", "-bxor");
 constexpr auto script_as_library = hidden_words("scrobj");
-constexpr HiddenWord option_for_scrambled("encodedcommand");
 
 // Windows runs these with its own programs for scripts.
 constexpr std::array<std::string_view, 5> endings_of_scripts{".js", ".jse", ".vbe", ".vbs", ".wsf"};
-
-bool is_letter(char c)
-{
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-}
-
-bool has(std::string_view text, std::string_view part)
-{
-    return text.find(part) != std::string_view::npos;
-}
 
 bool has_ending(std::string_view word, const auto& endings)
 {
     return std::ranges::any_of(endings,
                                [word](std::string_view ending) { return word.ends_with(ending); });
-}
-
-// The parts of a text between all of these characters.
-std::vector<std::string_view> parts_between(std::string_view text, std::string_view borders)
-{
-    std::vector<std::string_view> parts;
-    while (!text.empty()) {
-        const std::size_t end = std::min(text.find_first_of(borders), text.size());
-        if (end > 0) {
-            parts.push_back(text.substr(0, end));
-        }
-        text.remove_prefix(std::min(end + 1, text.size()));
-    }
-    return parts;
-}
-
-// cmd.exe and PowerShell leave out these signs, so p^o^w^e^r and p`o`w`e`r are both power.
-std::string without_useless_signs(std::string_view command)
-{
-    std::string text(command);
-    std::erase_if(text, [](char c) { return c == '^' || c == '`'; });
-    return text;
-}
-
-// There can be anything in the address of a web page. This only leaves its start, such as https://
-std::string without_addresses(std::string_view text)
-{
-    constexpr std::string_view sign = "://";
-    std::string result;
-    while (!text.empty()) {
-        const std::size_t place = text.find(sign);
-        if (place == std::string_view::npos) {
-            result += text;
-            break;
-        }
-        result += text.substr(0, place + sign.size());
-        text.remove_prefix(place + sign.size());
-        text.remove_prefix(std::min(text.find_first_of(" \t\r\n\"'|<>);"), text.size()));
-    }
-    return result;
-}
-
-// A command in a form that makes it easy to find something in it.
-class CommandText {
-public:
-    explicit CommandText(std::string_view command)
-        : text_(without_addresses(in_small_letters(without_useless_signs(command)))),
-          words_(parts_between(text_, " \t\r\n\v\f\"'(){}[];,&|<>=+"))
-    {
-        names_.reserve(words_.size());
-        for (const std::string_view word : words_) {
-            // The last part of any other path is only the name of a folder or a file.
-            const bool is_path = word.find_first_of("\\/") < word.size();
-            names_.push_back(is_path && !word.ends_with(".exe") ? std::string(word)
-                                                                : short_name_of(word));
-        }
-    }
-    CommandText(const CommandText&) = delete; // the words are a part of the text
-    CommandText& operator=(const CommandText&) = delete;
-
-    [[nodiscard]] const std::string& text() const noexcept { return text_; }
-    [[nodiscard]] const std::vector<std::string_view>& words() const noexcept { return words_; }
-
-    // Where the first one of these is. At the end, if there is none.
-    [[nodiscard]] std::size_t place_of_part(const auto& parts) const
-    {
-        std::size_t first = text_.size();
-        for (const HiddenWord& part : parts) {
-            first = std::min(first, text_.find(part.word()));
-        }
-        return first;
-    }
-
-    // The same for whole words. For a program, that's its name without the folder.
-    [[nodiscard]] std::size_t place_of_word(const auto& words) const
-    {
-        for (std::size_t i = 0; i < words_.size(); ++i) {
-            if (is_one_of(names_[i], words)) {
-                return static_cast<std::size_t>(words_[i].data() - text_.data());
-            }
-        }
-        return text_.size();
-    }
-
-    [[nodiscard]] bool has_part(const auto& parts) const
-    {
-        return place_of_part(parts) < text_.size();
-    }
-    [[nodiscard]] bool has_word(const auto& words) const
-    {
-        return place_of_word(words) < text_.size();
-    }
-
-private:
-    std::string text_; // in small letters
-    std::vector<std::string_view> words_;
-    std::vector<std::string> names_; // of the same words, if they are programs
-};
-
-// A short text in one line, without anything that could do harm in a terminal.
-std::string to_show(std::string_view text)
-{
-    std::string line;
-    for (const char c : text) {
-        const bool is_blank = static_cast<unsigned char>(c) <= ' ' || c == '\x7F';
-        if (!is_blank) {
-            line += c;
-        } else if (!line.empty() && line.back() != ' ') {
-            line += ' ';
-        }
-    }
-    if (line.size() > longest_command_to_show) {
-        std::size_t end = longest_command_to_show;
-        while ((static_cast<unsigned char>(line[end]) & 0xC0) == 0x80) {
-            --end; // not in the middle of a character
-        }
-        line = line.substr(0, end) + "...";
-    }
-    return line;
-}
-
-// PowerShell takes all of these in front of an option, and also two of them.
-std::string_view without_dashes(std::string_view option)
-{
-    for (int i = 0; i < 2; ++i) {
-        for (const std::string_view dash : {"-", "/", "\u2013", "\u2014", "\u2015"}) {
-            if (option.starts_with(dash)) {
-                option.remove_prefix(dash.size());
-                break;
-            }
-        }
-    }
-    return option;
-}
-
-// PowerShell can get its command as Base64. Gives the real one.
-std::optional<std::string> scrambled_for_powershell(std::string_view command)
-{
-    const std::string readable = without_useless_signs(command);
-    const std::vector<std::string_view> words = parts_between(readable, " \t\r\n\v\f\"'");
-    for (std::size_t i = 1; i < words.size(); ++i) {
-        // The option can be as short as -e
-        const std::string option = in_small_letters(without_dashes(words[i - 1]));
-        if (option.empty() || option.size() == words[i - 1].size() ||
-            (!option_for_scrambled.word().starts_with(option) && option != "ec")) {
-            continue;
-        }
-        const std::optional<std::vector<std::uint8_t>> bytes = from_base64(words[i]);
-        if (!bytes || bytes->size() < 6) {
-            continue;
-        }
-        std::string text = utf8_from_utf16(*bytes);
-        const auto readable_letters =
-            std::ranges::count_if(text, [](char c) { return c >= ' ' && c <= '~'; });
-        if (static_cast<std::size_t>(readable_letters) * 2 > text.size()) {
-            return to_show(text);
-        }
-    }
-    return std::nullopt;
-}
-
-// Whether there are signs in the middle of words that cmd.exe or PowerShell leave out.
-bool has_useless_signs(std::string_view command)
-{
-    int count = 0;
-    for (std::size_t i = 1; i + 1 < command.size(); ++i) {
-        const bool is_useless = command[i] == '^' || command[i] == '`' || command[i] == '"';
-        count += is_useless && is_letter(command[i - 1]) && is_letter(command[i + 1]) ? 1 : 0;
-    }
-    return count >= many_signs;
-}
-
-// cmd.exe can take single letters out of a variable: %comspec:~4,1%. Harmless commands only do
-// that with the date and the time, to give a file a name.
-bool is_made_of_single_letters(std::string_view text)
-{
-    int count = 0;
-    for (std::size_t at = text.find(":~"); at < text.size(); at = text.find(":~", at + 1)) {
-        const std::string_view before = text.substr(0, at);
-        count += before.ends_with("date") || before.ends_with("time") ? 0 : 1;
-    }
-    return count >= many_signs;
 }
 
 bool runs_from_internet(const CommandText& command, bool in_powershell)
@@ -329,11 +126,13 @@ bool runs_hidden_file(std::string_view command)
 {
     return std::ranges::any_of(possible_files(command), [](std::string_view file) {
         const std::size_t name = file.find_last_of("\\/");
-        if (name == std::string_view::npos || file.find(':', name) == std::string_view::npos) {
-            return false;
+        if (name == std::string_view::npos || file.find(':', name) >= file.size() - 1) {
+            return false; // there is nothing behind the colon
         }
-        // After an option, or in a variable such as %date:~0,4%, it means something else.
-        return !has(file, " /") && !has(file, " -") && !has(file.substr(name), "%");
+        // After an option, or in a variable such as %date:~0,4%, it means something else. A few
+        // installers put two numbers behind the name of a program: a.exe {12AB-...}:{34CD-...}
+        return !has(file, " /") && !has(file, " -") && !has(file, " {") &&
+               !has(file.substr(name), "%");
     });
 }
 
@@ -380,18 +179,18 @@ std::vector<RuleInfo> tricks_in(std::string_view command)
                           .description = std::move(explanation),
                           .verdict = Verdict::suspicious});
     };
-    const CommandText text(command);
-    const bool in_powershell = text.has_word(powershell);
+    const std::optional<std::string> real_command = scrambled_for_powershell(command);
+    const std::string everything =
+        std::string(command) + (real_command ? ' ' + *real_command : std::string());
+    const CommandText text(everything);
+    const bool in_powershell = text.has_word(names_of_powershell);
 
-    const std::optional<std::string> real_command =
-        in_powershell ? scrambled_for_powershell(command) : std::nullopt;
-    if (real_command) {
+    if (in_powershell && real_command) {
         add("hidden_command",
             std::format("it gives PowerShell a scrambled command, so that nobody sees what it "
                         "does. In plain text, that's: {}",
-                        *real_command));
-    } else if (has_useless_signs(command) || is_made_of_single_letters(text.text()) ||
-               (in_powershell && text.has_part(scrambled_parts))) {
+                        to_show(*real_command)));
+    } else if (is_hard_to_read(command, text)) {
         add("hidden_command", "its command is scrambled, so that nobody sees what it does");
     }
     if (runs_from_internet(text, in_powershell)) {
@@ -409,7 +208,7 @@ std::vector<RuleInfo> tricks_in(std::string_view command)
         add("command_in_registry", "it gets its real command from the registry, so there is no "
                                    "file that an antivirus could check");
     }
-    if (runs_hidden_file(command)) {
+    if (runs_hidden_file(everything)) {
         add("hidden_file", "it runs something that is hidden behind another file, where Windows "
                            "doesn't show it");
     }

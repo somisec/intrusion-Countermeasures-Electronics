@@ -237,6 +237,11 @@ TEST(CommandTricks, AcceptsNormalCommands)
              "forfiles /p \"C:\\logs\" /s /m *.* /D -30 /C \"cmd /c del @path\"",
              "sc.exe config upnphost start= auto",
              "C:\\Users\\a\\AppData\\Local\\App\\Update.exe --processStart App.exe",
+             "C:\\Temp\\_is35AF.exe "
+             "{EFB7539B-24F3-46B6-AF6E-3B021B51EFEF}:{8F378C8F-79D0-4155-852C}",
+             "\"C:\\a b\\javaw.exe\" -Xbootclasspath/a:\"C:\\a b\\deploy.jar\" "
+             "-Duser.home=\"C:\\a\"",
+             "setup.tmp /log\"C:\\a.txt\" /iC:\\a.msi;\"A=1\" /commit\"C:\\b\" /delete\"C:\\b\"",
          }) {
         EXPECT_EQ(tricks(command), Names{}) << command;
     }

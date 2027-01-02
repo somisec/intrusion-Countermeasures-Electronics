@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parser: [checked_files, command, file_type, inflate, old_methods, program, rule, scan_messages, script, shortcut, zip]
+        parser: [checked_files, command, file_type, inflate, old_methods, program, program_news, rule, scan_messages, script, shortcut, zip]
     env:
       VCPKG_ROOT: /usr/local/share/vcpkg
       FUZZER: build/linux-fuzz/fuzz/${{ matrix.parser }}_fuzzer
@@ -92,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parser: [checked_files, command, file_type, inflate, old_methods, program, rule, scan_messages, script, shortcut, zip]
+        parser: [checked_files, command, file_type, inflate, old_methods, program, program_news, rule, scan_messages, script, shortcut, zip]
     env:
       VCPKG_ROOT: /usr/local/share/vcpkg
       FUZZER: build/linux-fuzz/fuzz/${{ matrix.parser }}_fuzzer

@@ -13,13 +13,6 @@ namespace {
 // Every answer starts with one of these.
 enum class AnswerKind : std::uint16_t { read_so_far, cant_read, file_inside, report };
 
-void check_end(const ByteReader& reader)
-{
-    if (reader.bytes_left() != 0) {
-        throw DamagedData("there is more in a message than there should be");
-    }
-}
-
 // These are the only numbers in the messages that can be below 0.
 void write_points(ByteWriter& writer, std::int32_t points)
 {

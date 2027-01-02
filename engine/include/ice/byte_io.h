@@ -42,6 +42,7 @@ public:
     [[nodiscard]] std::uint32_t number32() { return static_cast<std::uint32_t>(number(4)); }
     [[nodiscard]] std::uint64_t number64() { return number(8); }
     [[nodiscard]] std::span<const std::uint8_t> bytes(std::size_t count);
+    void skip(std::size_t count) { static_cast<void>(bytes(count)); }
 
     [[nodiscard]] std::size_t bytes_left() const noexcept { return left_.size(); }
 

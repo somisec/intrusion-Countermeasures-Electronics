@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "scripts_command.h"
 
+#include "all_rights.h"
+
 #include "ice/platform/background.h"
 #include "ice/platform/script_check.h"
-#include "ice/platform/text.h"
 
-#include <cstdint>
-#include <filesystem>
-#include <format>
-#include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -21,33 +17,6 @@ constexpr std::string_view needs_another_processor =
     "ICE can't check scripts on a PC with an ARM processor yet.";
 constexpr std::string_view needs_background =
     "ICE has to run in the background for that, and it doesn't. To start it, use: ice start";
-
-std::filesystem::path folder_of_ice()
-{
-    return ice::platform::path_of_this_program().parent_path();
-}
-
-// Does this as administrator. If this program isn't one, Windows asks the user.
-template <typename Work> void with_all_rights(const std::wstring& word, Work work)
-{
-    if (ice::platform::has_all_rights()) {
-        work();
-        return;
-    }
-    print_line(stdout, "This changes something for the whole PC, so Windows asks for your "
-                       "permission now.");
-    std::fflush(stdout);
-    const std::optional<std::uint32_t> code =
-        ice::platform::run_again_as_administrator(L"scripts " + word);
-    if (!code) {
-        throw std::runtime_error("without your permission, nothing has changed");
-    }
-    if (*code != 0) {
-        throw std::runtime_error(std::format("that didn't work. To see why, open PowerShell as "
-                                             "administrator and use: ice scripts {}",
-                                             ice::platform::to_utf8(word)));
-    }
-}
 
 void print_state()
 {
@@ -89,12 +58,12 @@ ExitCode scripts_command(Arguments arguments)
     }
     if (word == L"off") {
         const bool was_on = ice::platform::look_at_script_check(folder_of_ice()).is_on;
-        with_all_rights(word, [] { ice::platform::turn_off_script_check(); });
+        with_all_rights(L"scripts off", [] { ice::platform::turn_off_script_check(); });
         print_line(stdout, was_on ? "Windows doesn't ask ICE about scripts anymore."
                                   : "ICE didn't check scripts, and that stays like this.");
         return ExitCode::ok;
     }
-    with_all_rights(word, [] { ice::platform::turn_on_script_check(folder_of_ice()); });
+    with_all_rights(L"scripts on", [] { ice::platform::turn_on_script_check(folder_of_ice()); });
     print_line(stdout, "From now on, Windows asks ICE before it runs a script, for example in "
                        "PowerShell. A program that is already open only does that after you start "
                        "it again.");

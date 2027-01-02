@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ice/platform/script_service.h"
 
+#include "accounts.h"
 #include "file_finder.h"
 #include "ice/bounded_queue.h"
 #include "ice/platform/file_hash.h"
@@ -10,6 +11,7 @@
 #include "ice/platform/windows_error.h"
 #include "ice/scan_messages.h"
 #include "open_file.h"
+#include "pipe.h"
 #include "script_pipe.h"
 #include "unique_handle.h"
 
@@ -230,7 +232,7 @@ WorkerSettings settings_for_scripts(WorkerSettings settings)
 
 std::wstring ScriptService::Settings::name_for_this_user()
 {
-    return script_pipe_of(id_of_user_as_text());
+    return script_pipe_of(id_of_this_user());
 }
 
 // One thread lets the programs in, and the others answer their questions.
@@ -270,7 +272,6 @@ private:
     [[nodiscard]] bool should_stop() const { return WaitForSingleObject(stop_.get(), 0) == 0; }
 
     [[nodiscard]] UniqueHandle new_pipe(bool is_first) const;
-    [[nodiscard]] bool wait_for_program(HANDLE pipe) const;
     void let_programs_in(UniqueHandle first);
 
     [[nodiscard]] std::optional<UniqueHandle> next_program(std::optional<FileScanner>& scanner);
@@ -294,7 +295,6 @@ private:
     std::string last_problem_;
 
     const UniqueHandle stop_{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
-    const UniqueHandle connected_{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
     BoundedQueue<UniqueHandle> programs_{longest_queue}; // that wait for an answer
 
     // C++ cleans up in reverse order, so these two have to come last.
@@ -305,7 +305,7 @@ private:
 UniqueHandle ScriptService::Service::new_pipe(bool is_first) const
 {
     // Only this user may open it. The owner is important as well, see belongs_to().
-    const std::wstring user = id_of_user_as_text();
+    const std::wstring user = id_of_this_user();
     const std::wstring rights = L"O:" + user + L"D:P(A;;GA;;;" + user + L")";
     PSECURITY_DESCRIPTOR security = nullptr;
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(rights.c_str(), SDDL_REVISION_1,
@@ -329,32 +329,10 @@ UniqueHandle ScriptService::Service::new_pipe(bool is_first) const
     return pipe;
 }
 
-// Gives false when it's time to stop.
-bool ScriptService::Service::wait_for_program(HANDLE pipe) const
-{
-    OVERLAPPED operation{};
-    operation.hEvent = connected_.get();
-    ResetEvent(connected_.get());
-    if (ConnectNamedPipe(pipe, &operation) || GetLastError() != ERROR_IO_PENDING) {
-        return !should_stop(); // it was faster, or it has come and gone already
-    }
-    const std::array events{stop_.get(), connected_.get()};
-    const DWORD event =
-        WaitForMultipleObjects(static_cast<DWORD>(events.size()), events.data(), FALSE, INFINITE);
-    if (event == WAIT_OBJECT_0 + 1) {
-        return true;
-    }
-    // Until the operation is really over, Windows still uses the memory for it.
-    DWORD ignored = 0;
-    CancelIoEx(pipe, &operation);
-    GetOverlappedResult(pipe, &operation, &ignored, TRUE);
-    return false;
-}
-
 void ScriptService::Service::let_programs_in(UniqueHandle first)
 {
     std::optional<UniqueHandle> pipe(std::move(first));
-    while (wait_for_program(pipe->get())) {
+    while (wait_for_other_end(pipe->get(), stop_.get())) {
         // The next program has to find a pipe at any time. Otherwise, it thinks that ICE isn't
         // there, and nobody checks its script.
         std::optional<UniqueHandle> next;

@@ -34,14 +34,15 @@ if(ICE_ONLY_AMSI)
 endif()
 add_subdirectory(common)
 add_subdirectory(cli)
+add_subdirectory(service)
 add_subdirectory(watch)
 add_subdirectory(worker)
 
 # The programs look for each other in their own folder.
-set_target_properties(ice-watch ice-worker PROPERTIES
+set_target_properties(ice-service ice-watch ice-worker PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:ice>")
 set_target_properties(ice-amsi PROPERTIES LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:ice>")
-add_dependencies(ice ice-amsi)
+add_dependencies(ice ice-amsi ice-service)
 if(TARGET ice-amsi-32)
     add_dependencies(ice ice-amsi-32)
 endif()

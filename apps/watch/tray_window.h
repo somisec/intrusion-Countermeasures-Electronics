@@ -5,8 +5,8 @@
 #include "finding_filter.h"
 #include "findings_file.h"
 #include "inbox.h"
+#include "notice.h"
 
-#include "ice/platform/script_service.h"
 #include "ice/platform/trusted_files.h"
 
 #include <windows.h>
@@ -54,12 +54,12 @@ private:
 
     void show_news();
     void show_news_about_files(const std::vector<Finding>& findings);
-    void show_news_about_scripts(const std::vector<ice::platform::FoundScript>& scripts);
-    void remember(std::vector<Finding> findings, std::vector<ice::platform::FoundScript> scripts);
+    void show_news_about_programs(const std::vector<Notice>& notices);
+    void remember(std::vector<Finding> findings, std::vector<Notice> notices);
     [[nodiscard]] bool has_news() const;
     void show_findings();
-    void show_scripts(std::vector<ice::platform::FoundScript> scripts);
-    void show_script(const ice::platform::FoundScript& script, std::size_t more);
+    void show_notices(std::vector<Notice> notices);
+    void show_notice(const Notice& notice, std::size_t more);
     void show_suspicious_files(const std::vector<Finding>& findings);
     void show_menu(POINT position);
     void offer_quarantine(const std::vector<Finding>& findings);
@@ -78,5 +78,5 @@ private:
     bool news_waiting_ = false;
     bool dialog_open_ = false;
     std::vector<Finding> new_findings_; // the user hasn't looked at these yet
-    std::vector<ice::platform::FoundScript> new_scripts_;
+    std::vector<Notice> new_notices_;
 };

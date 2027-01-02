@@ -23,7 +23,7 @@ public:
     using std::runtime_error::runtime_error;
 };
 
-// The other program has said nothing for too long.
+// The other program has said nothing for too long, or ICE doesn't want to wait any longer.
 class PipeSilent : public std::runtime_error {
 public:
     using std::runtime_error::runtime_error;
@@ -38,15 +38,19 @@ public:
     {
     }
 
+    // Waits for as long as it takes, but only until somebody sets this event.
+    explicit Patience(HANDLE stop) : longest_silence_(INFINITE), stop_(stop) {}
+
     // The program has said something.
     void got_an_answer() noexcept { ++answers_; }
 
     // Waits for an event. Gives false if the program has said nothing for too long, on none
-    // of the pipes.
+    // of the pipes, or if it's time to stop.
     [[nodiscard]] bool wait_for(HANDLE event) const noexcept;
 
 private:
     DWORD longest_silence_;
+    HANDLE stop_ = nullptr;
     std::atomic<std::uint64_t> answers_ = 0;
 };
 
@@ -78,6 +82,10 @@ struct PipeEnds {
     UniqueHandle ours;
     UniqueHandle theirs;
 };
+
+// Waits until another program opens the other end of a pipe with a name. Gives false if somebody
+// sets the event `stop` before that.
+[[nodiscard]] bool wait_for_other_end(HANDLE pipe, HANDLE stop);
 
 // Makes a pipe that works in both directions. If `for_new_program` is true, a program that
 // ICE starts next can get the other end. Throws WindowsError if there is a problem.

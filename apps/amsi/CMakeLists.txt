@@ -1,6 +1,7 @@
 # Windows loads this DLL into PowerShell and all other programs that run scripts. So it has nothing
-# in it that it doesn't need: no rules, no parser, and only one file from the rest of ICE.
+# in it that it doesn't need: no rules, no parser, and only three small files from the rest of ICE.
 add_library(ice-amsi MODULE
+    "${CMAKE_SOURCE_DIR}/platform/src/accounts.h"
     "${CMAKE_SOURCE_DIR}/platform/src/script_pipe.h"
     "${CMAKE_SOURCE_DIR}/platform/src/unique_handle.h"
     ask_ice.cpp
